@@ -1,0 +1,13 @@
+#!/bin/sh
+# Big centered status text. Runs inside foot; FreeRDP covers it while connected.
+STATUS=${SD_STATUS_FILE:-/run/seconddisplay/status}
+printf '\033[?25l'   # hide the cursor
+last=""
+while :; do
+    cur=$(cat "$STATUS" 2>/dev/null || echo "Avvio…")
+    if [ "$cur" != "$last" ]; then
+        printf '\033[2J\033[H\n\n\n   SecondDisplay\n\n   %s\n' "$cur"
+        last=$cur
+    fi
+    sleep 1
+done

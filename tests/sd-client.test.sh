@@ -1,0 +1,43 @@
+#!/bin/sh
+. "$(dirname "$0")/testlib.sh"
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+d=$(test_tmpdir)
+FP=$(printf 'b%.0s' $(seq 64))
+printf 'SD_HOST=mydesktop\nSD_USER=u\nSD_PASS=Abcdefghijklmnop\nSD_CERT_SHA256=%s\n' "$FP" > "$d/sd.conf"
+# fake FreeRDP: exits with the code in $d/rc, logs its args
+cat > "$d/freerdp" <<EOT
+#!/bin/sh
+echo "\$*" >> "$d/args"; exit \$(cat "$d/rc")
+EOT
+printf '#!/bin/sh\necho "$1" >> "%s/sleeps"\n' "$d" > "$d/sleep"
+printf '#!/bin/sh\necho 192.0.2.10\n' > "$d/resolve"
+chmod +x "$d/freerdp" "$d/sleep" "$d/resolve"
+run() { SD_CONF="$d/sd.conf" SD_STATUS_FILE="$d/status" SD_FREERDP="$d/freerdp" \
+    SD_RESOLVE="$d/resolve" SD_SLEEP="$d/sleep" SD_DEV_DIR="$d/dev" SD_MAX_ROUNDS=$1 \
+    SD_LIB="$ROOT/stick/files/sd-client-lib.sh" sh "$ROOT/stick/files/sd-client"; }
+mkdir "$d/dev"
+
+echo 1 > "$d/rc"; : > "$d/sleeps"; run 3
+assert_eq "2 4 8" "$(paste -sd' ' "$d/sleeps")" "server disconnects back off 2 4 8"
+assert_contains "$(cat "$d/status")" "riconnessione" "status says reconnecting"
+assert_contains "$(cat "$d/args")" "/v:192.0.2.10" "resolved address used"
+
+echo 134 > "$d/rc"; : > "$d/sleeps"; run 1
+assert_eq 60 "$(cat "$d/sleeps")" "auth failure waits 60s"
+assert_contains "$(cat "$d/status")" "Password RDP errata" "auth message shown"
+
+echo 143 > "$d/rc"; : > "$d/args"; run 3
+assert_eq 1 "$(wc -l < "$d/args" | tr -d ' ')" "cert mismatch: FreeRDP started once, never retried"
+assert_contains "$(cat "$d/status")" "Certificato" "cert message shown"
+
+printf '#!/bin/sh\nexit 0\n' > "$d/resolve"; : > "$d/args"; : > "$d/sleeps"; run 2
+assert_eq 0 "$(wc -l < "$d/args" | tr -d ' ')" "no FreeRDP while host unresolved"
+assert_eq "3 3" "$(paste -sd' ' "$d/sleeps")" "unresolved host retried every 3s"
+
+printf '#!/bin/sh\necho "1.2.3.4;reboot"\n' > "$d/resolve"; : > "$d/args"; : > "$d/sleeps"; run 1
+assert_eq 0 "$(wc -l < "$d/args" | tr -d ' ')" "garbage resolver output: FreeRDP not started"
+assert_contains "$(cat "$d/status")" "Cerco" "garbage resolver output treated as unresolved"
+
+echo 'SD_HOST=bad host' > "$d/sd.conf"; run 1
+assert_contains "$(cat "$d/status")" "non valida" "bad config shown, no crash"
+test_done

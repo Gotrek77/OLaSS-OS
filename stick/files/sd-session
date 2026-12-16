@@ -1,0 +1,6 @@
+#!/bin/sh
+# Kiosk session: cage shows the status window; sd-client's FreeRDP window covers it when connected.
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export XDG_SESSION_TYPE=wayland
+grep -qw sd.safe /proc/cmdline && export WLR_RENDERER=pixman
+exec cage -- sh -c 'foot -o font=monospace:size=28 /usr/bin/sd-status & exec /usr/bin/sd-client'

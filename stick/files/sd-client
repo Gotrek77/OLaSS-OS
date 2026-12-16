@@ -1,0 +1,43 @@
+#!/bin/sh
+# Session loop: keep FreeRDP connected to the host; show the state in the status window.
+set -u
+. "${SD_LIB:-/usr/lib/seconddisplay/sd-client-lib.sh}"
+CONF=${SD_CONF:-/etc/seconddisplay/sd.conf}
+STATUS=${SD_STATUS_FILE:-/run/seconddisplay/status}
+FREERDP=${SD_FREERDP:-wlfreerdp3}
+RESOLVE=${SD_RESOLVE:-sd_resolve}
+SLEEP=${SD_SLEEP:-sleep}
+DEV_DIR=${SD_DEV_DIR:-/dev}
+MAX_ROUNDS=${SD_MAX_ROUNDS:-}
+RESOLVE_TIMEOUT=5
+HEALTHY_SESSION_SECS=60
+IDLE_SLEEP=3600
+
+sd_resolve() { timeout "$RESOLVE_TIMEOUT" avahi-resolve -4 -n "$1.local" 2>/dev/null | awk '{print $2; exit}'; }
+status() { mkdir -p "${STATUS%/*}"; sd_message "$1" "${SD_HOST:-}" > "$STATUS.tmp" && mv "$STATUS.tmp" "$STATUS"; }
+round=0
+more_rounds() { [ -z "$MAX_ROUNDS" ] && return 0; round=$((round + 1)); [ "$round" -le "$MAX_ROUNDS" ]; }
+idle_forever() { while more_rounds; do "$SLEEP" "$IDLE_SLEEP"; done; exit 0; }
+
+sd_conf_load "$CONF" 2>/dev/null || { status badconf; idle_forever; }
+
+backoff=0
+while more_rounds; do
+    addr=${SD_HOST_ADDR:-$("$RESOLVE" "$SD_HOST")}
+    # the resolver output goes to FreeRDP's command line: accept only an IPv4-looking token
+    case $addr in ''|*[!0-9.]*) addr="" ;; esac
+    if [ -z "$addr" ]; then status searching; "$SLEEP" "$SD_RETRY_SHORT"; continue; fi
+    status connecting
+    started=$(date +%s)
+    # shellcheck disable=SC2046  # args are validated tokens without spaces
+    "$FREERDP" $(sd_freerdp_args "$addr" "$DEV_DIR") </dev/null >/dev/null 2>&1
+    rc=$?
+    state=$(sd_classify_exit "$rc")
+    status "$state"
+    # a session that lasted a while was healthy: start the backoff again
+    [ $(( $(date +%s) - started )) -gt "$HEALTHY_SESSION_SECS" ] && backoff=0
+    backoff=$(sd_next_backoff "$backoff")
+    delay=$(sd_retry_delay "$state" "$backoff")
+    [ "$delay" = stop ] && idle_forever
+    "$SLEEP" "$delay"
+done
