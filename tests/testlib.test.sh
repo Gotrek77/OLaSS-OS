@@ -8,6 +8,6 @@ d=$(test_tmpdir)
 [ -d "$d" ]; assert_eq 0 "$?" "tmpdir survives the subshell"
 
 # a failing assertion must be counted, not abort the file
-( . "$(dirname "$0")/testlib.sh"; assert_eq x y "expected failure" >/dev/null; test_done >/dev/null )
+( . "$(dirname "$0")/testlib.sh"; assert_eq x y "expected failure" >/dev/null 2>&1; test_done >/dev/null 2>&1 )
 assert_eq 1 "$?" "test_done exits 1 after a failure"
 test_done
