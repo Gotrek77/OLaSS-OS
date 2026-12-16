@@ -38,6 +38,12 @@ case $ah in *suspend*) _t_ko "acpi handler never suspends" ;; *) _t_ok ;; esac
 assert_contains "$(tar -xzOf "$d/o.tar.gz" etc/conf.d/udev-settle)" "udev_settle_timeout=15" "udev settle capped at 15 s"
 # local console only with the Debug entry; ttyS0 stays for test-vm.sh
 us=$(tar -xzOf "$d/o.tar.gz" etc/local.d/sd-user.start)
+# modloop to RAM: started in the background on every boot; the kiosk shows the note on top of FreeRDP
+assert_contains "$us" "setsid /usr/bin/sd-toram </dev/null >/dev/null 2>&1 &" "sd-toram started in the background"
+for p in usr/bin/sd-toram usr/bin/sd-notice usr/lib/seconddisplay/sd-toram-lib.sh; do
+    assert_contains "$l" " $p" "$p in the overlay"
+done
+assert_contains "$ss" "/usr/bin/sd-notice &" "sd-notice runs in the kiosk"
 # SSH: Debug boot only, key only; never in a runlevel
 assert_contains "$us" "/root/.ssh/authorized_keys && rc-service dropbear start" "dropbear started by the Debug branch"
 assert_contains "$(tar -xzOf "$d/o.tar.gz" etc/conf.d/dropbear)" 'DROPBEAR_OPTS="-s"' "dropbear refuses passwords"
@@ -50,7 +56,7 @@ printf '::sysinit:/sbin/openrc sysinit\ntty1::respawn:/sbin/getty 38400 tty1\ntt
 printf '#!/bin/sh\necho "$*" >> "%s/killed"\n' "$it" > "$it/kill"; chmod +x "$it/kill"
 runus() {   # CMDLINE: run sd-user.start with paths pointed at $it
     cp "$it/inittab.orig" "$it/inittab"; echo "$1" > "$it/cmdline"; : > "$it/killed"
-    echo "$us" | sed "s|/proc/cmdline|$it/cmdline|; s|/etc/inittab|$it/inittab|g; s|kill -HUP 1|$it/kill -HUP 1|" | sh
+    echo "$us" | sed "s|/proc/cmdline|$it/cmdline|; s|/etc/inittab|$it/inittab|g; s|kill -HUP 1|$it/kill -HUP 1|; s|/usr/bin/sd-toram|true|" | sh
 }
 runus "BOOT_IMAGE=vmlinuz quiet"
 assert_eq "::sysinit:/sbin/openrc sysinit

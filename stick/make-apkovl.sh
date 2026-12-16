@@ -12,9 +12,9 @@ mkdir -p "$t/etc/apk/keys" "$t/etc/greetd" "$t/etc/init.d" "$t/etc/conf.d" "$t/e
 cp "$KEY_PUB" "$t/etc/apk/keys/sd-repo.rsa.pub"
 install -m 644 "$F/greetd.toml" "$t/etc/greetd/config.toml"
 install -m 755 "$F/init.d/sd-net" "$F/init.d/sd-config" "$t/etc/init.d/"
-install -m 755 "$F/sd-client" "$F/sd-status" "$F/sd-session" "$F/sd-net" "$t/usr/bin/"
+install -m 755 "$F/sd-client" "$F/sd-status" "$F/sd-session" "$F/sd-net" "$F/sd-toram" "$F/sd-notice" "$t/usr/bin/"
 install -m 755 "$F/zcip.script" "$F/udhcpc-ll.script" "$t/usr/lib/seconddisplay/"
-install -m 644 "$F/sd-client-lib.sh" "$F/sd-net-lib.sh" "$t/usr/lib/seconddisplay/"
+install -m 644 "$F/sd-client-lib.sh" "$F/sd-net-lib.sh" "$F/sd-toram-lib.sh" "$t/usr/lib/seconddisplay/"
 # supervised: greetd quits when its default_session ends, and must come back by itself
 # dropbear runs only on the Debug boot (sd-user.start); -s: no password logins, keys only
 printf 'DROPBEAR_OPTS="-s"\n' > "$t/etc/conf.d/dropbear"
@@ -34,6 +34,8 @@ else
     sed -i '/^tty[1-6]::/d' /etc/inittab
 fi
 kill -HUP 1
+# modloop to RAM in the background, so the stick can be pulled out once the note appears
+setsid /usr/bin/sd-toram </dev/null >/dev/null 2>&1 &
 exit 0
 EOS
 chmod 755 "$t/etc/local.d/sd-user.start"

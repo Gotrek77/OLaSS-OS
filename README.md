@@ -94,6 +94,11 @@ il cavo non ha collegamento. Con il cavo diretto la chiavetta continua a chieder
 sottofondo: se arriva un router, prende anche quell'indirizzo. Poi la chiavetta cerca
 `<nomehost>.local` e si collega da sola.
 
+Dopo l'avvio, in sottofondo, la chiavetta copia in RAM i moduli del kernel e i firmware (modloop, ~320 MB; solo se
+restano almeno 512 MB liberi) e si smonta: compare per qualche secondo "Adesso puoi rimuovere la chiavetta", sopra lo
+schermo esteso, e la scritta resta nella schermata di stato. Da lì la chiavetta si può togliere. Se qualcosa non va,
+la chiavetta resta in uso come prima (`grep sd-toram /var/log/messages`).
+
 Il tasto di accensione spegne il portatile; chiudere il coperchio non lo sospende.
 
 ### Messaggi sullo schermo della chiavetta

@@ -6,4 +6,4 @@ grep -qw sd.safe /proc/cmdline && export WLR_RENDERER=pixman
 # Debug boot only: let Ctrl+Alt+Fn reach the root console on tty1 (cage blocks VT switching by default)
 vt=; grep -qw sd.debug /proc/cmdline && vt=-s
 # cage ends when its child ends: keep the child alive, restarting sd-client if it ever dies
-exec cage $vt -- sh -c 'foot -o font=monospace:size=28 /usr/bin/sd-status & while :; do /usr/bin/sd-client; sleep 3; done'
+exec cage $vt -- sh -c 'foot -o font=monospace:size=28 /usr/bin/sd-status & /usr/bin/sd-notice & while :; do /usr/bin/sd-client; sleep 3; done'
