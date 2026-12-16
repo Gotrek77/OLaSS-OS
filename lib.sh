@@ -57,12 +57,12 @@ EOS
     _kb=$(du -skL "$_job" "$_w/builder.apkovl.tar.gz" $([ -d "$BUILD_DIR/job-input" ] && echo "$BUILD_DIR/job-input") | awk '{s+=$1} END{print s}')
     _kb=$((_kb + 65536)); [ "$_kb" -ge 65536 ] || _kb=65536
     _fat=; [ "$_kb" -ge 524288 ] && _fat="-F 32"
-    mkfs.vfat $_fat -C -n SDJOB "$_w/job.img" "$_kb" >/dev/null || { echo "builder: mkfs.vfat failed" >&2; return 1; }
-    mcopy -i "$_w/job.img" "$_w/builder.apkovl.tar.gz" :: || { echo "builder: mcopy apkovl failed" >&2; return 1; }
-    mcopy -i "$_w/job.img" "$_job" ::job.sh || { echo "builder: mcopy job failed" >&2; return 1; }
+    mkfs.vfat $_fat -C -n SDJOB "$_w/job.img" "$_kb" >/dev/null || { echo "builder: mkfs.vfat failed" >&2; rm -rf "$_w"; return 1; }
+    mcopy -i "$_w/job.img" "$_w/builder.apkovl.tar.gz" :: || { echo "builder: mcopy apkovl failed" >&2; rm -rf "$_w"; return 1; }
+    mcopy -i "$_w/job.img" "$_job" ::job.sh || { echo "builder: mcopy job failed" >&2; rm -rf "$_w"; return 1; }
     set -- "$BUILD_DIR/job-input"/*
     if [ -e "$1" ]; then
-        mcopy -s -i "$_w/job.img" "$@" :: || { echo "builder: mcopy job-input failed (disk too small?)" >&2; return 1; }
+        mcopy -s -i "$_w/job.img" "$@" :: || { echo "builder: mcopy job-input failed (disk too small?)" >&2; rm -rf "$_w"; return 1; }
     fi
     [ -f "$_out" ] || truncate -s "$_size" "$_out"
     rm -f "$BUILD_DIR/$_name.log"
@@ -71,6 +71,7 @@ EOS
         -drive file="$_out",if=none,id=out,format=raw -device virtio-blk-pci,drive=out,serial=sd-out \
         -cdrom "$ALPINE_ISO" -boot d -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
         -display none -serial file:"$BUILD_DIR/$_name.log" -no-reboot || true
+    rm -rf "$_w"   # job.img carries the job inputs (e.g. signing keys): never leave it behind
     grep -q SD_JOB_OK "$BUILD_DIR/$_name.log" && return 0
     echo "builder: job failed, see $BUILD_DIR/$_name.log" >&2
     return 1
