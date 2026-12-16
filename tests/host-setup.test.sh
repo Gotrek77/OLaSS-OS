@@ -18,20 +18,53 @@ assert_status 1 "/4 too wide" -- hs_valid_cidr 10.0.0.0/4
 assert_status 1 "ipv6 rejected" -- hs_valid_cidr ::/0
 assert_status 1 "garbage rejected" -- hs_valid_cidr '1.2.3.4/24;reboot'
 assert_status 1 "empty octet rejected" -- hs_valid_cidr 1..2.3/24
-r=$(hs_ufw_rules 192.168.1.0/24)
-assert_contains "$r" "allow from 169.254.0.0/16 to any port 3389 proto tcp" "link-local always allowed"
-assert_contains "$r" "allow from 192.168.1.0/24 to any port 3389 proto tcp" "chosen LAN allowed"
-assert_status 1 "rules refuse 0.0.0.0/0" -- hs_ufw_rules 0.0.0.0/0
+# fake sysfs: eth0 wired, wlan0 wireless, wg0 virtual (no device)
+sys="$d/sys"; mkdir -p "$sys/eth0/device" "$sys/wlan0/device" "$sys/wlan0/phy80211" "$sys/wg0"
+export HS_SYSFS="$sys"
+assert_eq eth0 "$(hs_eth_ifaces)" "only wired physical ifaces"
+assert_status 0 "iface ok" -- hs_valid_iface eth0
+assert_status 1 "missing iface rejected" -- hs_valid_iface eth9
+assert_status 1 "bad iface chars rejected" -- hs_valid_iface 'eth0;x'
+assert_status 1 "dotdot iface rejected" -- hs_valid_iface ..
+r=$(hs_ufw_rules eth0 192.168.1.0/24@wlan0)
+assert_contains "$r" "ufw allow in on eth0 from 169.254.0.0/16 to any port 3389 proto tcp comment seconddisplay" "link-local on wired iface"
+assert_contains "$r" "ufw allow in on wlan0 from 192.168.1.0/24 to any port 3389 proto tcp" "chosen LAN bound to its iface"
+assert_eq 2 "$(printf '%s\n' "$r" | grep -c .)" "one rule per wired iface + LAN"
+assert_eq 0 "$(printf '%s\n' "$r" | grep -vc ' in on ')" "every rule carries in on"
+r=$(hs_ufw_rules "" 192.168.1.0/24@eth0)
+case $r in *169.254*) _t_ko "no wired iface, no link-local" ;; *) _t_ok ;; esac
+assert_status 1 "rules refuse 0.0.0.0/0" -- hs_ufw_rules eth0 0.0.0.0/0@eth0
+assert_status 1 "rules refuse LAN without iface" -- hs_ufw_rules eth0 192.168.1.0/24
+assert_status 1 "rules refuse unknown iface" -- hs_ufw_rules eth0 192.168.1.0/24@eth9
+assert_status 1 "rules refuse bad wired iface" -- hs_ufw_rules 'eth9' 192.168.1.0/24@eth0
+bin="$d/bin"; mkdir -p "$bin"
+printf '#!/bin/sh\necho "10.9.0.0/24 dev wg0 src 10.9.0.1"\necho "192.168.1.0/24 dev eth0 src 192.168.1.x"\n' > "$bin/ip"; chmod +x "$bin/ip"
+assert_eq 192.168.1.0/24@eth0 "$(PATH="$bin:$PATH" hs_lan_resolve 192.168.1.0/24)" "plain CIDR gets its iface"
+assert_eq 192.168.1.0/24@wlan0 "$(hs_lan_resolve 192.168.1.0/24@wlan0)" "explicit iface kept"
+assert_status 1 "CIDR without route rejected" -- env PATH="$bin:$PATH" sh -c ". '$ROOT/host/host-setup-lib.sh'; hs_lan_resolve 172.16.0.0/24"
+assert_eq "192.168.1.0/24@eth0" "$(PATH="$bin:$PATH" hs_lan_candidates)" "candidates: physical only, with iface"
+foreign=$(printf '3389/tcp ALLOW 10.0.0.0/8\n3389/tcp on eth0 ALLOW 169.254.0.0/16 # seconddisplay\n22 ALLOW Anywhere\n' | hs_foreign_3389)
+assert_eq "3389/tcp ALLOW 10.0.0.0/8" "$foreign" "foreign 3389 rules detected"
+assert_status 0 "32-char password ok" -- hs_valid_password "$p"
+assert_status 1 "short password rejected" -- hs_valid_password abc
+assert_status 1 "bad password chars rejected" -- hs_valid_password "$(printf '%031d!' 0)"
 
+printf 'old\n' > "$d/sd.conf"; chmod 644 "$d/sd.conf"
 hs_write_conf "$d/sd.conf" mydesktop seconddisplay "$p" "$want"
 assert_eq 600 "$(stat -c %a "$d/sd.conf")" "conf is private"
 . "$ROOT/stick/files/sd-client-lib.sh"
 assert_status 0 "stick accepts the generated conf" -- sd_conf_load "$d/sd.conf"
 
-out=$(HOME="$d/home" XDG_CONFIG_HOME= XDG_DATA_HOME= sh "$ROOT/host/host-setup.sh" --dry-run --lan 192.168.1.0/24 2>&1)
+out=$(HOME="$d/home" XDG_CONFIG_HOME= XDG_DATA_HOME= sh "$ROOT/host/host-setup.sh" --dry-run --lan 192.168.1.0/24@wlan0 2>&1)
 assert_contains "$out" "DRY: grdctl rdp enable" "dry-run shows grd enable"
 assert_contains "$out" "screen-share-mode extend" "dry-run sets extend"
-assert_contains "$out" "DRY: sudo ufw allow from 169.254.0.0/16" "dry-run shows ufw"
+assert_contains "$out" "DRY: sudo ufw allow in on eth0 from 169.254.0.0/16" "dry-run shows link-local on eth0"
+assert_contains "$out" "DRY: sudo ufw allow in on wlan0 from 192.168.1.0/24" "dry-run shows LAN on wlan0"
+case $out in *"in on wg0"*|*"169.254.0.0/16 on wlan0"*|*"on wlan0 from 169.254"*) _t_ko "link-local only on wired" ;; *) _t_ok ;; esac
+case $out in *restart*) _t_ko "no restart without --rotate" ;; *) _t_ok ;; esac
+out=$(HOME="$d/home" XDG_CONFIG_HOME= XDG_DATA_HOME= sh "$ROOT/host/host-setup.sh" --dry-run --rotate --lan 192.168.1.0/24@wlan0 2>&1)
+assert_contains "$out" "DRY: systemctl --user restart gnome-remote-desktop" "rotate restarts grd"
+assert_status 1 "bad --lan aborts" -- env HOME="$d/home" sh "$ROOT/host/host-setup.sh" --dry-run --lan 0.0.0.0/0@eth0
 case $out in *"0.0.0.0/0"*) _t_ko "never allow everything" ;; *) _t_ok ;; esac
 [ ! -e "$d/home/.config/seconddisplay/sd.conf" ] && _t_ok || _t_ko "dry-run writes nothing"
 [ ! -e "$d/home" ] && _t_ok || _t_ko "dry-run creates no files under HOME"

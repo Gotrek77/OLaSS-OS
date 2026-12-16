@@ -9,7 +9,9 @@ while [ $# -gt 0 ]; do
     case $1 in
         --dry-run) DRY=1 ;;
         --rotate)  ROTATE=1 ;;
-        --lan)     shift; hs_valid_cidr "${1:-}" || { echo "CIDR non valido: ${1:-}" >&2; exit 1; }; LANS="$LANS $1" ;;
+        --lan)     shift; l=$(hs_lan_resolve "${1:-}") ||
+                       { echo "Rete non valida o interfaccia sconosciuta: ${1:-} (usa CIDR o CIDR@INTERFACCIA)" >&2; exit 1; }
+                   LANS="$LANS $l" ;;
         *) echo "Opzione sconosciuta: $1" >&2; exit 1 ;;
     esac; shift
 done
@@ -18,6 +20,11 @@ RDP_USER=seconddisplay
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/seconddisplay/sd.conf"
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}/seconddisplay"
 CERT=$DATA/rdp-cert.pem KEY=$DATA/rdp-key.pem
+HOST=$(hostname | tr A-Z a-z)
+case $HOST in ''|*[!a-z0-9-]*)
+    echo "Il nome host '$HOST' non va bene: la chiavetta accetta solo lettere minuscole, cifre e '-' (es. 'mydesktop'). Rinomina l'host con hostnamectl e riprova." >&2
+    exit 1 ;;
+esac
 
 if [ -z "$LANS" ]; then
     echo "Sottoreti da cui accettare la chiavetta (oltre al cavo diretto 169.254.0.0/16):"
@@ -30,9 +37,19 @@ fi
 if [ "$DRY" = 0 ]; then
     sudo ufw status verbose | grep -q 'Default: deny (incoming)' ||
         { echo "ufw non è attivo con 'deny (incoming)': mi fermo." >&2; exit 1; }
+    foreign=$(sudo ufw status | hs_foreign_3389)
+    [ -z "$foreign" ] || printf 'Attenzione: regole ufw sulla porta %s non create da SecondDisplay (le lascio, controllale):\n%s\n' "$RDP_PORT" "$foreign" >&2
 fi
+ETH=$(hs_eth_ifaces)
+[ -n "$ETH" ] || echo "Nota: nessuna interfaccia via cavo, nessuna regola per il cavo diretto (169.254.0.0/16)."
 # shellcheck disable=SC2086
-hs_ufw_rules $LANS | while read -r rule; do run sudo $rule; done
+RULES=$(hs_ufw_rules "$ETH" $LANS)  # set -e: invalid input aborts before any rule is applied
+while read -r rule; do
+    # shellcheck disable=SC2086
+    [ -z "$rule" ] || run sudo $rule </dev/null
+done <<EOF
+$RULES
+EOF
 
 if [ "$ROTATE" = 1 ] || [ ! -s "$CERT" ]; then
     run mkdir -p "$DATA"
@@ -40,7 +57,10 @@ if [ "$ROTATE" = 1 ] || [ ! -s "$CERT" ]; then
         -keyout "$KEY" -out "$CERT"
 fi
 PASS=$(hs_gen_password)
-[ "$ROTATE" = 0 ] && [ -s "$CONF" ] && PASS=$(sed -n 's/^SD_PASS=//p' "$CONF")
+if [ "$ROTATE" = 0 ] && [ -s "$CONF" ]; then
+    old=$(sed -n 's/^SD_PASS=//p' "$CONF")
+    ! hs_valid_password "$old" || PASS=$old
+fi
 run grdctl rdp set-tls-cert "$CERT"
 run grdctl rdp set-tls-key "$KEY"
 if [ "$DRY" = 1 ]; then  # never echo the real password
@@ -52,12 +72,13 @@ run grdctl rdp enable-view-only
 run gsettings set org.gnome.desktop.remote-desktop.rdp screen-share-mode extend
 run grdctl rdp enable
 run systemctl --user enable --now gnome-remote-desktop
+[ "$ROTATE" = 0 ] || run systemctl --user restart gnome-remote-desktop  # pick up the new cert/password
 # by UUID: profile names may contain spaces ("Connessione via cavo 1")
 for c in $(nmcli -t -f UUID,TYPE con show | awk -F: '$2=="802-3-ethernet"{print $1}'); do
     run nmcli con modify "$c" ipv4.link-local fallback
 done
 if [ "$DRY" = 0 ]; then
-    hs_write_conf "$CONF" "$(hostname | tr A-Z a-z)" "$RDP_USER" "$PASS" "$(hs_fingerprint "$CERT")"
+    hs_write_conf "$CONF" "$HOST" "$RDP_USER" "$PASS" "$(hs_fingerprint "$CERT")"
     echo "Fatto. Configurazione per la chiavetta: $CONF"
 else
     echo "DRY: write $CONF"
