@@ -1,14 +1,16 @@
 #!/bin/sh
 # Boot the stick image in QEMU against this host's grd. Needs host-setup.sh done and a GNOME session.
-# Usage: test-vm.sh [--keep]
-#   --keep  after the checks leave the VM connected until Enter, then print FreeRDP's exit codes
-#           (user-assisted checks: host screen lock, audio). VM root shell: serial socket build/vmtest.serial
+# Usage: test-vm.sh [--keep | --bad-cert]
+#   --keep      after the checks leave the VM connected until Enter, then print FreeRDP's exit codes
+#               (user-assisted checks: host screen lock, audio). VM root shell: serial socket build/vmtest.serial
+#   --bad-cert  stick configured with a wrong certificate fingerprint: it must show the status screen,
+#               run FreeRDP once (exit 143) and never create a virtual monitor. grd is not stopped.
 # Warning: the VM serial shell and its log (build/vmtest-serial.log, kept only with --keep) can expose
 # the RDP password (e.g. `ps` output). Screenshots: build/vmtest-<run>-*.png, latest copied to vmtest-*.png.
 set -eu
 . "$(dirname "$0")/lib.sh"
-KEEP=0
-for a; do case $a in --keep) KEEP=1 ;; *) die "usage: $0 [--keep]" ;; esac; done
+KEEP=0 BADCERT=0
+for a; do case $a in --keep) KEEP=1 ;; --bad-cert) BADCERT=1 ;; *) die "usage: $0 [--keep | --bad-cert]" ;; esac; done
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/seconddisplay/sd.conf"
 [ -s "$CONF" ] || die "run host/host-setup.sh first"
 IMG="$BUILD_DIR/vmtest.img" QMP="$BUILD_DIR/vmtest.qmp" TCONF="$BUILD_DIR/vmtest.conf" SER="$BUILD_DIR/vmtest.serial"
@@ -24,23 +26,30 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 cp "$BUILD_DIR/seconddisplay.img" "$IMG"
 # test config: same credentials, fixed address (mDNS does not cross QEMU user net)
-(umask 077; { cat "$CONF"; echo SD_HOST_ADDR=10.0.2.2; } > "$TCONF")
+# --bad-cert: a second fingerprint line, the last one wins on the stick
+(umask 077; { cat "$CONF"; echo SD_HOST_ADDR=10.0.2.2
+   [ "$BADCERT" = 0 ] || echo "SD_CERT_SHA256=$(printf '0%.0s' $(seq 64))"; } > "$TCONF")
 mcopy -o -i "$IMG@@1M" "$TCONF" ::sd.conf
 rm -f "$TCONF"   # holds the RDP password
-monitors() { gdbus call --session --dest org.gnome.Mutter.DisplayConfig --object-path /org/gnome/Mutter/DisplayConfig \
-    --method org.gnome.Mutter.DisplayConfig.GetCurrentState | grep -o "'Meta-[0-9]*'" | sort -u; }
+state() { gdbus call --session --dest org.gnome.Mutter.DisplayConfig --object-path /org/gnome/Mutter/DisplayConfig \
+    --method org.gnome.Mutter.DisplayConfig.GetCurrentState; }
+monitors() { state | grep -o "'Meta-[0-9]*'" | sort -u; }
+# WxH of the virtual monitor's current mode (first mode tuple marked is-current after its name)
+meta_mode() { state | sed "s/.*'Meta-[0-9]*'//" | grep -o "([^()]*'is-current': <true>" | head -n 1 |
+    sed -n "s/^('[^']*', \([0-9]*\), \([0-9]*\),.*/\1x\2/p"; }
 qmp() { printf '{"execute":"qmp_capabilities"}\n%s\n' "$1" | socat -t 5 - "UNIX-CONNECT:$QMP" | tail -n +3; }
 dump() { qmp "{\"execute\":\"screendump\",\"arguments\":{\"filename\":\"$1\",\"format\":\"$2\"}}" >/dev/null; }
 # keep every screenshot of the run; the stable name is a copy of the latest
 shot() { dump "$BUILD_DIR/vmtest-$RUN-$1.png" png; cp "$BUILD_DIR/vmtest-$RUN-$1.png" "$BUILD_DIR/vmtest-$1.png"; }
 # RGB hex of pixel (10,10) of the VM screen (QEMU PPM: 3 header lines, then RGB bytes)
 corner() {
-    dump "$PPM" ppm
+    rm -f "$PPM"; dump "$PPM" ppm 2>/dev/null; [ -s "$PPM" ] || return 0   # QEMU not up yet: no colour
     _h=$(head -n 3 "$PPM" | wc -c) _w=$(sed -n 2p "$PPM" | cut -d' ' -f1)
     od -An -tx1 -j $((_h + (10 * _w + 10) * 3)) -N3 "$PPM" | tr -d ' \n'
 }
 # FreeRDP covers the screen: neither the status window nor an empty (black) screen
 shows_desktop() { _c=$(corner); [ "$_c" != "$STATUS_BG" ] && [ "$_c" != 000000 ]; }
+vm_size() { dump "$PPM" ppm; sed -n 2p "$PPM" | tr ' ' x; }
 # run a command on the VM serial console (getty on ttyS0; root has no password on the diskless stick);
 # its output is read back from the serial log, after WAIT seconds
 vmsh() {   # WAIT CMD
@@ -57,10 +66,30 @@ QPID=$!
 fails=0; check() { if eval "$2"; then echo "PASS: $1"; else echo "FAIL: $1"; fails=$((fails+1)); fi; }
 wait_for() { i=0; while [ $i -lt "$1" ]; do eval "$2" && return 0; sleep 2; i=$((i+2)); done; return 1; }
 
+if [ "$BADCERT" = 1 ]; then
+    [ -z "$(monitors)" ] || die "a virtual monitor already exists: close other RDP sessions first"
+    check "status screen shown" 'wait_for 180 "[ \"\$(corner)\" = $STATUS_BG ]"'
+    seen=0 i=0   # FreeRDP must give up at the TLS check: watch for a monitor meanwhile
+    while [ $i -lt 30 ]; do [ -z "$(monitors)" ] || seen=1; sleep 2; i=$((i+2)); done
+    shot badcert
+    check "no virtual monitor with a wrong fingerprint" '[ "$seen" = 0 ]'
+    check "status screen still shown" '[ "$(corner)" = "$STATUS_BG" ]'
+    vmsh 3 root >/dev/null
+    codes=$(vmsh 2 'echo "CODES $(grep -c "freerdp exit" /var/log/messages) $(grep -c "freerdp exit 143" /var/log/messages)"' |
+        grep -x 'CODES [0-9]* [0-9]*')
+    check "FreeRDP ran once and exited 143 ($codes)" '[ "$codes" = "CODES 1 1" ]'
+    echo "Screenshot: $BUILD_DIR/vmtest-$RUN-badcert.png (Certificato host cambiato)"
+    [ "$fails" -eq 0 ]
+    exit
+fi
 check "virtual monitor appears" 'wait_for 180 "[ -n \"\$(monitors)\" ]"'
 sleep 8   # let the first frames arrive
 shot connected
 check "connected screen shows the desktop, not the status" shows_desktop
+# not counted as a failure: diagnostic only (scaling or a slow mode change could differ)
+mm=$(meta_mode) vs=$(vm_size); state > "$BUILD_DIR/vmtest-$RUN-state.txt"
+if [ -n "$mm" ] && [ "$mm" = "$vs" ]; then echo "PASS: virtual monitor mode $mm = VM screen"
+else echo "WARN: virtual monitor mode [$mm], VM screen [$vs] (see $BUILD_DIR/vmtest-$RUN-state.txt)"; fi
 systemctl --user stop gnome-remote-desktop
 check "monitor gone when grd stops" 'wait_for 20 "[ -z \"\$(monitors)\" ]"'
 sleep 4   # let sd-client write the new status
