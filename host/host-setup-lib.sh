@@ -50,6 +50,10 @@ hs_ufw_rules() {
 }
 # stdin: `ufw status`; prints 3389 rules not created by us.
 hs_foreign_3389() { grep "$RDP_PORT" | grep -v seconddisplay || true; }
+# stdin: `ufw status numbered`; prints numbers of our rules, highest first (safe delete order).
+hs_ours_numbered() {
+    sed -n 's/^\[ *\([0-9][0-9]*\)\].*# seconddisplay[[:space:]]*$/\1/p' | sort -rn
+}
 hs_lan_candidates() {
     ip -4 route show proto kernel scope link | while read -r _net _dev _if _rest; do
         [ -e "$HS_SYSFS/$_if/device" ] && hs_valid_cidr "$_net" && echo "$_net@$_if"

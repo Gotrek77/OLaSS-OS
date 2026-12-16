@@ -1,6 +1,7 @@
 #!/bin/sh
 # Configure this GNOME host as the SecondDisplay RDP server (extend mode, view-only).
-# Usage: host-setup.sh [--dry-run] [--rotate] [--lan CIDR]...
+# Usage: host-setup.sh [--dry-run] [--rotate] [--lan CIDR[@IFACE]]...
+# Re-running replaces the authorized networks: all previous "seconddisplay" ufw rules are deleted first.
 set -eu
 umask 077  # TLS key, data dir and sd.conf are secrets
 . "$(dirname "$0")/host-setup-lib.sh"
@@ -44,6 +45,13 @@ ETH=$(hs_eth_ifaces)
 [ -n "$ETH" ] || echo "Nota: nessuna interfaccia via cavo, nessuna regola per il cavo diretto (169.254.0.0/16)."
 # shellcheck disable=SC2086
 RULES=$(hs_ufw_rules "$ETH" $LANS)  # set -e: invalid input aborts before any rule is applied
+if [ "$DRY" = 1 ]; then
+    echo "DRY: le regole ufw 'seconddisplay' esistenti verrebbero sostituite da queste:"
+else
+    for n in $(sudo ufw status numbered </dev/null | hs_ours_numbered); do
+        run sudo ufw --force delete "$n" </dev/null
+    done
+fi
 while read -r rule; do
     # shellcheck disable=SC2086
     [ -z "$rule" ] || run sudo $rule </dev/null

@@ -45,6 +45,21 @@ assert_status 1 "CIDR without route rejected" -- env PATH="$bin:$PATH" sh -c ". 
 assert_eq "192.168.1.0/24@eth0" "$(PATH="$bin:$PATH" hs_lan_candidates)" "candidates: physical only, with iface"
 foreign=$(printf '3389/tcp ALLOW 10.0.0.0/8\n3389/tcp on eth0 ALLOW 169.254.0.0/16 # seconddisplay\n22 ALLOW Anywhere\n' | hs_foreign_3389)
 assert_eq "3389/tcp ALLOW 10.0.0.0/8" "$foreign" "foreign 3389 rules detected"
+numbered='Status: active
+
+     To                         Action      From
+     --                         ------      ----
+[ 1] 22/tcp                     ALLOW IN    Anywhere
+[ 2] 3389/tcp on eth0           ALLOW IN    169.254.0.0/16             # seconddisplay
+[ 3] 3389/tcp                   ALLOW IN    10.0.0.0/8                 # other
+[ 4] 80/tcp                     ALLOW IN    Anywhere                   # seconddisplay-web
+[ 9] 22/tcp (v6)                ALLOW IN    Anywhere (v6)
+[10] 3389/tcp on wlan0          ALLOW IN    192.168.1.0/24             # seconddisplay
+[11] 3389/tcp (v6)              ALLOW IN    Anywhere (v6)              # seconddisplay
+'
+assert_eq "11 10 2" "$(printf '%s' "$numbered" | hs_ours_numbered | tr '\n' ' ' | sed 's/ $//')" "our rule numbers, highest first"
+assert_eq "" "$(printf 'Status: active\n[ 1] 22/tcp ALLOW IN Anywhere\n' | hs_ours_numbered)" "no rules of ours"
+assert_eq "[ 3] 3389/tcp                   ALLOW IN    10.0.0.0/8                 # other" "$(printf '%s' "$numbered" | hs_foreign_3389)" "foreign check ignores ours"
 assert_status 0 "32-char password ok" -- hs_valid_password "$p"
 assert_status 1 "short password rejected" -- hs_valid_password abc
 assert_status 1 "bad password chars rejected" -- hs_valid_password "$(printf '%031d!' 0)"
@@ -60,6 +75,7 @@ assert_contains "$out" "DRY: grdctl rdp enable" "dry-run shows grd enable"
 assert_contains "$out" "screen-share-mode extend" "dry-run sets extend"
 assert_contains "$out" "DRY: sudo ufw allow in on eth0 from 169.254.0.0/16" "dry-run shows link-local on eth0"
 assert_contains "$out" "DRY: sudo ufw allow in on wlan0 from 192.168.1.0/24" "dry-run shows LAN on wlan0"
+assert_contains "$out" "verrebbero sostituite" "dry-run says old rules are replaced"
 case $out in *"in on wg0"*|*"169.254.0.0/16 on wlan0"*|*"on wlan0 from 169.254"*) _t_ko "link-local only on wired" ;; *) _t_ok ;; esac
 case $out in *restart*) _t_ko "no restart without --rotate" ;; *) _t_ok ;; esac
 out=$(HOME="$d/home" XDG_CONFIG_HOME= XDG_DATA_HOME= sh "$ROOT/host/host-setup.sh" --dry-run --rotate --lan 192.168.1.0/24@wlan0 2>&1)
