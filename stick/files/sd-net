@@ -4,6 +4,7 @@ set -u
 . /usr/lib/seconddisplay/sd-client-lib.sh
 . /usr/lib/seconddisplay/sd-net-lib.sh
 SYS=/sys/class/net CONF=/etc/seconddisplay/sd.conf RUN=/run/sd-net WPA=/run/sd-net/wpa.conf
+ZCIP_SCRIPT=/usr/lib/seconddisplay/zcip.script
 POLL=3 DHCP_TRIES=5 ETH_METRIC=10 WIFI_METRIC=100
 kill_pidfile() { [ -f "$1" ] && kill "$(cat "$1")" 2>/dev/null; rm -f "$1"; }
 up_eth() {   # $1 iface: DHCP (probe, then renewing client), else IPv4 link-local
@@ -11,11 +12,12 @@ up_eth() {   # $1 iface: DHCP (probe, then renewing client), else IPv4 link-loca
     if IF_METRIC=$ETH_METRIC udhcpc -i "$1" -n -q -t "$DHCP_TRIES" -T 1 -s /usr/share/udhcpc/default.script >/dev/null 2>&1; then
         IF_METRIC=$ETH_METRIC udhcpc -i "$1" -b -p "$RUN/udhcpc.$1.pid" -s /usr/share/udhcpc/default.script >/dev/null 2>&1
     else
-        avahi-autoipd -D --force-bind "$1"
+        zcip -f "$1" "$ZCIP_SCRIPT" >/dev/null 2>&1 &
+        echo $! > "$RUN/zcip.$1.pid"
     fi
     touch "$RUN/eth.$1"
 }
-down_eth() { kill_pidfile "$RUN/udhcpc.$1.pid"; avahi-autoipd -k "$1" 2>/dev/null; ip addr flush dev "$1"; rm -f "$RUN/eth.$1"; }
+down_eth() { kill_pidfile "$RUN/udhcpc.$1.pid"; kill_pidfile "$RUN/zcip.$1.pid"; ip addr flush dev "$1"; rm -f "$RUN/eth.$1"; }
 wifi_on() {
     pidof wpa_supplicant >/dev/null && return 0
     ssid=$(sd_conf_get "$CONF" WIFI_SSID); psk=$(sd_conf_get "$CONF" WIFI_PSK)

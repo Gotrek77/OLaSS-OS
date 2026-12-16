@@ -13,6 +13,7 @@ cp "$KEY_PUB" "$t/etc/apk/keys/sd-repo.rsa.pub"
 install -m 644 "$F/greetd.toml" "$t/etc/greetd/config.toml"
 install -m 755 "$F/init.d/sd-net" "$F/init.d/sd-config" "$t/etc/init.d/"
 install -m 755 "$F/sd-client" "$F/sd-status" "$F/sd-session" "$F/sd-net" "$t/usr/bin/"
+install -m 755 "$F/zcip.script" "$t/usr/lib/seconddisplay/"
 install -m 644 "$F/sd-client-lib.sh" "$F/sd-net-lib.sh" "$t/usr/lib/seconddisplay/"
 echo 'rc_need="sd-config"' > "$t/etc/conf.d/greetd"
 cat > "$t/etc/local.d/sd-user.start" <<'EOS'

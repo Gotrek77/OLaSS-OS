@@ -1,0 +1,11 @@
+#!/bin/sh
+# busybox zcip hook: $1 = init|config|deconfig, env interface, ip. Touches only the 169.254/16 address.
+case "$1" in
+    init) ip link set "$interface" up ;;
+    config) ip addr add "$ip/16" broadcast 169.254.255.255 dev "$interface" scope link ;;
+    deconfig)
+        for a in $(ip -4 -o addr show dev "$interface" scope link | awk '{print $4}'); do
+            ip addr del "$a" dev "$interface"
+        done ;;
+esac
+exit 0

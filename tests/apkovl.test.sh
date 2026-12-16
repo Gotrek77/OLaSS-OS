@@ -6,7 +6,7 @@ mkdir -p "$d/keys"; : > "$d/keys/sd-repo.rsa.pub"
 OUT="$d/o.tar.gz" KEY_PUB="$d/keys/sd-repo.rsa.pub" sh "$ROOT/stick/make-apkovl.sh"
 l=$(tar -tzvf "$d/o.tar.gz")
 for p in etc/apk/world etc/apk/keys/sd-repo.rsa.pub etc/greetd/config.toml usr/bin/sd-client \
-         usr/lib/seconddisplay/sd-client-lib.sh etc/init.d/sd-net etc/init.d/sd-config \
+         usr/lib/seconddisplay/sd-client-lib.sh usr/lib/seconddisplay/zcip.script etc/init.d/sd-net etc/init.d/sd-config \
          etc/runlevels/default/greetd etc/runlevels/default/sd-net etc/runlevels/default/avahi-daemon \
          etc/runlevels/default/acpid etc/runlevels/boot/sd-config etc/local.d/sd-user.start etc/conf.d/greetd \
          etc/runlevels/sysinit/udev etc/runlevels/sysinit/udev-trigger etc/runlevels/default/udev-postmount \
