@@ -6,6 +6,7 @@ CONF=${SD_CONF:-/etc/seconddisplay/sd.conf}
 STATUS=${SD_STATUS_FILE:-/run/seconddisplay/status}
 FREERDP=${SD_FREERDP:-xfreerdp3}  # wlfreerdp3 exits 255 on every error (Task 11)
 RESOLVE=${SD_RESOLVE:-sd_resolve}
+NETCHECK=${SD_NETCHECK:-sd_has_ipv4}
 SLEEP=${SD_SLEEP:-sleep}
 LOGGER=${SD_LOGGER:-logger}
 DEV_DIR=${SD_DEV_DIR:-/dev}
@@ -24,6 +25,7 @@ sd_conf_load "$CONF" 2>/dev/null || { status badconf; idle_forever; }
 
 backoff=0
 while more_rounds; do
+    if ! "$NETCHECK"; then status nonet; "$SLEEP" "$SD_RETRY_SHORT"; continue; fi
     addr=${SD_HOST_ADDR:-$("$RESOLVE" "$SD_HOST")}
     # the resolver output goes to FreeRDP's command line: accept only an IPv4-looking token
     case $addr in ''|*[!0-9.]*) addr="" ;; esac

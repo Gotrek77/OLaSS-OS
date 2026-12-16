@@ -1,6 +1,6 @@
 #!/bin/sh
 # Rewrite the stick boot menus from the ISO originals (*.orig): default entry renamed
-# "SecondDisplay", plus "Grafica sicura" (nomodeset sd.safe) and "Debug" (sd.debug); 3 s timeout.
+# "SecondDisplay", plus "Grafica sicura" (sd.safe: pixman renderer) and "Debug" (sd.debug); 3 s timeout.
 # Usage: boot-entries.sh STICK_ROOT   (reads/writes boot/syslinux/syslinux.cfg, boot/grub/grub.cfg)
 #
 # Alpine 3.25 ISO boot/syslinux/syslinux.cfg (verbatim):
@@ -26,7 +26,7 @@ set -eu
 [ -d "${1:-}" ] || { echo "usage: $0 STICK_ROOT" >&2; exit 2; }
 SYSLINUX="$1/boot/syslinux/syslinux.cfg"
 GRUB="$1/boot/grub/grub.cfg"
-SAFE_ARGS="nomodeset sd.safe"
+SAFE_ARGS="sd.safe"   # pixman on the native KMS driver; nomodeset would leave BIOS without a DRM device
 DEBUG_ARGS="sd.debug"
 
 # First LABEL block, emitted as lts/safe/debug; header kept with TIMEOUT 30 (tenths) and a menu UI.

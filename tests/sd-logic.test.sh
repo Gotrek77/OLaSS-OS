@@ -14,6 +14,7 @@ assert_eq auth         "$(sd_classify_exit 134)" "logon failure"
 assert_eq cert         "$(sd_classify_exit 143)" "fingerprint mismatch"
 assert_eq unreachable  "$(sd_classify_exit 141)" "connection refused"
 assert_eq disconnected "$(sd_classify_exit 137)" "killed/unknown = disconnected"
+assert_eq disconnected "$(sd_classify_exit 147)" "session inhibited (host locked) = disconnected"
 
 assert_eq 60   "$(sd_retry_delay auth 8)"         "auth retries every 60s"
 assert_eq stop "$(sd_retry_delay cert 2)"         "cert stops"
@@ -35,4 +36,28 @@ assert_contains "$a" "/f" "fullscreen"
 case $a in *rdpecam*) _t_ko "no camera without video device" ;; *) _t_ok ;; esac
 : > "$d/video0"
 assert_contains "$(sd_freerdp_args 192.168.1.x "$d")" "/dvc:rdpecam" "camera when /dev/video* exists"
+# the whole argv, with fake credentials
+FAKEFP=$(printf 'a%.0s' $(seq 64))
+assert_eq "/v:192.168.1.x /u:seconddisplay /p:Abcdefghijklmnop /cert:fingerprint:sha256:$FAKEFP /f +gfx /gfx:AVC420 /audio-mode:2 -clipboard /dvc:rdpecam " \
+    "$(sd_freerdp_args 192.168.1.x "$d")" "full argv with a camera"
+rm "$d/video0"
+assert_eq "/v:192.168.1.x /u:seconddisplay /p:Abcdefghijklmnop /cert:fingerprint:sha256:$FAKEFP /f +gfx /gfx:AVC420 /audio-mode:2 -clipboard " \
+    "$(sd_freerdp_args 192.168.1.x "$d")" "full argv without a camera"
+
+# sd_has_ipv4: any IPv4 address outside lo, link-local included (direct cable: no DHCP, no route)
+ipb=$(test_tmpdir)
+fakeip() { printf '#!/bin/sh\nprintf "%%s" "$IP_OUT"\n' > "$ipb/ip"; chmod +x "$ipb/ip"; }
+fakeip
+LO='1: lo    inet 127.0.0.1/8 scope host lo\       valid_lft forever preferred_lft forever
+'
+IP_OUT=$LO; export IP_OUT
+assert_status 1 "only lo: no network" -- env PATH="$ipb:$PATH" sh -c '. "$1"; sd_has_ipv4' _ "$(dirname "$0")/../stick/files/sd-client-lib.sh"
+IP_OUT="${LO}2: eth0    inet 169.254.7.8/16 brd 169.254.255.255 scope link eth0\       valid_lft forever preferred_lft forever
+"
+assert_status 0 "link-local only: network" -- env PATH="$ipb:$PATH" sh -c '. "$1"; sd_has_ipv4' _ "$(dirname "$0")/../stick/files/sd-client-lib.sh"
+IP_OUT="${LO}3: wlan0    inet 192.168.1.20/24 brd 192.168.1.255 scope global wlan0\       valid_lft forever preferred_lft forever
+"
+assert_status 0 "dhcp address: network" -- env PATH="$ipb:$PATH" sh -c '. "$1"; sd_has_ipv4' _ "$(dirname "$0")/../stick/files/sd-client-lib.sh"
+IP_OUT=""
+assert_status 1 "no address at all: no network" -- env PATH="$ipb:$PATH" sh -c '. "$1"; sd_has_ipv4' _ "$(dirname "$0")/../stick/files/sd-client-lib.sh"
 test_done

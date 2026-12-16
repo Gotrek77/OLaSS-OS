@@ -12,8 +12,9 @@ EOT
 printf '#!/bin/sh\necho "$1" >> "%s/sleeps"\n' "$d" > "$d/sleep"
 printf '#!/bin/sh\necho 192.0.2.10\n' > "$d/resolve"
 printf '#!/bin/sh\necho "$*" > "%s/log"\n' "$d" > "$d/logger"
-chmod +x "$d/freerdp" "$d/sleep" "$d/resolve" "$d/logger"
-run() { SD_CONF="$d/sd.conf" SD_STATUS_FILE="$d/status" SD_FREERDP="$d/freerdp" \
+printf '#!/bin/sh\n[ ! -e "%s/nonet" ]\n' "$d" > "$d/netcheck"
+chmod +x "$d/freerdp" "$d/sleep" "$d/resolve" "$d/logger" "$d/netcheck"
+run() { SD_CONF="$d/sd.conf" SD_STATUS_FILE="$d/status" SD_FREERDP="$d/freerdp" SD_NETCHECK="$d/netcheck" \
     SD_RESOLVE="$d/resolve" SD_SLEEP="$d/sleep" SD_LOGGER="$d/logger" SD_DEV_DIR="$d/dev" SD_MAX_ROUNDS=$1 \
     SD_LIB="$ROOT/stick/files/sd-client-lib.sh" sh "$ROOT/stick/files/sd-client"; }
 mkdir "$d/dev"
@@ -39,6 +40,18 @@ assert_eq "3 3" "$(paste -sd' ' "$d/sleeps")" "unresolved host retried every 3s"
 printf '#!/bin/sh\necho "1.2.3.4;reboot"\n' > "$d/resolve"; : > "$d/args"; : > "$d/sleeps"; run 1
 assert_eq 0 "$(wc -l < "$d/args" | tr -d ' ')" "garbage resolver output: FreeRDP not started"
 assert_contains "$(cat "$d/status")" "Cerco" "garbage resolver output treated as unresolved"
+
+# no IPv4 address outside lo: say so, never ask the resolver nor start FreeRDP
+printf '#!/bin/sh\necho called >> "%s/resolved"; echo 192.0.2.10\n' "$d" > "$d/resolve"
+: > "$d/nonet"; : > "$d/args"; : > "$d/sleeps"; : > "$d/resolved"; run 2
+assert_eq 0 "$(wc -l < "$d/args" | tr -d ' ')" "no network: FreeRDP not started"
+assert_eq 0 "$(wc -l < "$d/resolved" | tr -d ' ')" "no network: resolver not called"
+assert_eq "3 3" "$(paste -sd' ' "$d/sleeps")" "no network retried every 3s"
+assert_contains "$(cat "$d/status")" "Nessuna rete" "no network message shown"
+echo SD_HOST_ADDR=192.0.2.10 >> "$d/sd.conf"; : > "$d/args"; run 1
+assert_eq 0 "$(wc -l < "$d/args" | tr -d ' ')" "no network: fixed address not tried either"
+rm "$d/nonet"; echo 1 > "$d/rc"; run 1
+assert_contains "$(cat "$d/args")" "/v:192.0.2.10" "network back: connects"
 
 echo 'SD_HOST=bad host' > "$d/sd.conf"; run 1
 assert_contains "$(cat "$d/status")" "non valida" "bad config shown, no crash"

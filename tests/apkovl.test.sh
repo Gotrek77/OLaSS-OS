@@ -6,7 +6,7 @@ mkdir -p "$d/keys"; : > "$d/keys/sd-repo.rsa.pub"
 OUT="$d/o.tar.gz" KEY_PUB="$d/keys/sd-repo.rsa.pub" sh "$ROOT/stick/make-apkovl.sh"
 l=$(tar -tzvf "$d/o.tar.gz")
 for p in etc/apk/world etc/apk/keys/sd-repo.rsa.pub etc/greetd/config.toml usr/bin/sd-client \
-         usr/lib/seconddisplay/sd-client-lib.sh usr/lib/seconddisplay/zcip.script etc/init.d/sd-net etc/init.d/sd-config \
+         usr/lib/seconddisplay/sd-client-lib.sh usr/lib/seconddisplay/zcip.script usr/lib/seconddisplay/udhcpc-ll.script etc/init.d/sd-net etc/init.d/sd-config \
          etc/runlevels/default/greetd etc/runlevels/default/sd-net etc/runlevels/default/avahi-daemon \
          etc/runlevels/default/acpid etc/runlevels/boot/sd-config etc/local.d/sd-user.start etc/conf.d/greetd \
          etc/runlevels/sysinit/udev etc/runlevels/sysinit/udev-trigger etc/runlevels/default/udev-postmount \
@@ -27,4 +27,30 @@ ss=$(tar -xzOf "$d/o.tar.gz" usr/bin/sd-session)
 assert_contains "$ss" "while :; do /usr/bin/sd-client" "sd-client restarted inside the cage session"
 case $ss in *"exec /usr/bin/sd-client"*) _t_ko "sd-client must not be cage's last process" ;; *) _t_ok ;; esac
 case $l in *runlevels/sysinit/mdev*) _t_ko "mdev must not coexist with udev" ;; *) _t_ok ;; esac
+# power button = power off, lid does nothing (acpid's default handler suspends on laptops)
+assert_contains "$(echo "$l" | grep ' etc/acpi/handler.sh$')" "rwxr-xr-x" "acpi handler executable"
+ah=$(tar -xzOf "$d/o.tar.gz" etc/acpi/handler.sh)
+assert_contains "$ah" "button/power*) poweroff" "power button powers off"
+case $ah in *suspend*) _t_ko "acpi handler never suspends" ;; *) _t_ok ;; esac
+# udevadm settle must not stall the boot for its default 120 s
+assert_contains "$(tar -xzOf "$d/o.tar.gz" etc/conf.d/udev-settle)" "udev_settle_timeout=15" "udev settle capped at 15 s"
+# local console only with the Debug entry; ttyS0 stays for test-vm.sh
+us=$(tar -xzOf "$d/o.tar.gz" etc/local.d/sd-user.start)
+assert_contains "$us" "/^tty[1-6]::/d" "tty1-6 gettys removed outside sd.debug"
+assert_contains "$us" "tty1::respawn:/bin/login -f root" "sd.debug autologin on tty1"
+# run the script against a fake inittab, with and without sd.debug
+it=$(test_tmpdir)
+printf '::sysinit:/sbin/openrc sysinit\ntty1::respawn:/sbin/getty 38400 tty1\ntty6::respawn:/sbin/getty 38400 tty6\nttyS0::respawn:/sbin/getty -L 0 ttyS0 vt100\n' > "$it/inittab.orig"
+printf '#!/bin/sh\necho "$*" >> "%s/killed"\n' "$it" > "$it/kill"; chmod +x "$it/kill"
+runus() {   # CMDLINE: run sd-user.start with paths pointed at $it
+    cp "$it/inittab.orig" "$it/inittab"; echo "$1" > "$it/cmdline"; : > "$it/killed"
+    echo "$us" | sed "s|/proc/cmdline|$it/cmdline|; s|/etc/inittab|$it/inittab|g; s|kill -HUP 1|$it/kill -HUP 1|" | sh
+}
+runus "BOOT_IMAGE=vmlinuz quiet"
+assert_eq "::sysinit:/sbin/openrc sysinit
+ttyS0::respawn:/sbin/getty -L 0 ttyS0 vt100" "$(cat "$it/inittab")" "normal boot: only ttyS0 getty left"
+assert_eq "-HUP 1" "$(cat "$it/killed")" "init re-reads inittab"
+runus "quiet sd.debug"
+assert_contains "$(cat "$it/inittab")" "tty1::respawn:/bin/login -f root" "debug boot: root on tty1"
+assert_contains "$(cat "$it/inittab")" "tty6::respawn:/sbin/getty" "debug boot: other gettys kept"
 test_done

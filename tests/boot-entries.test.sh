@@ -16,12 +16,13 @@ assert_contains "$sy" "UI menu.c32" "syslinux menu UI"
 assert_contains "$sy" "LABEL lts
 MENU LABEL SecondDisplay" "default entry renamed"
 assert_contains "$sy" "MENU LABEL Grafica sicura" "safe entry"
-assert_contains "$sy" "APPEND $KARGS nomodeset sd.safe
+assert_contains "$sy" "APPEND $KARGS sd.safe
 " "safe args"
 assert_contains "$sy" "APPEND $KARGS sd.debug" "debug args"
 assert_eq 1 "$(grep -c "^APPEND $KARGS\$" "$s/boot/syslinux/syslinux.cfg")" "default APPEND unchanged"
 assert_eq 3 "$(grep -c '^KERNEL /boot/vmlinuz-lts$' "$s/boot/syslinux/syslinux.cfg")" "kernel in every entry"
 case $sy in *"Linux lts"*) _t_ko "old syslinux title dropped" ;; *) _t_ok ;; esac
+case "$sy$gr" in *nomodeset*) _t_ko "no nomodeset: with it a BIOS boot has no DRM device for cage" ;; *) _t_ok ;; esac
 assert_contains "$gr" "set timeout=3" "grub 3 s timeout"
 assert_eq 3 "$(grep -c '^menuentry ' "$s/boot/grub/grub.cfg")" "three grub entries"
 assert_eq 3 "$(grep -c '^initrd' "$s/boot/grub/grub.cfg")" "initrd in every grub entry"
@@ -30,7 +31,7 @@ assert_contains "$gr" "menuentry \"SecondDisplay\" {
 linux$T/boot/vmlinuz-lts $KARGS
 " "grub default entry"
 assert_contains "$gr" "menuentry \"Grafica sicura\" {
-linux$T/boot/vmlinuz-lts $KARGS nomodeset sd.safe
+linux$T/boot/vmlinuz-lts $KARGS sd.safe
 " "grub safe entry"
 assert_contains "$gr" "menuentry \"Debug\" {
 linux$T/boot/vmlinuz-lts $KARGS sd.debug

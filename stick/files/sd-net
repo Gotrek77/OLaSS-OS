@@ -4,16 +4,18 @@ set -u
 . /usr/lib/seconddisplay/sd-client-lib.sh
 . /usr/lib/seconddisplay/sd-net-lib.sh
 SYS=/sys/class/net CONF=/etc/seconddisplay/sd.conf RUN=/run/sd-net WPA=/run/sd-net/wpa.conf
-ZCIP_SCRIPT=/usr/lib/seconddisplay/zcip.script
+ZCIP_SCRIPT=/usr/lib/seconddisplay/zcip.script LL_DHCP_SCRIPT=/usr/lib/seconddisplay/udhcpc-ll.script
 POLL=3 DHCP_TRIES=5 ETH_METRIC=10 WIFI_METRIC=100
 kill_pidfile() { [ -f "$1" ] && kill "$(cat "$1")" 2>/dev/null; rm -f "$1"; }
-up_eth() {   # $1 iface: DHCP (probe, then renewing client), else IPv4 link-local
+up_eth() {   # $1 iface: DHCP (probe, then renewing client), else IPv4 link-local + DHCP still asked
     ip link set "$1" up
     if IF_METRIC=$ETH_METRIC udhcpc -i "$1" -n -q -t "$DHCP_TRIES" -T 1 -s /usr/share/udhcpc/default.script >/dev/null 2>&1; then
         IF_METRIC=$ETH_METRIC udhcpc -i "$1" -b -p "$RUN/udhcpc.$1.pid" -s /usr/share/udhcpc/default.script >/dev/null 2>&1
     else
         zcip -f "$1" "$ZCIP_SCRIPT" >/dev/null 2>&1 &
         echo $! > "$RUN/zcip.$1.pid"
+        # a DHCP server that shows up later (router booting) still gives an address, next to the 169.254 one
+        IF_METRIC=$ETH_METRIC udhcpc -i "$1" -b -t 1 -T 1 -p "$RUN/udhcpc.$1.pid" -s "$LL_DHCP_SCRIPT" >/dev/null 2>&1
     fi
     touch "$RUN/eth.$1"
 }

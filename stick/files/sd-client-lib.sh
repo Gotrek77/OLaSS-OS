@@ -22,13 +22,18 @@ sd_conf_load() {
 }
 
 # Exit codes of FreeRDP 3.33.1 xfreerdp3, measured on the host 2026-12-16. On the stick (VM, Task 11)
-# 134/143/141 and 1 for grd stopped were re-verified; 1 for a host screen lock is still to be checked.
+# 134/143/141 and 1 for grd stopped were re-verified. 147 = session creation inhibited while the host
+# is locked: like any other unlisted code it falls to "disconnected" (retry with backoff).
 SD_RC_LOGON=134
 SD_RC_CERT=143
 SD_RC_REFUSED=141
 SD_BACKOFF_MAX=15
 SD_RETRY_AUTH=60
 SD_RETRY_SHORT=3
+
+# True if any interface but lo has an IPv4 address. Link-local counts: a direct cable has only
+# 169.254.x.x (scope link) and no default route.
+sd_has_ipv4() { ip -4 -o addr show 2>/dev/null | awk '$2 != "lo" { found = 1 } END { exit !found }'; }
 
 sd_next_backoff() {
     _n=$(( $1 == 0 ? 2 : $1 * 2 ))
