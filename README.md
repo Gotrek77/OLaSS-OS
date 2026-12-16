@@ -17,7 +17,9 @@ Solo visione: tastiera e touchpad del portatile vecchio sono ignorati. Niente au
 - `ufw` attivo con policy `deny (incoming)` (`host-setup.sh` si ferma se non lo è).
 - Nome host di sole lettere minuscole, cifre e `-` (es. `mydesktop`): la chiavetta lo cerca come
   `<nomehost>.local` via mDNS (avahi), quindi mDNS deve funzionare sulla rete.
-- Per costruire l'immagine: QEMU/KVM (le build girano in una VM Alpine usa-e-getta).
+- Per costruire e scrivere: QEMU/KVM (le build girano in una VM Alpine usa-e-getta), `mtools`,
+  `e2fsprogs` (`debugfs`), `curl`, `socat`, `dosfstools`. Per `test-vm.sh`: `qemu`, `socat`, `mtools`;
+  `edk2-ovmf` facoltativo (solo per provare l'avvio UEFI a mano).
 
 ## 1. Configurare l'host (una volta)
 
@@ -38,9 +40,8 @@ chiede quali consentire.
 - `--rotate` genera nuovo certificato e nuova password (es. chiavetta persa): poi **riscrivi la
   chiavetta**, quella vecchia non si collega più.
 
-Rischio residuo accettato: una rete pubblica che usa la stessa sottorete di una LAN consentita, sulla
-stessa interfaccia, raggiunge la porta 3389. Restano a protezione il certificato fissato, la password
-casuale di 32 caratteri e la modalità view-only.
+Se cambi il nome host: rilancia `host-setup.sh`, poi riscrivi la chiavetta (la chiavetta cerca
+`<nomehost>.local`).
 
 ## 2. Costruire l'immagine
 
@@ -60,10 +61,14 @@ sudo ./write-stick.sh /dev/sdX   # se ce n'è più di una
 
 (Lanciato senza `sudo` si rilancia da solo con `sudo`.)
 
-- Accetta solo dischi USB interi fino a 300 GB, non montati dal sistema.
-- Chiede nome e password del wifi; nome vuoto = solo cavo.
-- Mostra modello, dimensione e numero di serie, poi chiede di scrivere `SCRIVI` per confermare.
-  **Tutto il contenuto della chiavetta viene cancellato.**
+- Accetta solo dischi USB interi fino a 300 GB, non montati dal sistema, senza volumi cifrati, LVM o
+  RAID.
+- Mostra modello, dimensione, numero di serie e partizioni, poi chiede di scrivere `SCRIVI` per
+  confermare. **Tutto il contenuto della chiavetta viene cancellato.**
+- Poi chiede nome e password del wifi; nome vuoto = solo cavo. Nome fino a 32 byte; password WPA da
+  8 a 63 caratteri ASCII stampabili, senza virgolette `"`. Le reti aperte (senza password) non sono
+  supportate.
+- Subito prima di scrivere ricontrolla che la chiavetta sia la stessa e non montata altrove.
 - Scrive l'immagine più `sd.conf` (host + wifi), rilegge per controllo ed espelle la chiavetta.
 
 Da rifare dopo ogni `host-setup.sh --rotate`, dopo un cambio di wifi o di nome host.
@@ -75,21 +80,26 @@ Avvia il portatile vecchio dalla chiavetta. Menu di boot (3 s):
 | Voce | Quando |
 |---|---|
 | **SecondDisplay** (predefinita) | uso normale |
-| **Grafica sicura** (`nomodeset sd.safe`) | schermo nero o grafica rotta: rendering software (`pixman`) |
+| **Grafica sicura** (`sd.safe`) | grafica rotta o accelerazione GPU che non va: stesso driver video, rendering software (`pixman`) invece di OpenGL |
 | **Debug** (`sd.debug`) | console root su tty1 per capire cosa non va (log in `/var/log/messages`) |
 
 Rete: prima l'ethernet (DHCP; senza DHCP, link-local con `zcip` per il cavo diretto), il wifi solo se
-il cavo non ha collegamento. Poi la chiavetta cerca `<nomehost>.local` e si collega da sola.
+il cavo non ha collegamento. Con il cavo diretto la chiavetta continua a chiedere il DHCP in
+sottofondo: se arriva un router, prende anche quell'indirizzo. Poi la chiavetta cerca
+`<nomehost>.local` e si collega da sola.
+
+Il tasto di accensione spegne il portatile; chiudere il coperchio non lo sospende.
 
 ### Messaggi sullo schermo della chiavetta
 
 | Messaggio | Significato | Cosa fare |
 |---|---|---|
-| Nessuna rete — collega il cavo o controlla il wifi | nessun collegamento | collega il cavo o controlla SSID/password del wifi (riscrivi la chiavetta). Riprova da sola ogni 3 s |
+| Avvio… | la chiavetta si sta avviando, `sd-client` non ha ancora scritto lo stato | attendi qualche secondo |
+| Nessuna rete — collega il cavo o controlla il wifi | nessuna interfaccia ha un indirizzo IPv4 (né DHCP né link-local `169.254.x.x`) | collega il cavo o controlla SSID/password del wifi (riscrivi la chiavetta). Riprova da sola ogni 3 s |
 | Cerco *host*.local… | rete ok, l'host non risponde via mDNS | host acceso e sulla stessa rete? avahi attivo sull'host? Riprova ogni 3 s |
 | Connessione a *host*… | trovato, collegamento RDP in corso | attendi |
-| Host bloccato o disconnesso — riconnessione… | sessione caduta, schermo dell'host bloccato o grd fermo | sblocca l'host: si ricollega da sola (attese 2 → 4 → 8 → 15 s) |
-| Host *host* non raggiungibile — riprovo… | connessione rifiutata | la LAN è tra quelle consentite in `host-setup.sh`? grd attivo? Riprova ogni 3 s |
+| Host bloccato o disconnesso — riconnessione… | sessione caduta, schermo dell'host bloccato, grd fermo, oppure nessuna risposta (una LAN non consentita viene scartata in silenzio da `ufw` → timeout) | sblocca l'host; se non si collega mai, la LAN è tra quelle consentite in `host-setup.sh`? Si ricollega da sola (attese 2 → 4 → 8 → 15 s) |
+| Host *host* non raggiungibile — riprovo… | connessione rifiutata attivamente: di solito grd fermo o che rifiuta | grd attivo sull'host (`systemctl --user status gnome-remote-desktop`)? Riprova ogni 3 s |
 | Password RDP errata — riscrivi la chiavetta | credenziali cambiate sull'host | riscrivi la chiavetta con `write-stick.sh`. Riprova ogni 60 s |
 | Certificato host cambiato — riscrivi la chiavetta | l'host non ha il certificato atteso (rotazione, o un host diverso) | **si ferma**: riscrivi la chiavetta e riavvia |
 | Configurazione della chiavetta non valida — riscrivila | `sd.conf` mancante o malformato | rilancia `host-setup.sh` se serve, poi riscrivi la chiavetta |
@@ -97,22 +107,38 @@ il cavo non ha collegamento. Poi la chiavetta cerca `<nomehost>.local` e si coll
 ## Test
 
 ```sh
-sh tests/run.sh          # unitari, nessuna dipendenza
-sh test-vm.sh [--keep]   # integrazione: immagine in QEMU contro il grd reale dell'host
+sh tests/run.sh               # unitari, nessuna dipendenza
+sh test-vm.sh [--keep]        # integrazione: immagine in QEMU contro il grd reale dell'host
+sh test-vm.sh --bad-cert      # impronta del certificato sbagliata: la chiavetta deve fermarsi
 ```
 
 `test-vm.sh` richiede `host-setup.sh` già fatto e una sessione GNOME attiva; ferma e riavvia
 `gnome-remote-desktop`. Non bloccare lo schermo durante le verifiche. Con `--keep` la VM resta
-collegata fino a Invio, per le verifiche manuali.
+collegata fino a Invio, per le verifiche manuali. `--bad-cert` non ferma grd e non deve far comparire
+nessun monitor.
 
 ## Da verificare su hardware reale
 
 Checklist completa in [docs/hardware-checklist.md](docs/hardware-checklist.md). Punti noti da osservare:
 
 - l'audio deve restare solo sull'host (nessuna eco);
-- su alcuni avvii a freddo il boot può restare fermo ~2 minuti su "Waiting for uevents";
+- su alcuni avvii a freddo il boot restava fermo ~2 minuti su "Waiting for uevents": ora l'attesa è
+  limitata a 15 s, da confermare;
 - webcam del portatile vecchio visibile sull'host;
 - blocco dell'host → "Host bloccato o disconnesso", riconnessione dopo lo sblocco.
+
+## Rischi residui (accettati)
+
+- `sd.conf` sulla chiavetta (partizione FAT) contiene in chiaro la password RDP e quella del wifi: chi
+  trova la chiavetta può leggerle. Chiavetta persa → `host-setup.sh --rotate` e riscrivine una nuova
+  (cambia anche la password del wifi se serve).
+- La porta 3389 è aperta da `169.254.0.0/16` su ogni interfaccia via cavo dell'host (serve al cavo
+  diretto).
+- Una rete pubblica (es. wifi) che usa la stessa sottorete di una LAN consentita, sulla stessa
+  interfaccia, raggiunge la porta 3389.
+
+Restano a protezione il certificato fissato, la password casuale di 32 caratteri e la modalità
+view-only.
 
 ## Struttura
 
