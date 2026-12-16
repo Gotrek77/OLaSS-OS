@@ -16,5 +16,7 @@ done
 assert_contains "$(echo "$l" | grep ' usr/bin/sd-client$')" "rwxr-xr-x" "sd-client executable"
 assert_contains "$(echo "$l" | grep ' usr/bin/sd-client$')" "root/root" "owned by root"
 case $l in *sd.conf*) _t_ko "no secrets in the overlay" ;; *) _t_ok ;; esac
+# firmware comes from the ISO modloop (modules/firmware); the package would be ~850 MB in RAM
+case $(tar -xzOf "$d/o.tar.gz" etc/apk/world) in *linux-firmware*) _t_ko "no linux-firmware in world" ;; *) _t_ok ;; esac
 case $l in *runlevels/sysinit/mdev*) _t_ko "mdev must not coexist with udev" ;; *) _t_ok ;; esac
 test_done

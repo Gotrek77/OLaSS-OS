@@ -1,0 +1,35 @@
+# stick/jobs/make-image.job — bootable (BIOS + UEFI) diskless Alpine stick; $1 = output disk.
+# Job inputs: repo/ (custom FreeRDP), sd-repo.rsa*, world, seconddisplay.apkovl.tar.gz, boot-entries.sh
+set -eux
+OUT=$1
+apk add --no-progress syslinux dosfstools sfdisk mtools abuild
+printf 'label: dos\nstart=2048, type=c, bootable\n' | sfdisk -q "$OUT"
+mdev -s; P="${OUT}1"; [ -b "$P" ] || { sleep 2; mdev -s; }
+mkfs.vfat -F 32 -n SDBOOT "$P"
+mkdir -p /media/cdrom /stick
+mount -o ro /dev/sr0 /media/cdrom 2>/dev/null || true   # diskless boot already mounted it
+setup-bootable -v /media/cdrom "$P"            # BIOS (syslinux) + UEFI files + apks/
+dd if=/usr/share/syslinux/mbr.bin of="$OUT" bs=440 count=1 conv=notrunc   # MBR boot code (idempotent)
+mount "$P" /stick
+# local repo: our FreeRDP (r100 > Alpine's r0) as an extra indexed repo, then world + all deps
+mkdir -p /tmp/sdrepo/x86_64 /tmp/pkgs
+cp /mnt/job/repo/*/x86_64/*.apk /tmp/sdrepo/x86_64/
+cp /mnt/job/sd-repo.rsa.pub /etc/apk/keys/
+( cd /tmp/sdrepo/x86_64 && apk index -o APKINDEX.tar.gz *.apk && abuild-sign -k /mnt/job/sd-repo.rsa -p sd-repo.rsa.pub APKINDEX.tar.gz )
+echo /tmp/sdrepo >> /etc/apk/repositories && apk update
+apk fetch -R -o /tmp/pkgs $(cat /mnt/job/world)
+ls /tmp/pkgs | grep -q 'freerdp-libs-3.33.1-r100' || { echo "custom FreeRDP not selected"; exit 1; }
+cp -n /tmp/pkgs/*.apk /stick/apks/x86_64/
+cd /stick/apks/x86_64 && apk index --allow-untrusted --rewrite-arch x86_64 -o APKINDEX.tar.gz *.apk  # noarch pkgs live in x86_64/
+abuild-sign -k /mnt/job/sd-repo.rsa -p sd-repo.rsa.pub APKINDEX.tar.gz
+cd /
+cp /mnt/job/seconddisplay.apkovl.tar.gz /stick/
+# boot entries (syslinux + grub): default, safe graphics, debug; menu.c32 + libs from the same syslinux as ldlinux
+cp /usr/share/syslinux/menu.c32 /usr/share/syslinux/libutil.c32 /usr/share/syslinux/libcom32.c32 /stick/boot/syslinux/
+for f in /stick/boot/syslinux/syslinux.cfg /stick/boot/grub/grub.cfg; do [ -f "$f" ] && cp "$f" "$f.orig"; done
+sh /mnt/job/boot-entries.sh /stick
+cat /stick/boot/syslinux/syslinux.cfg /stick/boot/grub/grub.cfg
+ls -la /stick /stick/boot /stick/boot/syslinux /stick/efi/boot
+echo "apks: $(ls /stick/apks/x86_64/*.apk | wc -l) packages"
+df -k /stick
+umount /stick

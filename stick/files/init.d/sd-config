@@ -9,7 +9,8 @@ start() {
     install -d -o display -g display -m 0755 /run/seconddisplay
     install -d -o display -g display -m 0700 "/run/user/$(id -u display)"
     src=$(ls /media/*/sd.conf 2>/dev/null | head -n 1)
-    [ -n "$src" ] || { eend 1 "sd.conf not found on the boot media"; return 1; }
+    # no sd.conf is not fatal: greetd must still start so sd-client can show "configuration missing"
+    [ -n "$src" ] || { ewarn "sd.conf not found on the boot media"; eend 0; return 0; }
     mkdir -p /etc/seconddisplay
     install -m 0640 -o root -g display "$src" /etc/seconddisplay/sd.conf
     eend $?

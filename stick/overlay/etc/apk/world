@@ -1,5 +1,4 @@
 alpine-base
-linux-firmware
 mesa-dri-gallium
 mesa-va-gallium
 intel-media-driver
