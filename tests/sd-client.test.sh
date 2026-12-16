@@ -11,9 +11,10 @@ echo "\$*" >> "$d/args"; exit \$(cat "$d/rc")
 EOT
 printf '#!/bin/sh\necho "$1" >> "%s/sleeps"\n' "$d" > "$d/sleep"
 printf '#!/bin/sh\necho 192.0.2.10\n' > "$d/resolve"
-chmod +x "$d/freerdp" "$d/sleep" "$d/resolve"
+printf '#!/bin/sh\necho "$*" > "%s/log"\n' "$d" > "$d/logger"
+chmod +x "$d/freerdp" "$d/sleep" "$d/resolve" "$d/logger"
 run() { SD_CONF="$d/sd.conf" SD_STATUS_FILE="$d/status" SD_FREERDP="$d/freerdp" \
-    SD_RESOLVE="$d/resolve" SD_SLEEP="$d/sleep" SD_DEV_DIR="$d/dev" SD_MAX_ROUNDS=$1 \
+    SD_RESOLVE="$d/resolve" SD_SLEEP="$d/sleep" SD_LOGGER="$d/logger" SD_DEV_DIR="$d/dev" SD_MAX_ROUNDS=$1 \
     SD_LIB="$ROOT/stick/files/sd-client-lib.sh" sh "$ROOT/stick/files/sd-client"; }
 mkdir "$d/dev"
 
@@ -25,6 +26,7 @@ assert_contains "$(cat "$d/args")" "/v:192.0.2.10" "resolved address used"
 echo 134 > "$d/rc"; : > "$d/sleeps"; run 1
 assert_eq 60 "$(cat "$d/sleeps")" "auth failure waits 60s"
 assert_contains "$(cat "$d/status")" "Password RDP errata" "auth message shown"
+assert_eq "-t sd-client freerdp exit 134" "$(cat "$d/log")" "raw FreeRDP exit code logged"
 
 echo 143 > "$d/rc"; : > "$d/args"; run 3
 assert_eq 1 "$(wc -l < "$d/args" | tr -d ' ')" "cert mismatch: FreeRDP started once, never retried"

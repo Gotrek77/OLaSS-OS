@@ -6,6 +6,7 @@ libva-intel-driver
 seatd
 greetd
 cage
+xwayland
 foot
 font-dejavu
 freerdp

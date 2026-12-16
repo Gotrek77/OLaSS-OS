@@ -4,9 +4,10 @@ set -u
 . "${SD_LIB:-/usr/lib/seconddisplay/sd-client-lib.sh}"
 CONF=${SD_CONF:-/etc/seconddisplay/sd.conf}
 STATUS=${SD_STATUS_FILE:-/run/seconddisplay/status}
-FREERDP=${SD_FREERDP:-wlfreerdp3}
+FREERDP=${SD_FREERDP:-xfreerdp3}  # wlfreerdp3 exits 255 on every error (Task 11)
 RESOLVE=${SD_RESOLVE:-sd_resolve}
 SLEEP=${SD_SLEEP:-sleep}
+LOGGER=${SD_LOGGER:-logger}
 DEV_DIR=${SD_DEV_DIR:-/dev}
 MAX_ROUNDS=${SD_MAX_ROUNDS:-}
 RESOLVE_TIMEOUT=5
@@ -32,6 +33,7 @@ while more_rounds; do
     # shellcheck disable=SC2046  # args are validated tokens without spaces
     "$FREERDP" $(sd_freerdp_args "$addr" "$DEV_DIR") </dev/null >/dev/null 2>&1
     rc=$?
+    "$LOGGER" -t sd-client "freerdp exit $rc"   # raw code in /var/log/messages: Debug console, test-vm.sh
     state=$(sd_classify_exit "$rc")
     status "$state"
     # a session that lasted a while was healthy: start the backoff again

@@ -21,7 +21,7 @@ sd_conf_load() {
     [ "${#SD_CERT_SHA256}" -eq 64 ] || { _sd_bad SD_CERT_SHA256; return 1; }
 }
 
-# Exit codes of FreeRDP 3.33.1 (xfreerdp3, measured 2026-12-16; re-verified in Task 11).
+# Exit codes of FreeRDP 3.33.1 xfreerdp3 (host 2026-12-16; re-verified on the stick in the VM, Task 11).
 SD_RC_LOGON=134
 SD_RC_CERT=143
 SD_RC_REFUSED=141
