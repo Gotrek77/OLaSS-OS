@@ -117,6 +117,7 @@ unset psk
 # --- write ---------------------------------------------------------------------------------
 # The lock keeps udev, so the desktop, from mounting the partitions while we write them.
 exec 9< "$dev" && flock -n 9 || die "$dev è usata da un altro programma"
+[ "$(identity "$dev")" = "$who" ] || die "la chiavetta è cambiata: non ho scritto niente"
 # the stick may have been mounted elsewhere while we asked the questions
 strange=$(mounts "$dev" | ws_foreign_mounts)
 [ -z "$strange" ] || die "$dev è in uso da questo computer ($(echo $strange)): non ho scritto niente"
