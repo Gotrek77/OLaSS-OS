@@ -7,4 +7,4 @@ fetch_iso
 mkdir -p "$BUILD_DIR"
 rm -f "$BUILD_DIR/hello.img"
 builder_run "$ROOT_DIR/stick/jobs/hello.job" "$BUILD_DIR/hello.img" 16M
-head -c 9 "$BUILD_DIR/hello.img" | grep -q SD_HELLO && echo "builder OK" || { echo "builder FAILED"; exit 1; }
+head -c 17 "$BUILD_DIR/hello.img" | grep -q "SD_HELLO jq-" && echo "builder OK" || { echo "builder FAILED"; exit 1; }

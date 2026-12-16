@@ -46,17 +46,24 @@ disk_with_serial() {
     return 1
 }
 mkdir -p /mnt/job && mount -o ro "$(disk_with_serial sd-job)" /mnt/job
-out=$(disk_with_serial sd-out)
-cd /mnt/job && sh ./job.sh "$out"; rc=$?
+out=$(disk_with_serial sd-out) || { echo "SD_JOB_FAILED no-output-disk"; sync; poweroff; exit 1; }
+cd /mnt/job && sh -e ./job.sh "$out"; rc=$?
 [ "$rc" = 0 ] && echo SD_JOB_OK || echo "SD_JOB_FAILED $rc"
 sync; poweroff
 EOS
     chmod +x "$_w/ovl/etc/local.d/builder.start"
     tar -C "$_w/ovl" --owner=0 --group=0 -czf "$_w/builder.apkovl.tar.gz" etc
-    mkfs.vfat -C -n SDJOB "$_w/job.img" 262144 >/dev/null   # 256 MiB: job inputs (packages, overlay)
-    mcopy -i "$_w/job.img" "$_w/builder.apkovl.tar.gz" ::
-    mcopy -i "$_w/job.img" "$_job" ::job.sh
-    [ -d "$BUILD_DIR/job-input" ] && mcopy -s -i "$_w/job.img" "$BUILD_DIR/job-input"/* ::
+    # job disk = inputs + job + apkovl + 64 MiB margin (min 64 MiB), in KiB
+    _kb=$(du -skL "$_job" "$_w/builder.apkovl.tar.gz" $([ -d "$BUILD_DIR/job-input" ] && echo "$BUILD_DIR/job-input") | awk '{s+=$1} END{print s}')
+    _kb=$((_kb + 65536)); [ "$_kb" -ge 65536 ] || _kb=65536
+    _fat=; [ "$_kb" -ge 524288 ] && _fat="-F 32"
+    mkfs.vfat $_fat -C -n SDJOB "$_w/job.img" "$_kb" >/dev/null || { echo "builder: mkfs.vfat failed" >&2; return 1; }
+    mcopy -i "$_w/job.img" "$_w/builder.apkovl.tar.gz" :: || { echo "builder: mcopy apkovl failed" >&2; return 1; }
+    mcopy -i "$_w/job.img" "$_job" ::job.sh || { echo "builder: mcopy job failed" >&2; return 1; }
+    set -- "$BUILD_DIR/job-input"/*
+    if [ -e "$1" ]; then
+        mcopy -s -i "$_w/job.img" "$@" :: || { echo "builder: mcopy job-input failed (disk too small?)" >&2; return 1; }
+    fi
     [ -f "$_out" ] || truncate -s "$_size" "$_out"
     rm -f "$BUILD_DIR/$_name.log"
     timeout "$_to" qemu-system-x86_64 -enable-kvm -cpu host -m "$_mem" -smp "$(nproc)" \
@@ -64,5 +71,7 @@ EOS
         -drive file="$_out",if=none,id=out,format=raw -device virtio-blk-pci,drive=out,serial=sd-out \
         -cdrom "$ALPINE_ISO" -boot d -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
         -display none -serial file:"$BUILD_DIR/$_name.log" -no-reboot || true
-    grep -q SD_JOB_OK "$BUILD_DIR/$_name.log"
+    grep -q SD_JOB_OK "$BUILD_DIR/$_name.log" && return 0
+    echo "builder: job failed, see $BUILD_DIR/$_name.log" >&2
+    return 1
 }
