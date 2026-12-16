@@ -1,0 +1,38 @@
+#!/bin/sh
+. "$(dirname "$0")/testlib.sh"
+. "$(dirname "$0")/../stick/files/sd-client-lib.sh"
+
+assert_eq 2  "$(sd_next_backoff 0)"  "first backoff 2s"
+assert_eq 4  "$(sd_next_backoff 2)"  "doubles"
+assert_eq 8  "$(sd_next_backoff 4)"  "doubles again"
+assert_eq 15 "$(sd_next_backoff 8)"  "capped at 15"
+assert_eq 15 "$(sd_next_backoff 15)" "stays at cap"
+
+assert_eq disconnected "$(sd_classify_exit 0)"   "normal close = disconnected"
+assert_eq disconnected "$(sd_classify_exit 1)"   "server disconnect (screen lock)"
+assert_eq auth         "$(sd_classify_exit 134)" "logon failure"
+assert_eq cert         "$(sd_classify_exit 143)" "fingerprint mismatch"
+assert_eq unreachable  "$(sd_classify_exit 141)" "connection refused"
+assert_eq disconnected "$(sd_classify_exit 137)" "killed/unknown = disconnected"
+
+assert_eq 60   "$(sd_retry_delay auth 8)"         "auth retries every 60s"
+assert_eq stop "$(sd_retry_delay cert 2)"         "cert stops"
+assert_eq 3    "$(sd_retry_delay unreachable 8)"  "unreachable 3s"
+assert_eq 8    "$(sd_retry_delay disconnected 8)" "disconnected uses backoff"
+
+assert_contains "$(sd_message searching mydesktop)" "mydesktop.local" "searching names host"
+assert_contains "$(sd_message cert mydesktop)" "Certificato" "cert message"
+assert_contains "$(sd_message auth mydesktop)" "Password RDP errata" "auth message"
+assert_contains "$(sd_message nonet x)" "Nessuna rete" "no network message"
+
+d=$(test_tmpdir)
+SD_USER=seconddisplay SD_PASS=Abcdefghijklmnop SD_CERT_SHA256=$(printf 'a%.0s' $(seq 64))
+a=$(sd_freerdp_args 192.168.1.x "$d")
+assert_contains "$a" "/v:192.168.1.x" "address"
+assert_contains "$a" "/cert:fingerprint:sha256:aaaa" "pinned fingerprint"
+assert_contains "$a" "/audio-mode:2" "no audio (echo seen with -sound only)"
+assert_contains "$a" "/f" "fullscreen"
+case $a in *rdpecam*) _t_ko "no camera without video device" ;; *) _t_ok ;; esac
+: > "$d/video0"
+assert_contains "$(sd_freerdp_args 192.168.1.x "$d")" "/dvc:rdpecam" "camera when /dev/video* exists"
+test_done
