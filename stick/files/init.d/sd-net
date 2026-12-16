@@ -1,0 +1,6 @@
+#!/sbin/openrc-run
+description="SecondDisplay network (ethernet first, wifi fallback)"
+command=/usr/bin/sd-net
+command_background=true
+pidfile=/run/sd-net.pid
+depend() { need sd-config; after avahi-daemon; }

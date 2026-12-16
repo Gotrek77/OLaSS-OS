@@ -1,0 +1,16 @@
+#!/sbin/openrc-run
+description="Copy sd.conf from the boot media"
+depend() { need localmount; before sd-net greetd; }
+start() {
+    ebegin "Loading SecondDisplay configuration"
+    id display >/dev/null 2>&1 || adduser -D -s /sbin/nologin display
+    for g in video input seat; do addgroup display "$g" 2>/dev/null; done
+    # runtime dirs the unprivileged session needs (sd-client status, cage XDG_RUNTIME_DIR)
+    install -d -o display -g display -m 0755 /run/seconddisplay
+    install -d -o display -g display -m 0700 "/run/user/$(id -u display)"
+    src=$(ls /media/*/sd.conf 2>/dev/null | head -n 1)
+    [ -n "$src" ] || { eend 1 "sd.conf not found on the boot media"; return 1; }
+    mkdir -p /etc/seconddisplay
+    install -m 0640 -o root -g display "$src" /etc/seconddisplay/sd.conf
+    eend $?
+}
