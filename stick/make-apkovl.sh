@@ -15,7 +15,8 @@ install -m 755 "$F/init.d/sd-net" "$F/init.d/sd-config" "$t/etc/init.d/"
 install -m 755 "$F/sd-client" "$F/sd-status" "$F/sd-session" "$F/sd-net" "$t/usr/bin/"
 install -m 755 "$F/zcip.script" "$t/usr/lib/seconddisplay/"
 install -m 644 "$F/sd-client-lib.sh" "$F/sd-net-lib.sh" "$t/usr/lib/seconddisplay/"
-echo 'rc_need="sd-config"' > "$t/etc/conf.d/greetd"
+# supervised: greetd quits when its default_session ends, and must come back by itself
+printf 'rc_need="sd-config"\nsupervisor=supervise-daemon\nrespawn_delay=2\nrespawn_max=0\n' > "$t/etc/conf.d/greetd"
 cat > "$t/etc/local.d/sd-user.start" <<'EOS'
 #!/bin/sh
 grep -qw sd.debug /proc/cmdline && sed -i 's|^tty1::.*|tty1::respawn:/bin/login -f root|' /etc/inittab && kill -HUP 1

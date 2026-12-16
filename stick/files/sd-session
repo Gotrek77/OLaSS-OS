@@ -3,4 +3,5 @@
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 export XDG_SESSION_TYPE=wayland
 grep -qw sd.safe /proc/cmdline && export WLR_RENDERER=pixman
-exec cage -- sh -c 'foot -o font=monospace:size=28 /usr/bin/sd-status & exec /usr/bin/sd-client'
+# cage ends when its child ends: keep the child alive, restarting sd-client if it ever dies
+exec cage -- sh -c 'foot -o font=monospace:size=28 /usr/bin/sd-status & while :; do /usr/bin/sd-client; sleep 3; done'

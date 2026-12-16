@@ -18,5 +18,13 @@ assert_contains "$(echo "$l" | grep ' usr/bin/sd-client$')" "root/root" "owned b
 case $l in *sd.conf*) _t_ko "no secrets in the overlay" ;; *) _t_ok ;; esac
 # firmware comes from the ISO modloop (modules/firmware); the package would be ~850 MB in RAM
 case $(tar -xzOf "$d/o.tar.gz" etc/apk/world) in *linux-firmware*) _t_ko "no linux-firmware in world" ;; *) _t_ok ;; esac
+gc=$(tar -xzOf "$d/o.tar.gz" etc/conf.d/greetd)
+assert_contains "$gc" 'rc_need="sd-config"' "greetd waits for sd-config"
+assert_contains "$gc" "supervisor=supervise-daemon" "greetd supervised: restarted if it exits"
+assert_contains "$gc" "respawn_max=0" "greetd respawned without limit"
+# cage's child must never exit, or the stick freezes on the status screen
+ss=$(tar -xzOf "$d/o.tar.gz" usr/bin/sd-session)
+assert_contains "$ss" "while :; do /usr/bin/sd-client" "sd-client restarted inside the cage session"
+case $ss in *"exec /usr/bin/sd-client"*) _t_ko "sd-client must not be cage's last process" ;; *) _t_ok ;; esac
 case $l in *runlevels/sysinit/mdev*) _t_ko "mdev must not coexist with udev" ;; *) _t_ok ;; esac
 test_done
