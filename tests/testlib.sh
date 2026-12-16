@@ -1,5 +1,7 @@
 # Tiny assertion helpers for tests/*.test.sh (sourced).
-_T_FAIL=0 _T_PASS=0 _T_TMP=""
+_T_FAIL=0 _T_PASS=0
+# Created at source time: test_tmpdir runs in $(...) subshells, whose EXIT trap would delete it.
+_T_TMP=$(mktemp -d); trap 'rm -rf "$_T_TMP"' EXIT
 _t_ok() { _T_PASS=$((_T_PASS + 1)); }
 _t_ko() { _T_FAIL=$((_T_FAIL + 1)); printf 'FAIL: %s\n' "$1" >&2; }
 assert_eq() { if [ "$1" = "$2" ]; then _t_ok; else _t_ko "$3 (expected [$1], got [$2])"; fi; }
@@ -9,10 +11,7 @@ assert_status() {   # assert_status CODE MSG -- CMD...
     "$@" >/dev/null 2>&1; _got=$?
     assert_eq "$_want" "$_got" "$_msg"
 }
-test_tmpdir() {
-    [ -n "$_T_TMP" ] || { _T_TMP=$(mktemp -d); trap 'rm -rf "$_T_TMP"' EXIT; }
-    mktemp -d "$_T_TMP/t.XXXXXX"
-}
+test_tmpdir() { mktemp -d "$_T_TMP/t.XXXXXX"; }
 test_done() {
     printf '%s: %d passed, %d failed\n' "${0##*/}" "$_T_PASS" "$_T_FAIL"
     [ "$_T_FAIL" -eq 0 ]

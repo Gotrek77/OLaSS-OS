@@ -4,7 +4,8 @@
 assert_eq "a" "a" "equal strings pass"
 assert_contains "hello world" "lo wo" "substring found"
 assert_status 3 "exit status captured" -- sh -c 'exit 3'
-d=$(test_tmpdir); [ -d "$d" ] && assert_eq ok ok "tmpdir exists"
+d=$(test_tmpdir)
+[ -d "$d" ]; assert_eq 0 "$?" "tmpdir survives the subshell"
 
 # a failing assertion must be counted, not abort the file
 ( . "$(dirname "$0")/testlib.sh"; assert_eq x y "expected failure" >/dev/null; test_done >/dev/null )
