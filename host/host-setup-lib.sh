@@ -54,6 +54,13 @@ hs_foreign_3389() { grep "$RDP_PORT" | grep -v seconddisplay || true; }
 hs_ours_numbered() {
     sed -n 's/^\[ *\([0-9][0-9]*\)\].*# seconddisplay[[:space:]]*$/\1/p' | sort -rn
 }
+# stdin: UUID<TAB>IPV4_METHOD<TAB>NAME; prints UUIDs where link-local fallback can be set
+# (NM refuses it unless ipv4.method=auto), notes the others on stderr.
+hs_nm_auto() {
+    while IFS=$(printf '\t') read -r _u _m _name; do
+        if [ "$_m" = auto ]; then echo "$_u"; else echo "Nota: salto «$_name»: ipv4.method=$_m" >&2; fi
+    done
+}
 hs_lan_candidates() {
     ip -4 route show proto kernel scope link | while read -r _net _dev _if _rest; do
         [ -e "$HS_SYSFS/$_if/device" ] && hs_valid_cidr "$_net" && echo "$_net@$_if"

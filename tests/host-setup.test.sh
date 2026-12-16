@@ -60,6 +60,12 @@ numbered='Status: active
 assert_eq "11 10 2" "$(printf '%s' "$numbered" | hs_ours_numbered | tr '\n' ' ' | sed 's/ $//')" "our rule numbers, highest first"
 assert_eq "" "$(printf 'Status: active\n[ 1] 22/tcp ALLOW IN Anywhere\n' | hs_ours_numbered)" "no rules of ours"
 assert_eq "[ 3] 3389/tcp                   ALLOW IN    10.0.0.0/8                 # other" "$(printf '%s' "$numbered" | hs_foreign_3389)" "foreign check ignores ours"
+nm=$(printf 'u1\tauto\tConnessione via cavo 1\nu2\tdisabled\tConnessione via cavo 2\nu3\tshared\tlab-direct\nu4\tmanual\tufficio\nu5\tauto\tcavo 3\n' | hs_nm_auto 2>"$d/nm.err")
+assert_eq "u1 u5" "$(echo $nm)" "only ipv4.method=auto profiles"
+nmerr=$(cat "$d/nm.err")
+assert_contains "$nmerr" "salto «Connessione via cavo 2»: ipv4.method=disabled" "skip note disabled"
+assert_contains "$nmerr" "salto «lab-direct»: ipv4.method=shared" "skip note shared"
+assert_contains "$nmerr" "salto «ufficio»: ipv4.method=manual" "skip note manual"
 assert_status 0 "32-char password ok" -- hs_valid_password "$p"
 assert_status 1 "short password rejected" -- hs_valid_password abc
 assert_status 1 "bad password chars rejected" -- hs_valid_password "$(printf '%031d!' 0)"
@@ -80,6 +86,34 @@ case $out in *"in on wg0"*|*"169.254.0.0/16 on wlan0"*|*"on wlan0 from 169.254"*
 case $out in *restart*) _t_ko "no restart without --rotate" ;; *) _t_ok ;; esac
 out=$(HOME="$d/home" XDG_CONFIG_HOME= XDG_DATA_HOME= sh "$ROOT/host/host-setup.sh" --dry-run --rotate --lan 192.168.1.0/24@wlan0 2>&1)
 assert_contains "$out" "DRY: systemctl --user restart gnome-remote-desktop" "rotate restarts grd"
+# NM failure is not fatal and sd.conf is still written (stubbed real run, all tools faked)
+fb="$d/fakebin"; fh="$d/fakehome"; mkdir -p "$fb"
+for t in sudo grdctl gsettings systemctl hostname; do printf '#!/bin/sh\n[ "$(basename "$0")" = hostname ] && echo mydesktop\ncase "$*" in *"status verbose"*) echo "Default: deny (incoming)" ;; esac\nexit 0\n' > "$fb/$t"; chmod +x "$fb/$t"; done
+cat > "$fb/nmcli" <<'NM'
+#!/bin/sh
+case "$*" in
+    "-t -f UUID,TYPE con show") printf 'u1:802-3-ethernet\nu2:802-3-ethernet\nw1:802-11-wireless\n' ;;
+    "-g ipv4.method con show u1") echo auto ;;
+    "-g ipv4.method con show u2") echo disabled ;;
+    "-g connection.id con show u1") echo "cavo 1" ;;
+    "-g connection.id con show u2") echo "cavo 2" ;;
+    "con modify u1 ipv4.link-local fallback") echo "Errore: finto" >&2; exit 10 ;;
+    *) echo "unexpected nmcli $*" >&2; exit 99 ;;
+esac
+NM
+chmod +x "$fb/nmcli"
+out=$(PATH="$fb:$PATH" HOME="$fh" XDG_CONFIG_HOME= XDG_DATA_HOME= sh "$ROOT/host/host-setup.sh" --lan 192.168.1.0/24@wlan0 2>&1); rc=$?
+assert_eq 0 "$rc" "real run survives nmcli failure"
+assert_contains "$out" "salto «cavo 2»: ipv4.method=disabled" "disabled profile skipped"
+assert_contains "$out" "Attenzione: link-local non impostato su «u1»" "modify failure warned"
+case $out in *unexpected*) _t_ko "unexpected nmcli call: $out" ;; *) _t_ok ;; esac
+assert_status 0 "sd.conf written after NM warnings" -- sd_conf_load "$fh/.config/seconddisplay/sd.conf"
+assert_eq "$(hs_fingerprint "$fh/.local/share/seconddisplay/rdp-cert.pem")" "$(sed -n 's/^SD_CERT_SHA256=//p' "$fh/.config/seconddisplay/sd.conf")" "conf pins the generated cert"
+fp1=$(sed -n 's/^SD_CERT_SHA256=//p' "$fh/.config/seconddisplay/sd.conf")
+rm "$fh/.config/seconddisplay/sd.conf"
+out=$(PATH="$fb:$PATH" HOME="$fh" XDG_CONFIG_HOME= XDG_DATA_HOME= sh "$ROOT/host/host-setup.sh" --lan 192.168.1.0/24@wlan0 2>&1)
+assert_eq "$fp1" "$(sed -n 's/^SD_CERT_SHA256=//p' "$fh/.config/seconddisplay/sd.conf")" "re-run without conf reuses cert"
+assert_status 0 "re-run writes a valid conf with new password" -- sd_conf_load "$fh/.config/seconddisplay/sd.conf"
 assert_status 1 "bad --lan aborts" -- env HOME="$d/home" sh "$ROOT/host/host-setup.sh" --dry-run --lan 0.0.0.0/0@eth0
 case $out in *"0.0.0.0/0"*) _t_ko "never allow everything" ;; *) _t_ok ;; esac
 [ ! -e "$d/home/.config/seconddisplay/sd.conf" ] && _t_ok || _t_ko "dry-run writes nothing"

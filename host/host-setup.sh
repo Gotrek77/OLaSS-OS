@@ -82,8 +82,13 @@ run grdctl rdp enable
 run systemctl --user enable --now gnome-remote-desktop
 [ "$ROTATE" = 0 ] || run systemctl --user restart gnome-remote-desktop  # pick up the new cert/password
 # by UUID: profile names may contain spaces ("Connessione via cavo 1")
-for c in $(nmcli -t -f UUID,TYPE con show | awk -F: '$2=="802-3-ethernet"{print $1}'); do
-    run nmcli con modify "$c" ipv4.link-local fallback
+TAB=$(printf '\t')
+NM_AUTO=$(for c in $(nmcli -t -f UUID,TYPE con show | awk -F: '$2=="802-3-ethernet"{print $1}'); do
+    printf '%s%s%s%s%s\n' "$c" "$TAB" "$(nmcli -g ipv4.method con show "$c")" "$TAB" "$(nmcli -g connection.id con show "$c")"
+done | hs_nm_auto)
+for c in $NM_AUTO; do
+    run nmcli con modify "$c" ipv4.link-local fallback ||
+        echo "Attenzione: link-local non impostato su «$c» (continuo; il cavo diretto potrebbe non funzionare con quel profilo)." >&2
 done
 if [ "$DRY" = 0 ]; then
     hs_write_conf "$CONF" "$HOST" "$RDP_USER" "$PASS" "$(hs_fingerprint "$CERT")"
