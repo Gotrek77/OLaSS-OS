@@ -3,10 +3,11 @@
 . "$(dirname "$0")/../stick/files/sd-client-lib.sh"
 . "$(dirname "$0")/../stick/files/sd-net-lib.sh"
 s=$(test_tmpdir)
-mkdir -p "$s/lo" "$s/eth0/device" "$s/wlan0/device" "$s/wlan0/wireless" "$s/docker0"
+mkdir -p "$s/lo" "$s/eth0/device" "$s/wlan0/device" "$s/wlan0/wireless" "$s/docker0" "$s/wlan1/device" "$s/wlan1/phy80211"
 echo 1 > "$s/eth0/carrier"; echo 0 > "$s/wlan0/carrier"
 assert_eq eth0  "$(sd_net_eth_ifaces "$s")"  "only real wired iface"
-assert_eq wlan0 "$(sd_net_wifi_ifaces "$s")" "wifi iface"
+assert_eq "wlan0
+wlan1" "$(sd_net_wifi_ifaces "$s")" "wifi ifaces (wireless or phy80211)"
 assert_status 0 "eth0 has carrier" -- sd_net_carrier "$s" eth0
 assert_status 1 "wlan0 no carrier" -- sd_net_carrier "$s" wlan0
 assert_status 0 "wifi wanted when eth down" -- sd_net_want_wifi 0

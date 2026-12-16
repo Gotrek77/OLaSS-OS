@@ -3,16 +3,19 @@
 set -u
 . /usr/lib/seconddisplay/sd-client-lib.sh
 . /usr/lib/seconddisplay/sd-net-lib.sh
-SYS=/sys/class/net CONF=/etc/seconddisplay/sd.conf WPA=/run/seconddisplay/wpa.conf
+SYS=/sys/class/net CONF=/etc/seconddisplay/sd.conf RUN=/run/sd-net WPA=/run/sd-net/wpa.conf
 POLL=3 DHCP_TRIES=5 ETH_METRIC=10 WIFI_METRIC=100
-up_eth() {   # $1 iface: DHCP, else IPv4 link-local
+kill_pidfile() { [ -f "$1" ] && kill "$(cat "$1")" 2>/dev/null; rm -f "$1"; }
+up_eth() {   # $1 iface: DHCP (probe, then renewing client), else IPv4 link-local
     ip link set "$1" up
-    if ! IF_METRIC=$ETH_METRIC udhcpc -i "$1" -n -q -t "$DHCP_TRIES" -T 1 -s /usr/share/udhcpc/default.script >/dev/null 2>&1; then
+    if IF_METRIC=$ETH_METRIC udhcpc -i "$1" -n -q -t "$DHCP_TRIES" -T 1 -s /usr/share/udhcpc/default.script >/dev/null 2>&1; then
+        IF_METRIC=$ETH_METRIC udhcpc -i "$1" -b -p "$RUN/udhcpc.$1.pid" -s /usr/share/udhcpc/default.script >/dev/null 2>&1
+    else
         avahi-autoipd -D --force-bind "$1"
     fi
-    touch "/run/seconddisplay/eth.$1"
+    touch "$RUN/eth.$1"
 }
-down_eth() { avahi-autoipd -k "$1" 2>/dev/null; ip addr flush dev "$1"; rm -f "/run/seconddisplay/eth.$1"; }
+down_eth() { kill_pidfile "$RUN/udhcpc.$1.pid"; avahi-autoipd -k "$1" 2>/dev/null; ip addr flush dev "$1"; rm -f "$RUN/eth.$1"; }
 wifi_on() {
     pidof wpa_supplicant >/dev/null && return 0
     ssid=$(sd_conf_get "$CONF" WIFI_SSID); psk=$(sd_conf_get "$CONF" WIFI_PSK)
@@ -20,19 +23,22 @@ wifi_on() {
     (umask 077; sd_net_wpa_conf "$ssid" "$psk" > "$WPA") || return 0
     for w in $(sd_net_wifi_ifaces "$SYS"); do
         wpa_supplicant -B -i "$w" -c "$WPA"
-        IF_METRIC=$WIFI_METRIC udhcpc -i "$w" -b -t 10 -T 2 -s /usr/share/udhcpc/default.script >/dev/null 2>&1
+        IF_METRIC=$WIFI_METRIC udhcpc -i "$w" -b -p "$RUN/udhcpc.$w.pid" -t 10 -T 2 -s /usr/share/udhcpc/default.script >/dev/null 2>&1
     done
 }
-wifi_off() { killall wpa_supplicant 2>/dev/null; for w in $(sd_net_wifi_ifaces "$SYS"); do ip addr flush dev "$w"; done; }
-mkdir -p /run/seconddisplay
+wifi_off() {
+    killall wpa_supplicant 2>/dev/null
+    for w in $(sd_net_wifi_ifaces "$SYS"); do kill_pidfile "$RUN/udhcpc.$w.pid"; ip addr flush dev "$w"; done
+}
+install -d -m 0700 "$RUN"   # root-only: the display user must not touch our files
 while :; do
     eth_up=0
     for e in $(sd_net_eth_ifaces "$SYS"); do
         if sd_net_carrier "$SYS" "$e"; then
-            [ -e "/run/seconddisplay/eth.$e" ] || up_eth "$e"
+            [ -e "$RUN/eth.$e" ] || up_eth "$e"
             eth_up=1
         else
-            [ -e "/run/seconddisplay/eth.$e" ] && down_eth "$e"
+            [ -e "$RUN/eth.$e" ] && down_eth "$e"
             ip link set "$e" up 2>/dev/null   # carrier is only reported on an up link
         fi
     done
