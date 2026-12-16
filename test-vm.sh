@@ -34,8 +34,8 @@ rm -f "$TCONF"   # holds the RDP password
 state() { gdbus call --session --dest org.gnome.Mutter.DisplayConfig --object-path /org/gnome/Mutter/DisplayConfig \
     --method org.gnome.Mutter.DisplayConfig.GetCurrentState; }
 monitors() { state | grep -o "'Meta-[0-9]*'" | sort -u; }
-# WxH of the virtual monitor's current mode (first mode tuple marked is-current after its name)
-meta_mode() { state | sed "s/.*'Meta-[0-9]*'//" | grep -o "([^()]*'is-current': <true>" | head -n 1 |
+# WxH of the virtual monitor's current mode: first is-current mode after its first mention (monitors list)
+meta_mode() { state | grep -o "'Meta-[0-9]*'.*" | grep -o "([^()]*'is-current': <true>" | head -n 1 |
     sed -n "s/^('[^']*', \([0-9]*\), \([0-9]*\),.*/\1x\2/p"; }
 qmp() { printf '{"execute":"qmp_capabilities"}\n%s\n' "$1" | socat -t 5 - "UNIX-CONNECT:$QMP" | tail -n +3; }
 dump() { qmp "{\"execute\":\"screendump\",\"arguments\":{\"filename\":\"$1\",\"format\":\"$2\"}}" >/dev/null; }
