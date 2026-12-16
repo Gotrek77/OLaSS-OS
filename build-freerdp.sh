@@ -11,7 +11,7 @@ fetch_iso
     openssl rsa -in "$KEY_DIR/sd-repo.rsa" -pubout -out "$KEY_DIR/sd-repo.rsa.pub" 2>/dev/null; }
 in="$BUILD_DIR/job-input"; rm -rf "$in"
 # job-input holds the private key: remove it on any exit, Ctrl-C included
-trap 'rm -rf "$in"' EXIT
+trap 'rm -rf "$in" "$BUILD_DIR/builder"' EXIT  # builder/job.img too, if QEMU was interrupted
 trap 'exit 130' INT TERM
 mkdir -p "$in/freerdp"
 curl -fsSL "$APORTS/APKBUILD" -o "$in/freerdp/APKBUILD" || die "APKBUILD download failed"
