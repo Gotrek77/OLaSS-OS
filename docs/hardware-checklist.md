@@ -35,17 +35,17 @@ Da annotare insieme (punti noti):
 | Voce | Modello portatile | Data | Risultato | Note |
 |---|---|---|---|---|
 | ethernet tramite router | | | | |
-| ethernet con cavo diretto (link-local) | | | | |
-| solo wifi | | | | |
+| ethernet con cavo diretto (link-local) | HP Pavilion dv6700 | 2026-12-16 | KO | link sale/scende ogni ~2,5 s a 100 Mbit (anche nel menu BIOS e con Karaoke OS); a 10 Mbit stabile ma perde pacchetti (16 ARP inviati, 6 ricevuti); `align_errors` su entrambe le schede → guasto fisico (cavo su coppie 1-2/3-6 o presa del portatile). Driver `r8169` corretto (RTL8101e, PHY RTL8201CP). Da riprovare con un altro cavo |
+| solo wifi | HP Pavilion dv6700 | 2026-12-16 | OK | Intel 3945ABG (`iwl3945`), firmware dal modloop |
 | staccare il cavo con il wifi attivo, e il contrario | | | | |
-| blocco e sblocco dell'host: riconnessione automatica, cursore e fluidità OK | | | | |
-| webcam visibile sull'host (Snapshot o videochiamata) | | | | |
+| blocco e sblocco dell'host: riconnessione automatica, cursore e fluidità OK | HP Pavilion dv6700 | 2026-12-16 | OK | da bloccato FreeRDP esce 147, si ricollega da solo allo sblocco |
+| webcam visibile sull'host (Snapshot o videochiamata) | HP Pavilion dv6700 | 2026-12-16 | OK | "HP Webcam" in Snapshot; Chrome da verificare dopo un riavvio completo |
 | voce di boot "grafica sicura" (`pixman`) | | | | |
 | tempo dall'accensione allo schermo, misurato e annotato | | | | |
-| audio solo sull'host (nessuna eco) | | | | |
+| audio solo sull'host (nessuna eco) | HP Pavilion dv6700 | 2026-12-16 | OK |  |
 | host trovato via mDNS (`<host>.local`) | | | | |
-| uso della CPU durante la decodifica | | | | |
-| decodifica hardware VAAPI attiva | | | | |
+| uso della CPU durante la decodifica | HP Pavilion dv6700 | 2026-12-16 | OK | YouTube abbastanza fluido, qualche piccolo scatto |
+| decodifica hardware VAAPI attiva | HP Pavilion dv6700 | 2026-12-16 | n/a | GPU NVIDIA: niente VAAPI, decodifica su CPU |
 | wifi su chip senza firmware (Broadcom b43/wl, ipw2x00) | | | | |
 | il tasto di accensione spegne | | | | |
 | chiudere il coperchio non sospende | | | | |
