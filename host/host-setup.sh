@@ -21,7 +21,7 @@ RDP_USER=seconddisplay
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/seconddisplay/sd.conf"
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}/seconddisplay"
 CERT=$DATA/rdp-cert.pem KEY=$DATA/rdp-key.pem
-HOST=$(hostname | tr A-Z a-z)
+HOST=$(uname -n | tr A-Z a-z)   # uname: inetutils (hostname) may be missing on Arch
 case $HOST in ''|*[!a-z0-9-]*)
     echo "Il nome host '$HOST' non va bene: la chiavetta accetta solo lettere minuscole, cifre e '-' (es. 'mydesktop'). Rinomina l'host con hostnamectl e riprova." >&2
     exit 1 ;;

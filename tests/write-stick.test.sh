@@ -49,6 +49,40 @@ assert_eq "[SWAP]" "$(printf '[SWAP]\n' | ws_foreign_mounts)" "swap is foreign"
 assert_eq "/home" "$(printf '/home\n' | ws_foreign_mounts)" "home is foreign"
 assert_eq "/mntx" "$(printf '/mntx\n' | ws_foreign_mounts)" "prefix lookalike is foreign"
 
+# --- ws_stacked: LUKS / LVM / RAID anywhere in the disk tree --------------------------
+assert_status 1 "plain partitions ok" -- sh -c 'printf "disk\npart\npart\n" | { . "$1"; ws_stacked; }' _ "$ROOT/write-stick.sh"
+assert_status 0 "crypt refused" -- sh -c 'printf "disk\npart\ncrypt\n" | { . "$1"; ws_stacked; }' _ "$ROOT/write-stick.sh"
+assert_status 0 "lvm refused" -- sh -c 'printf "disk\npart\n  lvm \n" | { . "$1"; ws_stacked; }' _ "$ROOT/write-stick.sh"
+assert_status 0 "raid1 refused" -- sh -c 'printf "disk\npart\nraid1\n" | { . "$1"; ws_stacked; }' _ "$ROOT/write-stick.sh"
+
+# --- ws_recheck: right before dd, the same USB stick, nothing stacked on it --------------
+cat > "$bin/lsblk" <<'EOF2'
+#!/bin/sh
+case "$*" in
+    *TYPE*) printf 'disk\npart\n%s\n' "${FAKE_EXTRA:-part}" ;;
+    *MODEL*) echo "${FAKE_MODEL:-Cruzer}" ;;
+    *SERIAL*) echo 4C53 ;;
+    *SIZE*) echo 32000000000 ;;
+    *TRAN*) echo "${FAKE_TRAN:-usb}" ;;
+esac
+EOF2
+chmod +x "$bin/lsblk"
+who=$(identity /dev/sdb)
+assert_eq "Cruzer | 4C53 | 32000000000" "$who" "identity = model, serial, size"
+assert_status 0 "same stick: ok" -- ws_recheck /dev/sdb "$who"
+assert_status 1 "other stick: refused" -- env FAKE_MODEL=Other sh -c '. "$1"; ws_recheck /dev/sdb "$2"' _ "$ROOT/write-stick.sh" "$who"
+assert_status 1 "no longer usb: refused" -- env FAKE_TRAN=sata sh -c '. "$1"; ws_recheck /dev/sdb "$2"' _ "$ROOT/write-stick.sh" "$who"
+assert_status 1 "LUKS appeared: refused" -- env FAKE_EXTRA=crypt sh -c '. "$1"; ws_recheck /dev/sdb "$2"' _ "$ROOT/write-stick.sh" "$who"
+
+# --- main flow order: after the lock, mounts checked again; identity re-checked right before dd
+lineof() { grep -n -m1 -F -- "$1" "$ROOT/write-stick.sh" | cut -d: -f1; }
+l_flock=$(lineof 'flock -n 9'); l_foreign=$(awk -v f="$l_flock" 'NR > f && /ws_foreign_mounts/ { print NR; exit }' "$ROOT/write-stick.sh")
+l_umount=$(lineof 'umount -- "$m"'); l_recheck=$(lineof 'ws_recheck "$dev" "$who"'); l_dd=$(lineof 'dd if="$IMG"')
+assert_status 0 "foreign mounts re-checked after the lock" -- test -n "$l_foreign" -a "${l_foreign:-0}" -lt "$l_umount"
+assert_status 0 "identity re-checked after unmounting" -- test -n "$l_recheck" -a "${l_recheck:-0}" -gt "$l_umount"
+assert_status 0 "identity re-checked right before dd" -- test "${l_recheck:-999}" -lt "$l_dd"
+assert_eq 1 "$(grep -c 'ws_stacked' "$ROOT/write-stick.sh" | awk '{print ($1 >= 3)}')" "stacked check used in the main flow too"
+
 # --- ws_confirm: only the exact word -----------------------------------------------------
 assert_status 0 "exact word confirms" -- sh -c '. "$1"; echo SCRIVI | ws_confirm SCRIVI' _ "$ROOT/write-stick.sh"
 assert_status 1 "lowercase word refused" -- sh -c '. "$1"; echo scrivi | ws_confirm SCRIVI' _ "$ROOT/write-stick.sh"
@@ -72,6 +106,17 @@ assert_status 1 "quote refused" -- ws_make_conf "$d/src" 'a"b' "password123" "$d
 assert_status 1 "quote in psk refused" -- ws_make_conf "$d/src" "Casa" 'pass"word123' "$d/o3"
 assert_status 1 "newline refused" -- ws_make_conf "$d/src" "Casa" "pass
 word123" "$d/o3"
+# lengths in bytes, PSK printable ASCII only, no control characters anywhere
+E16=$(printf 'è%.0s' $(seq 16)); E17=$(printf 'è%.0s' $(seq 17))
+assert_status 0 "32-byte utf-8 ssid ok" -- ws_make_conf "$d/src" "$E16" "password123" "$d/o3"
+assert_status 1 "33-byte utf-8 ssid refused" -- ws_make_conf "$d/src" "$E17" "password123" "$d/o3"
+assert_status 0 "32-byte ascii ssid ok" -- ws_make_conf "$d/src" "$(printf 's%.0s' $(seq 32))" "password123" "$d/o3"
+assert_status 1 "33-byte ascii ssid refused" -- ws_make_conf "$d/src" "$(printf 's%.0s' $(seq 33))" "password123" "$d/o3"
+assert_status 1 "tab in ssid refused" -- ws_make_conf "$d/src" "$(printf 'Ca\tsa')" "password123" "$d/o3"
+assert_status 1 "tab in psk refused" -- ws_make_conf "$d/src" "Casa" "$(printf 'pass\tword123')" "$d/o3"
+assert_status 1 "non-ascii psk refused" -- ws_make_conf "$d/src" "Casa" "passwordè12" "$d/o3"
+assert_status 1 "63 bytes but 32 chars psk refused" -- ws_make_conf "$d/src" "Casa" "$(printf 'è%.0s' $(seq 31))a" "$d/o3"
+assert_status 0 "psk with space and symbols ok" -- ws_make_conf "$d/src" "Casa" 'p@ss w0rd~!' "$d/o3"
 assert_status 1 "missing source refused" -- ws_make_conf "$d/nope" "" "" "$d/o3"
 assert_status 0 "cable only ok" -- ws_make_conf "$d/src" "" "" "$d/o4"
 assert_eq "" "$(sd_conf_get "$d/o4" WIFI_SSID)" "cable only: no ssid"

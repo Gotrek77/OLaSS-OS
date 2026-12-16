@@ -36,11 +36,21 @@ ws_confirm() {   # WORD: true only for that very word
     printf '%s' "Per continuare scrivi $1 e premi Invio: "
     IFS= read -r _answer && [ "$_answer" = "$1" ]
 }
+identity() { echo "$(field "$1" MODEL) | $(field "$1" SERIAL) | $(field "$1" SIZE)"; }
+ws_stacked() { sed 's/^ *//; s/ *$//' | grep -qE '^(crypt|lvm|raid.*)$'; }   # stdin: lsblk TYPE column
+ws_recheck() {   # DISK WHO: still the same USB stick, with no LUKS/LVM/RAID on it
+    [ "$(identity "$1")" = "$2" ] && [ "$(field "$1" TRAN)" = usb ] && ! lsblk -nlo TYPE "$1" | ws_stacked
+}
+ws_bytes() { printf %s "$1" | LC_ALL=C wc -c | tr -d ' '; }
+ws_count_bad() { printf %s "$1" | LC_ALL=C tr -d "$2" | wc -c | tr -d ' '; }   # bytes of $1 outside set $2
 ws_make_conf() {   # SRC SSID PSK OUT
-    # '"' and newline would break the quoted wpa_supplicant.conf the stick generates (sd_net_wpa_conf)
-    case "$2$3" in *'"'*|*'
-'*) return 1 ;; esac
-    if [ -n "$2" ]; then [ "${#3}" -ge 8 ] && [ "${#3}" -le 63 ] || return 1; fi
+    # SSID: 1-32 bytes, no control characters. PSK: 8-63 printable ASCII (WPA passphrase).
+    # '"' would break the quoted wpa_supplicant.conf the stick generates (sd_net_wpa_conf).
+    case "$2$3" in *'"'*) return 1 ;; esac
+    if [ -n "$2" ]; then
+        [ "$(ws_bytes "$2")" -le 32 ] && [ "$(printf %s "$2" | LC_ALL=C tr -dc '[:cntrl:]' | wc -c)" -eq 0 ] || return 1
+        [ "$(ws_bytes "$3")" -ge 8 ] && [ "$(ws_bytes "$3")" -le 63 ] && [ "$(ws_count_bad "$3" ' -~')" -eq 0 ] || return 1
+    fi
     [ -r "$1" ] || return 1
     # awk: always ends lines with \n, and drops stale wifi lines (the last key would win on the stick)
     (umask 077; awk '!/^WIFI_(SSID|PSK)=/' "$1" > "$4" || exit 1
@@ -52,7 +62,6 @@ die() { echo "ERRORE: $*" >&2; exit 1; }
 # sudo drops the environment: carry SD_CONF_SRC across explicitly.
 [ "$(id -u)" = 0 ] || exec sudo -- env SD_CONF_SRC="${SD_CONF_SRC:-}" "$DIR/${0##*/}" "$@"
 mounts() { lsblk -nlo MOUNTPOINTS "$1" | sed 's/^ *//; s/ *$//; /^$/d'; }
-identity() { echo "$(field "$1" MODEL) | $(field "$1" SERIAL) | $(field "$1" SIZE)"; }
 
 for tool in lsblk awk dd cmp blockdev flock mcopy mtype mdir umount stty; do
     command -v "$tool" >/dev/null || die "manca il programma $tool"
@@ -75,6 +84,7 @@ who=$(identity "$dev")
 ws_check_target "$dev" "$size" "$(field "$dev" TRAN)" ||
     die "$dev ($who) non è una chiavetta USB o è più grande di 300 GB: non lo tocco"
 [ "$(field "$dev" RO)" = 0 ] || die "$dev è protetta da scrittura"
+! lsblk -nlo TYPE "$dev" | ws_stacked || die "$dev contiene dischi cifrati, LVM o RAID: non la tocco"
 strange=$(mounts "$dev" | ws_foreign_mounts)
 [ -z "$strange" ] || die "$dev è in uso da questo computer ($(echo $strange)): non la tocco"
 
@@ -101,15 +111,18 @@ if [ -n "$ssid" ]; then
     stty echo; echo
 fi
 ws_make_conf "$SRC" "$ssid" "$psk" "$t/sd.conf" ||
-    die "nome o password wifi non validi (8-63 caratteri, niente virgolette \"): non ho scritto niente"
+    die "nome o password wifi non validi (nome fino a 32 byte; password 8-63 caratteri ASCII stampabili, niente virgolette \"): non ho scritto niente"
 unset psk
 
 # --- write ---------------------------------------------------------------------------------
 # The lock keeps udev, so the desktop, from mounting the partitions while we write them.
 exec 9< "$dev" && flock -n 9 || die "$dev è usata da un altro programma"
-[ "$(identity "$dev")" = "$who" ] || die "la chiavetta è cambiata: non ho scritto niente"
+# the stick may have been mounted elsewhere while we asked the questions
+strange=$(mounts "$dev" | ws_foreign_mounts)
+[ -z "$strange" ] || die "$dev è in uso da questo computer ($(echo $strange)): non ho scritto niente"
 mounts "$dev" | while IFS= read -r m; do umount -- "$m"; done
 [ -z "$(mounts "$dev")" ] || die "non riesco a smontare $dev: chiudi le finestre aperte e riprova"
+ws_recheck "$dev" "$who" || die "la chiavetta è cambiata: non ho scritto niente"
 
 unusable() { die "$1. Ora la chiavetta NON si avvia: rilancia ./write-stick.sh"; }
 trap 'unusable "interrotto"' INT TERM HUP

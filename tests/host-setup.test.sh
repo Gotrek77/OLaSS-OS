@@ -88,7 +88,8 @@ out=$(HOME="$d/home" XDG_CONFIG_HOME= XDG_DATA_HOME= sh "$ROOT/host/host-setup.s
 assert_contains "$out" "DRY: systemctl --user restart gnome-remote-desktop" "rotate restarts grd"
 # NM failure is not fatal and sd.conf is still written (stubbed real run, all tools faked)
 fb="$d/fakebin"; fh="$d/fakehome"; mkdir -p "$fb"
-for t in sudo grdctl gsettings systemctl hostname; do printf '#!/bin/sh\n[ "$(basename "$0")" = hostname ] && echo mydesktop\ncase "$*" in *"status verbose"*) echo "Default: deny (incoming)" ;; esac\nexit 0\n' > "$fb/$t"; chmod +x "$fb/$t"; done
+for t in sudo grdctl gsettings systemctl uname; do printf '#!/bin/sh\n[ "$(basename "$0")" = uname ] && echo mydesktop\ncase "$*" in *"status verbose"*) echo "Default: deny (incoming)" ;; esac\nexit 0\n' > "$fb/$t"; chmod +x "$fb/$t"; done
+case $(cat "$ROOT/host/host-setup.sh") in *"$(printf '%s' '$(hostname')"*) _t_ko "host name from uname -n, not hostname (inetutils)" ;; *) _t_ok ;; esac
 cat > "$fb/nmcli" <<'NM'
 #!/bin/sh
 case "$*" in
