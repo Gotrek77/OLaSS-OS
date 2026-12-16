@@ -38,6 +38,10 @@ case $ah in *suspend*) _t_ko "acpi handler never suspends" ;; *) _t_ok ;; esac
 assert_contains "$(tar -xzOf "$d/o.tar.gz" etc/conf.d/udev-settle)" "udev_settle_timeout=15" "udev settle capped at 15 s"
 # local console only with the Debug entry; ttyS0 stays for test-vm.sh
 us=$(tar -xzOf "$d/o.tar.gz" etc/local.d/sd-user.start)
+# SSH: Debug boot only, key only; never in a runlevel
+assert_contains "$us" "/root/.ssh/authorized_keys && rc-service dropbear start" "dropbear started by the Debug branch"
+assert_contains "$(tar -xzOf "$d/o.tar.gz" etc/conf.d/dropbear)" 'DROPBEAR_OPTS="-s"' "dropbear refuses passwords"
+if echo "$l" | grep -q "runlevels/[a-z]*/dropbear"; then _t_ko "dropbear must not be in a runlevel"; else _t_ok; fi
 assert_contains "$us" "/^tty[1-6]::/d" "tty1-6 gettys removed outside sd.debug"
 assert_contains "$us" "tty1::respawn:/bin/login -f root" "sd.debug autologin on tty1"
 # run the script against a fake inittab, with and without sd.debug

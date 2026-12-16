@@ -83,6 +83,12 @@ Avvia il portatile vecchio dalla chiavetta. Menu di boot (3 s):
 | **Grafica sicura** (`sd.safe`) | grafica rotta o accelerazione GPU che non va: stesso driver video, rendering software (`pixman`) invece di OpenGL |
 | **Debug** (`sd.debug`) | console root su tty1 per capire cosa non va (log in `/var/log/messages`) |
 
+Accesso SSH all'avvio Debug (solo lì, solo con chiave, mai con password): se esiste
+`~/.config/seconddisplay/debug_ed25519.pub` (oppure il file indicato da `SD_DEBUG_KEY`), `write-stick.sh` lo copia
+sulla chiavetta. Creare la chiave una volta: `ssh-keygen -t ed25519 -N '' -f ~/.config/seconddisplay/debug_ed25519`.
+Collegarsi: `ssh -i ~/.config/seconddisplay/debug_ed25519 root@seconddisplay.local` (la chiave dell'host della
+chiavetta cambia a ogni avvio). Ci sono `ethtool` e `lspci` per la diagnosi della rete.
+
 Rete: prima l'ethernet (DHCP; senza DHCP, link-local con `zcip` per il cavo diretto), il wifi solo se
 il cavo non ha collegamento. Con il cavo diretto la chiavetta continua a chiedere il DHCP in
 sottofondo: se arriva un router, prende anche quell'indirizzo. Poi la chiavetta cerca

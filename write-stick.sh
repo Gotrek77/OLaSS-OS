@@ -56,11 +56,15 @@ ws_make_conf() {   # SRC SSID PSK OUT
     (umask 077; awk '!/^WIFI_(SSID|PSK)=/' "$1" > "$4" || exit 1
      if [ -n "$2" ]; then printf 'WIFI_SSID=%s\nWIFI_PSK=%s\n' "$2" "$3" >> "$4"; fi)
 }
+ws_pubkey_ok() {   # FILE: exactly one OpenSSH public key line (the Debug boot's root login)
+    [ "$(wc -l < "$1")" -le 1 ] &&
+        LC_ALL=C grep -qxE '(ssh-(ed25519|rsa)|ecdsa-sha2-nistp(256|384|521)) [A-Za-z0-9+/]+={0,2}( [ -~]*)?' "$1"
+}
 [ "${WS_LIB:-0}" = 1 ] && return 0
 
 die() { echo "ERRORE: $*" >&2; exit 1; }
-# sudo drops the environment: carry SD_CONF_SRC across explicitly.
-[ "$(id -u)" = 0 ] || exec sudo -- env SD_CONF_SRC="${SD_CONF_SRC:-}" "$DIR/${0##*/}" "$@"
+# sudo drops the environment: carry SD_CONF_SRC and SD_DEBUG_KEY across explicitly.
+[ "$(id -u)" = 0 ] || exec sudo -- env SD_CONF_SRC="${SD_CONF_SRC:-}" SD_DEBUG_KEY="${SD_DEBUG_KEY:-}" "$DIR/${0##*/}" "$@"
 mounts() { lsblk -nlo MOUNTPOINTS "$1" | sed 's/^ *//; s/ *$//; /^$/d'; }
 
 for tool in lsblk awk dd cmp blockdev flock mcopy mtype mdir umount stty; do
@@ -75,6 +79,14 @@ SRC=${SD_CONF_SRC:-/home/${SUDO_USER:-$USER}/.config/seconddisplay/sd.conf}
 mdir -i "$IMG@@$FAT_OFFSET" :: >/dev/null 2>&1 || die "l'immagine non è quella di SecondDisplay: rilancia ./build-stick.sh"
 [ -s "$SRC" ] || die "manca $SRC: prima lancia host/host-setup.sh"
 (. "$DIR/stick/files/sd-client-lib.sh"; sd_conf_load "$SRC") || die "$SRC non è valida: rilancia host/host-setup.sh"
+# optional: public key allowed to log in as root over SSH, only when the stick boots the Debug entry
+KEY=${SD_DEBUG_KEY:-/home/${SUDO_USER:-$USER}/.config/seconddisplay/debug_ed25519.pub}
+if [ -f "$KEY" ]; then
+    ws_pubkey_ok "$KEY" || die "$KEY non è una chiave pubblica SSH valida"
+    echo "Avvio Debug: accesso SSH di root con la chiave $KEY"
+else
+    KEY=""
+fi
 
 # --- the stick -----------------------------------------------------------------------------
 dev=$(ws_pick_disk "${1:-}") || die "nessun disco scelto"
@@ -130,6 +142,7 @@ trap 'unusable "interrotto"' INT TERM HUP
 echo "Scrivo (qualche minuto): NON staccare la chiavetta..."
 dd if="$IMG" of="$dev" bs=4M conv=fsync status=progress || unusable "scrittura non riuscita"
 mcopy -o -i "$dev@@$FAT_OFFSET" "$t/sd.conf" ::sd.conf || unusable "copia di sd.conf non riuscita"
+[ -z "$KEY" ] || mcopy -o -i "$dev@@$FAT_OFFSET" "$KEY" ::sd-debug.pub || unusable "copia della chiave SSH non riuscita"
 sync
 echo "Rileggo per controllo..."
 blockdev --flushbufs "$dev"

@@ -138,4 +138,16 @@ assert_eq "Casa" "$(sd_conf_get "$d/o6" WIFI_SSID)" "no final newline: ssid on i
 ws_make_conf "$d/src3" "" "" "$d/o7"
 assert_eq "" "$(sd_conf_get "$d/o7" WIFI_SSID)" "stale ssid dropped"
 assert_eq "" "$(sd_conf_get "$d/o7" WIFI_PSK)" "stale psk dropped"
+
+# --- ws_pubkey_ok: one OpenSSH public key line, copied to the stick for the Debug boot ---
+printf 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKey0123456789abcdefghijklmnopqr me@host\n' > "$d/k1"
+assert_status 0 "ed25519 key accepted" -- ws_pubkey_ok "$d/k1"
+printf 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKey\n' > "$d/k2"
+assert_status 0 "key without comment accepted" -- ws_pubkey_ok "$d/k2"
+cat "$d/k1" "$d/k2" > "$d/k3"
+assert_status 1 "two keys refused" -- ws_pubkey_ok "$d/k3"
+printf -- '-----BEGIN OPENSSH PRIVATE KEY-----\n' > "$d/k4"
+assert_status 1 "private key refused" -- ws_pubkey_ok "$d/k4"
+printf 'command="sh" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKey\n' > "$d/k5"
+assert_status 1 "options before the key refused" -- ws_pubkey_ok "$d/k5"
 test_done
