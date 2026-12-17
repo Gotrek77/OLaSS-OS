@@ -24,6 +24,7 @@ Voci aggiunte (non coperte dalla VM):
 - [ ] wifi su chip senza firmware nel modloop (Broadcom b43/wl, Intel ipw2x00): annotare se non va
 - [ ] il tasto di accensione spegne il portatile
 - [ ] chiudere il coperchio non sospende il portatile
+- [ ] la schermata di stato mostra il nome con la versione (`OLaSS-OS 0.1.0`), uguale a `VERSION`
 
 Da annotare insieme (punti noti):
 
