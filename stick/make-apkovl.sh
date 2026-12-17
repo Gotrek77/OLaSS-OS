@@ -22,6 +22,7 @@ install -m 755 "$F/sd-client" "$F/sd-status" "$F/sd-session" "$F/sd-net" "$F/sd-
 install -m 755 "$F/zcip.script" "$F/udhcpc-ll.script" "$t/usr/lib/olass/"
 install -m 644 "$F/sd-client-lib.sh" "$F/sd-net-lib.sh" "$F/sd-toram-lib.sh" "$t/usr/lib/olass/"
 install -m 644 "$ROOT/lang/i18n.sh" "$ROOT"/lang/*.lang "$t/usr/lib/olass/lang/"
+install -m 644 "$ROOT/VERSION" "$t/usr/lib/olass/VERSION"
 # dropbear (SSH) runs only on the Debug boot, see sd-user.start below; -s
 # turns password logins off, so only a key from write-stick.sh gets in.
 printf 'DROPBEAR_OPTS="-s"\n' > "$t/etc/conf.d/dropbear"

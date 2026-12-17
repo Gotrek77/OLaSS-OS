@@ -65,4 +65,9 @@ assert_eq "-HUP 1" "$(cat "$it/killed")" "init re-reads inittab"
 runus "quiet sd.debug"
 assert_contains "$(cat "$it/inittab")" "tty1::respawn:/bin/login -f root" "debug boot: root on tty1"
 assert_contains "$(cat "$it/inittab")" "tty6::respawn:/sbin/getty" "debug boot: other gettys kept"
+# Releases: VERSION is semver, and the stick carries it for the status screen.
+v=$(cat "$ROOT/VERSION" 2>/dev/null)
+case $v in [0-9]*.[0-9]*.[0-9]*) _t_ok ;; *) _t_ko "VERSION is MAJOR.MINOR.PATCH ([$v])" ;; esac
+assert_eq "$v" "$(tar -xzOf "$d/o.tar.gz" usr/lib/olass/VERSION 2>/dev/null)" "overlay carries VERSION"
+assert_contains "$(cat "$ROOT/stick/files/sd-status")" "/usr/lib/olass/VERSION" "status screen shows the version"
 test_done

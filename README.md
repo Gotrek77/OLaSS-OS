@@ -198,6 +198,12 @@ The pinned certificate, the random 32-character password and view-only mode rema
 
 The `sd` prefix (`sd-client`, `sd.conf`, `SD_*`) stands for "second display", the project's first name.
 
+## Releases
+
+The version lives in `VERSION` ([semver](https://semver.org): PATCH for fixes, MINOR for features,
+MAJOR for changes that need the host set up or the stick written again). Each release is a git tag
+`v<VERSION>`. The stick shows its version on the status screen, next to the name.
+
 ## License
 
 [GPL-3.0-or-later](LICENSE) © 2026 Giuseppe Patanè. Free software: use it, study it, share it and change it under the terms of the GNU General Public License, version 3 or (at your option) any later version. It comes with no warranty.

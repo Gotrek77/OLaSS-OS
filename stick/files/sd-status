@@ -10,13 +10,16 @@ NOTE=${SD_NOTE_FILE:-/run/sd-toram/note}
 . "${SD_LANG_DIR:-/usr/lib/olass/lang}/i18n.sh"
 sd_lang_from_conf "${SD_CONF:-/etc/olass/sd.conf}"
 STARTING=$(msg status_starting)
+# The release (VERSION at the repo root) goes next to the name, so a bug
+# report can say which image it is about.
+VERSION=$(cat "${SD_VERSION_FILE:-/usr/lib/olass/VERSION}" 2>/dev/null)
 printf '\033[?25l'   # Hide the cursor.
 last=""
 while :; do
     cur=$(cat "$STATUS" 2>/dev/null || echo "$STARTING")
     note=$(cat "$NOTE" 2>/dev/null)
     if [ "$cur|$note" != "$last" ]; then
-        printf '\033[2J\033[H\n\n\n   OLaSS-OS\n\n   %s\n' "$cur"
+        printf '\033[2J\033[H\n\n\n   OLaSS-OS %s\n\n   %s\n' "$VERSION" "$cur"
         [ -z "$note" ] || printf '\n   %s\n' "$note"
         last="$cur|$note"
     fi

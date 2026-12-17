@@ -24,4 +24,4 @@ cp "$KEY_DIR/sd-repo.rsa" "$KEY_DIR/sd-repo.rsa.pub" "$ROOT_DIR/stick/overlay/et
 rm -f "$BUILD_DIR/olass-os.img"
 builder_run "$ROOT_DIR/stick/jobs/make-image.job" "$BUILD_DIR/olass-os.img" "$IMG_SIZE" "$VM_MEM_MB" "$VM_TIMEOUT_S" ||
     die "image build failed, see $BUILD_DIR/make-image.log"
-log "Image: $BUILD_DIR/olass-os.img"
+log "Image: $BUILD_DIR/olass-os.img (OLaSS-OS $(cat "$ROOT_DIR/VERSION"))"

@@ -201,6 +201,13 @@ view-only.
 
 Il prefisso `sd` (`sd-client`, `sd.conf`, `SD_*`) sta per "second display", il primo nome del progetto.
 
+## Release
+
+La versione sta in `VERSION` ([semver](https://semver.org): PATCH per le correzioni, MINOR per le
+funzioni nuove, MAJOR per i cambi che richiedono di riconfigurare l'host o riscrivere la chiavetta).
+Ogni release è un tag git `v<VERSION>`. La chiavetta mostra la sua versione nella schermata di stato,
+accanto al nome.
+
 ## Licenza
 
 [GPL-3.0-or-later](LICENSE) © 2026 Giuseppe Patanè. Software libero: puoi usarlo, studiarlo, condividerlo e modificarlo secondo la GNU General Public License, versione 3 o (a tua scelta) successiva. Senza alcuna garanzia.
