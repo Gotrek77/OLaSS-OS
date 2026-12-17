@@ -21,17 +21,17 @@ mkdir "$d/dev"
 
 echo 1 > "$d/rc"; : > "$d/sleeps"; run 3
 assert_eq "2 4 8" "$(paste -sd' ' "$d/sleeps")" "server disconnects back off 2 4 8"
-assert_contains "$(cat "$d/status")" "riconnessione" "status says reconnecting"
+assert_contains "$(cat "$d/status")" "reconnecting" "status says reconnecting"
 assert_contains "$(cat "$d/args")" "/v:192.0.2.10" "resolved address used"
 
 echo 134 > "$d/rc"; : > "$d/sleeps"; run 1
 assert_eq 60 "$(cat "$d/sleeps")" "auth failure waits 60s"
-assert_contains "$(cat "$d/status")" "Password RDP errata" "auth message shown"
+assert_contains "$(cat "$d/status")" "Wrong RDP password" "auth message shown"
 assert_eq "-t sd-client freerdp exit 134" "$(cat "$d/log")" "raw FreeRDP exit code logged"
 
 echo 143 > "$d/rc"; : > "$d/args"; run 3
 assert_eq 1 "$(wc -l < "$d/args" | tr -d ' ')" "cert mismatch: FreeRDP started once, never retried"
-assert_contains "$(cat "$d/status")" "Certificato" "cert message shown"
+assert_contains "$(cat "$d/status")" "certificate changed" "cert message shown"
 
 printf '#!/bin/sh\nexit 0\n' > "$d/resolve"; : > "$d/args"; : > "$d/sleeps"; run 2
 assert_eq 0 "$(wc -l < "$d/args" | tr -d ' ')" "no FreeRDP while host unresolved"
@@ -39,7 +39,7 @@ assert_eq "3 3" "$(paste -sd' ' "$d/sleeps")" "unresolved host retried every 3s"
 
 printf '#!/bin/sh\necho "1.2.3.4;reboot"\n' > "$d/resolve"; : > "$d/args"; : > "$d/sleeps"; run 1
 assert_eq 0 "$(wc -l < "$d/args" | tr -d ' ')" "garbage resolver output: FreeRDP not started"
-assert_contains "$(cat "$d/status")" "Cerco" "garbage resolver output treated as unresolved"
+assert_contains "$(cat "$d/status")" "Looking for" "garbage resolver output treated as unresolved"
 
 # no IPv4 address outside lo: say so, never ask the resolver nor start FreeRDP
 printf '#!/bin/sh\necho called >> "%s/resolved"; echo 192.0.2.10\n' "$d" > "$d/resolve"
@@ -47,12 +47,12 @@ printf '#!/bin/sh\necho called >> "%s/resolved"; echo 192.0.2.10\n' "$d" > "$d/r
 assert_eq 0 "$(wc -l < "$d/args" | tr -d ' ')" "no network: FreeRDP not started"
 assert_eq 0 "$(wc -l < "$d/resolved" | tr -d ' ')" "no network: resolver not called"
 assert_eq "3 3" "$(paste -sd' ' "$d/sleeps")" "no network retried every 3s"
-assert_contains "$(cat "$d/status")" "Nessuna rete" "no network message shown"
+assert_contains "$(cat "$d/status")" "No network" "no network message shown"
 echo SD_HOST_ADDR=192.0.2.10 >> "$d/sd.conf"; : > "$d/args"; run 1
 assert_eq 0 "$(wc -l < "$d/args" | tr -d ' ')" "no network: fixed address not tried either"
 rm "$d/nonet"; echo 1 > "$d/rc"; run 1
 assert_contains "$(cat "$d/args")" "/v:192.0.2.10" "network back: connects"
 
 echo 'SD_HOST=bad host' > "$d/sd.conf"; run 1
-assert_contains "$(cat "$d/status")" "non valida" "bad config shown, no crash"
+assert_contains "$(cat "$d/status")" "Invalid stick configuration" "bad config shown, no crash"
 test_done

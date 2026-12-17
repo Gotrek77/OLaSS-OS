@@ -1,12 +1,13 @@
 # sd-client logic (sourced by sd-client and tests). POSIX sh / busybox ash.
+# User-facing text goes through msg (lang/i18n.sh): the caller sources it first.
 
 # Print the value of KEY in FILE (last wins). Never evaluated by the shell.
 sd_conf_get() { sed -n "s/^$2=//p" "$1" | tail -n 1; }
 
-_sd_bad() { echo "Configurazione non valida: $1" >&2; return 1; }
+_sd_bad() { msg conf_invalid "$1" >&2; return 1; }
 
 sd_conf_load() {
-    [ -r "$1" ] || { echo "Configurazione mancante: $1" >&2; return 1; }
+    [ -r "$1" ] || { msg conf_missing "$1" >&2; return 1; }
     SD_HOST=$(sd_conf_get "$1" SD_HOST)
     SD_HOST_ADDR=$(sd_conf_get "$1" SD_HOST_ADDR)
     SD_USER=$(sd_conf_get "$1" SD_USER)
@@ -59,17 +60,11 @@ sd_retry_delay() {
     esac
 }
 
+# Status line for STATE (from sd_classify_exit, or nonet/searching/connecting/badconf); $2 = host name.
 sd_message() {
     case $1 in
-        nonet)        echo "Nessuna rete — collega il cavo o controlla il wifi" ;;
-        searching)    echo "Cerco $2.local…" ;;
-        connecting)   echo "Connessione a $2…" ;;
-        disconnected) echo "Host bloccato o disconnesso — riconnessione…" ;;
-        unreachable)  echo "Host $2 non raggiungibile — riprovo…" ;;
-        auth)         echo "Password RDP errata — riscrivi la chiavetta" ;;
-        cert)         echo "Certificato host cambiato — riscrivi la chiavetta" ;;
-        badconf)      echo "Configurazione della chiavetta non valida — riscrivila" ;;
-        *)            echo "$1" ;;
+        nonet|searching|connecting|disconnected|unreachable|auth|cert|badconf) msg "client_$1" "$2" ;;
+        *) echo "$1" ;;
     esac
 }
 

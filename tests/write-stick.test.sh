@@ -139,6 +139,19 @@ ws_make_conf "$d/src3" "" "" "$d/o7"
 assert_eq "" "$(sd_conf_get "$d/o7" WIFI_SSID)" "stale ssid dropped"
 assert_eq "" "$(sd_conf_get "$d/o7" WIFI_PSK)" "stale psk dropped"
 
+# The stick's language: written as SD_LANG, a stale one dropped, only a two-letter code accepted.
+{ cat "$d/src"; printf 'SD_LANG=en\n'; } > "$d/src4"
+ws_make_conf "$d/src4" "" "" "$d/o8" it
+assert_eq it "$(sd_conf_get "$d/o8" SD_LANG)" "language written"
+assert_eq 1 "$(grep -c '^SD_LANG=' "$d/o8")" "stale language dropped"
+assert_status 0 "language: stick parser accepts" -- sd_conf_load "$d/o8"
+ws_make_conf "$d/src4" "" "" "$d/o9"
+assert_eq "" "$(sd_conf_get "$d/o9" SD_LANG)" "no language given: none written"
+assert_status 1 "path as language refused" -- ws_make_conf "$d/src" "" "" "$d/o10" ../x
+assert_eq it "$(printf '\n' | ws_ask_lang it 2>/dev/null)" "language: empty answer = default"
+assert_eq en "$(printf 'xx\nen\n' | ws_ask_lang it 2>/dev/null)" "language: asked again until valid"
+assert_status 1 "language: EOF cancels" -- ws_ask_lang it </dev/null
+
 # --- ws_pubkey_ok: one OpenSSH public key line, copied to the stick for the Debug boot ---
 printf 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKey0123456789abcdefghijklmnopqr me@host\n' > "$d/k1"
 assert_status 0 "ed25519 key accepted" -- ws_pubkey_ok "$d/k1"

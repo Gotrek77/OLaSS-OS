@@ -1,0 +1,79 @@
+# SecondDisplay messages, English (default and fallback). KEY=printf format: %s = argument, %% = literal %.
+# Keep the keys in sync with every other <code>.lang (tests/i18n.test.sh checks it).
+
+# --- the stick: status window (sd-client, sd-status, sd-toram) ---------------------------------
+client_nonet=No network — plug in the cable or check the wifi
+client_searching=Looking for %s.local…
+client_connecting=Connecting to %s…
+client_disconnected=Host locked or disconnected — reconnecting…
+client_unreachable=Host %s unreachable — retrying…
+client_auth=Wrong RDP password — write the stick again
+client_cert=Host certificate changed — write the stick again
+client_badconf=Invalid stick configuration — write it again
+status_starting=Starting…
+toram_remove=You can remove the stick now
+conf_invalid=Invalid configuration: %s
+conf_missing=Missing configuration: %s
+
+# --- host/host-setup.sh -------------------------------------------------------------------------
+yes_letter=y
+hs_bad_lan=Invalid network or unknown interface: %s (use CIDR or CIDR@INTERFACE)
+hs_bad_option=Unknown option: %s
+hs_bad_hostname=The host name '%s' will not do: the stick accepts only lowercase letters, digits and '-' (e.g. 'mydesktop'). Rename the host with hostnamectl and try again.
+hs_lan_title=Subnets to accept the stick from (besides the direct cable 169.254.0.0/16):
+hs_lan_ask=  allow %s? [y/N] 
+hs_ufw_inactive=ufw is not active with 'deny (incoming)': stopping.
+hs_ufw_foreign=Warning: ufw rules on port %s not created by SecondDisplay (left as they are, check them):\n%s
+hs_dry_rules=DRY: the existing 'seconddisplay' ufw rules would be replaced by these:
+hs_nm_skip=Note: skipping «%s»: ipv4.method=%s
+hs_nm_warn=Warning: link-local not set on «%s» (going on; the direct cable may not work with that profile).
+hs_done=Done. Configuration for the stick: %s
+
+# --- write-stick.sh -----------------------------------------------------------------------------
+ws_error=ERROR:
+ws_confirm_word=WRITE
+ws_confirm=To continue type %s and press Enter: 
+ws_no_stick=no USB stick attached
+ws_not_usb_disk=%s is not a whole USB disk. There are: %s
+ws_many_disks=there are several USB disks (%s): remove the others, or ./write-stick.sh /dev/sdX
+ws_missing_tool=the program %s is missing
+ws_no_image=%s is missing: run ./build-stick.sh first
+ws_image_size=the image does not have the right size: run ./build-stick.sh again
+ws_image_foreign=the image is not the SecondDisplay one: run ./build-stick.sh again
+ws_no_conf=%s is missing: run host/host-setup.sh first
+ws_conf_invalid=%s is not valid: run host/host-setup.sh again
+ws_bad_key=%s is not a valid SSH public key
+ws_debug_ssh=Debug boot: root SSH login with the key %s
+ws_no_disk=no disk chosen
+ws_not_disk=%s is not a disk
+ws_not_stick=%s (%s) is not a USB stick or is bigger than 300 GB: not touching it
+ws_readonly=%s is write-protected
+ws_stacked=%s holds encrypted disks, LVM or RAID: not touching it
+ws_in_use=%s is in use by this computer (%s): not touching it
+ws_mktemp=mktemp failed
+ws_stick=Stick:     %s
+ws_stick_info=           %s, %s GB, serial number %s
+ws_image=Image:     from %s
+ws_date_fmt=%%Y-%%m-%%d, %%H:%%M
+ws_erase=EVERYTHING on the stick WILL BE ERASED:
+ws_cancelled=cancelled: nothing written
+ws_lang_ask=Stick language (%s) [%s]: 
+ws_wifi_ssid=Wifi network name (empty = cable only): 
+ws_wifi_psk=Wifi password: 
+ws_bad_wifi=invalid wifi name or password (name up to 32 bytes; password 8-63 printable ASCII characters, no quotes "): nothing written
+ws_busy=%s is used by another program
+ws_changed=the stick changed: nothing written
+ws_in_use_nowrite=%s is in use by this computer (%s): nothing written
+ws_umount=cannot unmount %s: close the open windows and try again
+ws_unusable=%s. The stick does NOT boot now: run ./write-stick.sh again
+ws_interrupted=interrupted
+ws_writing=Writing (a few minutes): do NOT unplug the stick...
+ws_write_failed=write failed
+ws_copy_conf_failed=copy of sd.conf failed
+ws_copy_key_failed=copy of the SSH key failed
+ws_verifying=Reading back to check...
+ws_readback=what reads back differs from the image (faulty stick?)
+ws_conf_unreadable=sd.conf unreadable on the stick
+ws_done=DONE: stick written and verified.
+ws_unplug=You can unplug it.
+ws_eject=Eject it before unplugging it.

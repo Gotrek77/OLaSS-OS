@@ -22,9 +22,9 @@ assert_eq 3    "$(sd_retry_delay unreachable 8)"  "unreachable 3s"
 assert_eq 8    "$(sd_retry_delay disconnected 8)" "disconnected uses backoff"
 
 assert_contains "$(sd_message searching mydesktop)" "mydesktop.local" "searching names host"
-assert_contains "$(sd_message cert mydesktop)" "Certificato" "cert message"
-assert_contains "$(sd_message auth mydesktop)" "Password RDP errata" "auth message"
-assert_contains "$(sd_message nonet x)" "Nessuna rete" "no network message"
+assert_contains "$(sd_message cert mydesktop)" "certificate changed" "cert message"
+assert_contains "$(sd_message auth mydesktop)" "Wrong RDP password" "auth message"
+assert_contains "$(sd_message nonet x)" "No network" "no network message"
 
 d=$(test_tmpdir)
 SD_USER=seconddisplay SD_PASS=Abcdefghijklmnop SD_CERT_SHA256=$(printf 'a%.0s' $(seq 64))

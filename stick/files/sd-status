@@ -2,10 +2,13 @@
 # Big centered status text. Runs inside foot; FreeRDP covers it while connected.
 STATUS=${SD_STATUS_FILE:-/run/seconddisplay/status}
 NOTE=${SD_NOTE_FILE:-/run/seconddisplay/toram}   # sd-toram: the stick can be removed
+. "${SD_LANG_DIR:-/usr/lib/seconddisplay/lang}/i18n.sh"
+sd_lang_from_conf "${SD_CONF:-/etc/seconddisplay/sd.conf}"
+STARTING=$(msg status_starting)
 printf '\033[?25l'   # hide the cursor
 last=""
 while :; do
-    cur=$(cat "$STATUS" 2>/dev/null || echo "Avvio…")
+    cur=$(cat "$STATUS" 2>/dev/null || echo "$STARTING")
     note=$(cat "$NOTE" 2>/dev/null)
     if [ "$cur|$note" != "$last" ]; then
         printf '\033[2J\033[H\n\n\n   SecondDisplay\n\n   %s\n' "$cur"

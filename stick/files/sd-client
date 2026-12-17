@@ -1,8 +1,10 @@
 #!/bin/sh
 # Session loop: keep FreeRDP connected to the host; show the state in the status window.
 set -u
+. "${SD_LANG_DIR:-/usr/lib/seconddisplay/lang}/i18n.sh"
 . "${SD_LIB:-/usr/lib/seconddisplay/sd-client-lib.sh}"
 CONF=${SD_CONF:-/etc/seconddisplay/sd.conf}
+sd_lang_from_conf "$CONF"   # the language chosen in write-stick.sh
 STATUS=${SD_STATUS_FILE:-/run/seconddisplay/status}
 FREERDP=${SD_FREERDP:-xfreerdp3}  # wlfreerdp3 exits 255 on every error (Task 11)
 RESOLVE=${SD_RESOLVE:-sd_resolve}

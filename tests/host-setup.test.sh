@@ -68,9 +68,9 @@ assert_eq "[ 3] 3389/tcp                   ALLOW IN    10.0.0.0/8               
 nm=$(printf 'u1\tauto\tConnessione via cavo 1\nu2\tdisabled\tConnessione via cavo 2\nu3\tshared\tlab-direct\nu4\tmanual\tufficio\nu5\tauto\tcavo 3\n' | hs_nm_auto 2>"$d/nm.err")
 assert_eq "u1 u5" "$(echo $nm)" "only ipv4.method=auto profiles"
 nmerr=$(cat "$d/nm.err")
-assert_contains "$nmerr" "salto «Connessione via cavo 2»: ipv4.method=disabled" "skip note disabled"
-assert_contains "$nmerr" "salto «lab-direct»: ipv4.method=shared" "skip note shared"
-assert_contains "$nmerr" "salto «ufficio»: ipv4.method=manual" "skip note manual"
+assert_contains "$nmerr" "skipping «Connessione via cavo 2»: ipv4.method=disabled" "skip note disabled"
+assert_contains "$nmerr" "skipping «lab-direct»: ipv4.method=shared" "skip note shared"
+assert_contains "$nmerr" "skipping «ufficio»: ipv4.method=manual" "skip note manual"
 assert_status 0 "32-char password ok" -- hs_valid_password "$p"
 assert_status 1 "short password rejected" -- hs_valid_password abc
 assert_status 1 "bad password chars rejected" -- hs_valid_password "$(printf '%031d!' 0)"
@@ -86,7 +86,7 @@ assert_contains "$out" "DRY: grdctl rdp enable" "dry-run shows grd enable"
 assert_contains "$out" "screen-share-mode extend" "dry-run sets extend"
 assert_contains "$out" "DRY: sudo ufw allow in on eth0 from 169.254.0.0/16" "dry-run shows link-local on eth0"
 assert_contains "$out" "DRY: sudo ufw allow in on wlan0 from 192.168.1.0/24" "dry-run shows LAN on wlan0"
-assert_contains "$out" "verrebbero sostituite" "dry-run says old rules are replaced"
+assert_contains "$out" "would be replaced" "dry-run says old rules are replaced"
 case $out in *"in on wg0"*|*"169.254.0.0/16 on wlan0"*|*"on wlan0 from 169.254"*) _t_ko "link-local only on wired" ;; *) _t_ok ;; esac
 case $out in *restart*) _t_ko "no restart without --rotate" ;; *) _t_ok ;; esac
 out=$(HOME="$d/home" XDG_CONFIG_HOME= XDG_DATA_HOME= sh "$ROOT/host/host-setup.sh" --dry-run --rotate --lan 192.168.1.0/24@wlan0 2>&1)
@@ -110,8 +110,8 @@ NM
 chmod +x "$fb/nmcli"
 out=$(PATH="$fb:$PATH" HOME="$fh" XDG_CONFIG_HOME= XDG_DATA_HOME= sh "$ROOT/host/host-setup.sh" --lan 192.168.1.0/24@wlan0 2>&1); rc=$?
 assert_eq 0 "$rc" "real run survives nmcli failure"
-assert_contains "$out" "salto «cavo 2»: ipv4.method=disabled" "disabled profile skipped"
-assert_contains "$out" "Attenzione: link-local non impostato su «u1»" "modify failure warned"
+assert_contains "$out" "skipping «cavo 2»: ipv4.method=disabled" "disabled profile skipped"
+assert_contains "$out" "Warning: link-local not set on «u1»" "modify failure warned"
 case $out in *unexpected*) _t_ko "unexpected nmcli call: $out" ;; *) _t_ok ;; esac
 assert_status 0 "sd.conf written after NM warnings" -- sd_conf_load "$fh/.config/seconddisplay/sd.conf"
 assert_eq "$(hs_fingerprint "$fh/.local/share/seconddisplay/rdp-cert.pem")" "$(sed -n 's/^SD_CERT_SHA256=//p' "$fh/.config/seconddisplay/sd.conf")" "conf pins the generated cert"

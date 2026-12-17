@@ -4,10 +4,12 @@
 # from local.d after the session is up. Any failure leaves everything on the stick, as before.
 set -u
 . /usr/lib/seconddisplay/sd-toram-lib.sh
+. /usr/lib/seconddisplay/lang/i18n.sh
+sd_lang_from_conf /etc/seconddisplay/sd.conf
 NOTE=/run/seconddisplay/toram        # read by sd-status and sd-notice
 RAM_COPY=/lib/modloop-ram            # on the tmpfs root
 NEW_MNT=/.modloop-ram
-MSG="Adesso puoi rimuovere la chiavetta"
+MSG=$(msg toram_remove)
 RELEASE_TRIES=20                     # s: the lazily detached loop device is freed asynchronously
 
 log() { logger -t sd-toram "$*"; }

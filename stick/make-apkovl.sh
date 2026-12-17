@@ -8,13 +8,14 @@ F=$ROOT/stick/files
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 cp -a "$ROOT/stick/overlay/." "$t/"
 mkdir -p "$t/etc/apk/keys" "$t/etc/greetd" "$t/etc/init.d" "$t/etc/conf.d" "$t/etc/local.d" \
-         "$t/usr/bin" "$t/usr/lib/seconddisplay"
+         "$t/usr/bin" "$t/usr/lib/seconddisplay/lang"
 cp "$KEY_PUB" "$t/etc/apk/keys/sd-repo.rsa.pub"
 install -m 644 "$F/greetd.toml" "$t/etc/greetd/config.toml"
 install -m 755 "$F/init.d/sd-net" "$F/init.d/sd-config" "$t/etc/init.d/"
 install -m 755 "$F/sd-client" "$F/sd-status" "$F/sd-session" "$F/sd-net" "$F/sd-toram" "$F/sd-notice" "$t/usr/bin/"
 install -m 755 "$F/zcip.script" "$F/udhcpc-ll.script" "$t/usr/lib/seconddisplay/"
 install -m 644 "$F/sd-client-lib.sh" "$F/sd-net-lib.sh" "$F/sd-toram-lib.sh" "$t/usr/lib/seconddisplay/"
+install -m 644 "$ROOT/lang/i18n.sh" "$ROOT"/lang/*.lang "$t/usr/lib/seconddisplay/lang/"
 # supervised: greetd quits when its default_session ends, and must come back by itself
 # dropbear runs only on the Debug boot (sd-user.start); -s: no password logins, keys only
 printf 'DROPBEAR_OPTS="-s"\n' > "$t/etc/conf.d/dropbear"

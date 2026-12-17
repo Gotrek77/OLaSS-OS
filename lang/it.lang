@@ -1,0 +1,79 @@
+# Messaggi di SecondDisplay, italiano. KEY=formato printf: %s = argomento, %% = % letterale.
+# Stesse chiavi di en.lang (tests/i18n.test.sh lo controlla).
+
+# --- la chiavetta: finestra di stato (sd-client, sd-status, sd-toram) ---------------------------
+client_nonet=Nessuna rete — collega il cavo o controlla il wifi
+client_searching=Cerco %s.local…
+client_connecting=Connessione a %s…
+client_disconnected=Host bloccato o disconnesso — riconnessione…
+client_unreachable=Host %s non raggiungibile — riprovo…
+client_auth=Password RDP errata — riscrivi la chiavetta
+client_cert=Certificato host cambiato — riscrivi la chiavetta
+client_badconf=Configurazione della chiavetta non valida — riscrivila
+status_starting=Avvio…
+toram_remove=Adesso puoi rimuovere la chiavetta
+conf_invalid=Configurazione non valida: %s
+conf_missing=Configurazione mancante: %s
+
+# --- host/host-setup.sh -------------------------------------------------------------------------
+yes_letter=s
+hs_bad_lan=Rete non valida o interfaccia sconosciuta: %s (usa CIDR o CIDR@INTERFACCIA)
+hs_bad_option=Opzione sconosciuta: %s
+hs_bad_hostname=Il nome host '%s' non va bene: la chiavetta accetta solo lettere minuscole, cifre e '-' (es. 'mydesktop'). Rinomina l'host con hostnamectl e riprova.
+hs_lan_title=Sottoreti da cui accettare la chiavetta (oltre al cavo diretto 169.254.0.0/16):
+hs_lan_ask=  consentire %s? [s/N] 
+hs_ufw_inactive=ufw non è attivo con 'deny (incoming)': mi fermo.
+hs_ufw_foreign=Attenzione: regole ufw sulla porta %s non create da SecondDisplay (le lascio, controllale):\n%s
+hs_dry_rules=DRY: le regole ufw 'seconddisplay' esistenti verrebbero sostituite da queste:
+hs_nm_skip=Nota: salto «%s»: ipv4.method=%s
+hs_nm_warn=Attenzione: link-local non impostato su «%s» (continuo; il cavo diretto potrebbe non funzionare con quel profilo).
+hs_done=Fatto. Configurazione per la chiavetta: %s
+
+# --- write-stick.sh -----------------------------------------------------------------------------
+ws_error=ERRORE:
+ws_confirm_word=SCRIVI
+ws_confirm=Per continuare scrivi %s e premi Invio: 
+ws_no_stick=nessuna chiavetta USB collegata
+ws_not_usb_disk=%s non è un disco USB intero. Ci sono: %s
+ws_many_disks=ci sono più dischi USB (%s): togli gli altri, oppure ./write-stick.sh /dev/sdX
+ws_missing_tool=manca il programma %s
+ws_no_image=manca %s: prima lancia ./build-stick.sh
+ws_image_size=l'immagine non ha la dimensione giusta: rilancia ./build-stick.sh
+ws_image_foreign=l'immagine non è quella di SecondDisplay: rilancia ./build-stick.sh
+ws_no_conf=manca %s: prima lancia host/host-setup.sh
+ws_conf_invalid=%s non è valida: rilancia host/host-setup.sh
+ws_bad_key=%s non è una chiave pubblica SSH valida
+ws_debug_ssh=Avvio Debug: accesso SSH di root con la chiave %s
+ws_no_disk=nessun disco scelto
+ws_not_disk=%s non è un disco
+ws_not_stick=%s (%s) non è una chiavetta USB o è più grande di 300 GB: non lo tocco
+ws_readonly=%s è protetta da scrittura
+ws_stacked=%s contiene dischi cifrati, LVM o RAID: non la tocco
+ws_in_use=%s è in uso da questo computer (%s): non la tocco
+ws_mktemp=mktemp non riuscito
+ws_stick=Chiavetta: %s
+ws_stick_info=           %s, %s GB, numero di serie %s
+ws_image=Immagine:  del %s
+ws_date_fmt=%%d/%%m/%%Y, ore %%H:%%M
+ws_erase=TUTTO quello che c'è sulla chiavetta VIENE CANCELLATO:
+ws_cancelled=annullato: non ho scritto niente
+ws_lang_ask=Lingua della chiavetta (%s) [%s]: 
+ws_wifi_ssid=Nome della rete wifi (vuoto = solo cavo): 
+ws_wifi_psk=Password wifi: 
+ws_bad_wifi=nome o password wifi non validi (nome fino a 32 byte; password 8-63 caratteri ASCII stampabili, niente virgolette "): non ho scritto niente
+ws_busy=%s è usata da un altro programma
+ws_changed=la chiavetta è cambiata: non ho scritto niente
+ws_in_use_nowrite=%s è in uso da questo computer (%s): non ho scritto niente
+ws_umount=non riesco a smontare %s: chiudi le finestre aperte e riprova
+ws_unusable=%s. Ora la chiavetta NON si avvia: rilancia ./write-stick.sh
+ws_interrupted=interrotto
+ws_writing=Scrivo (qualche minuto): NON staccare la chiavetta...
+ws_write_failed=scrittura non riuscita
+ws_copy_conf_failed=copia di sd.conf non riuscita
+ws_copy_key_failed=copia della chiave SSH non riuscita
+ws_verifying=Rileggo per controllo...
+ws_readback=quello che si rilegge è diverso dall'immagine (chiavetta difettosa?)
+ws_conf_unreadable=sd.conf illeggibile sulla chiavetta
+ws_done=FATTO: chiavetta scritta e verificata.
+ws_unplug=Puoi staccarla.
+ws_eject=Espellila prima di staccarla.

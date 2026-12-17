@@ -64,7 +64,7 @@ hs_ours_numbered() {
 # (NM refuses it unless ipv4.method=auto), notes the others on stderr.
 hs_nm_auto() {
     while IFS=$(printf '\t') read -r _u _m _name; do
-        if [ "$_m" = auto ]; then echo "$_u"; else echo "Nota: salto «$_name»: ipv4.method=$_m" >&2; fi
+        if [ "$_m" = auto ]; then echo "$_u"; else msg hs_nm_skip "$_name" "$_m" >&2; fi
     done
 }
 hs_lan_candidates() {

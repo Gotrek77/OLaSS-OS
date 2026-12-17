@@ -4,6 +4,8 @@
 # Re-running replaces the authorized networks: all previous "seconddisplay" ufw rules are deleted first.
 set -eu
 umask 077  # TLS key, data dir and sd.conf are secrets
+SD_LANG_DIR=${SD_LANG_DIR:-$(cd "$(dirname "$0")/../lang" && pwd)}
+. "$SD_LANG_DIR/i18n.sh"   # messages in the desktop's language (LANG), or SD_LANG
 . "$(dirname "$0")/host-setup-lib.sh"
 DRY=0 ROTATE=0 LANS=""
 while [ $# -gt 0 ]; do
@@ -11,9 +13,9 @@ while [ $# -gt 0 ]; do
         --dry-run) DRY=1 ;;
         --rotate)  ROTATE=1 ;;
         --lan)     shift; l=$(hs_lan_resolve "${1:-}") ||
-                       { echo "Rete non valida o interfaccia sconosciuta: ${1:-} (usa CIDR o CIDR@INTERFACCIA)" >&2; exit 1; }
+                       { msg hs_bad_lan "${1:-}" >&2; exit 1; }
                    LANS="$LANS $l" ;;
-        *) echo "Opzione sconosciuta: $1" >&2; exit 1 ;;
+        *) msg hs_bad_option "$1" >&2; exit 1 ;;
     esac; shift
 done
 run() { if [ "$DRY" = 1 ]; then echo "DRY: $*"; else "$@"; fi; }
@@ -23,29 +25,30 @@ DATA="${XDG_DATA_HOME:-$HOME/.local/share}/seconddisplay"
 CERT=$DATA/rdp-cert.pem KEY=$DATA/rdp-key.pem
 HOST=$(uname -n | tr A-Z a-z)   # uname: inetutils (hostname) may be missing on Arch
 case $HOST in ''|*[!a-z0-9-]*)
-    echo "Il nome host '$HOST' non va bene: la chiavetta accetta solo lettere minuscole, cifre e '-' (es. 'mydesktop'). Rinomina l'host con hostnamectl e riprova." >&2
+    msg hs_bad_hostname "$HOST" >&2
     exit 1 ;;
 esac
 
 if [ -z "$LANS" ]; then
-    echo "Sottoreti da cui accettare la chiavetta (oltre al cavo diretto 169.254.0.0/16):"
+    msg hs_lan_title
+    YES=$(msg yes_letter)
     for c in $(hs_lan_candidates); do
-        printf '  consentire %s? [s/N] ' "$c"; read -r a </dev/tty
-        [ "$a" = s ] && LANS="$LANS $c"
+        msg_n hs_lan_ask "$c"; read -r a </dev/tty
+        [ "$a" = "$YES" ] && LANS="$LANS $c"
     done
 fi
 
 if [ "$DRY" = 0 ]; then
     sudo ufw status verbose | grep -q 'Default: deny (incoming)' ||
-        { echo "ufw non è attivo con 'deny (incoming)': mi fermo." >&2; exit 1; }
+        { msg hs_ufw_inactive >&2; exit 1; }
     foreign=$(sudo ufw status | hs_foreign_3389)
-    [ -z "$foreign" ] || printf 'Attenzione: regole ufw sulla porta %s non create da SecondDisplay (le lascio, controllale):\n%s\n' "$RDP_PORT" "$foreign" >&2
+    [ -z "$foreign" ] || msg hs_ufw_foreign "$RDP_PORT" "$foreign" >&2
 fi
 ETH=$(hs_eth_ifaces)
 # shellcheck disable=SC2086
 RULES=$(hs_ufw_rules "$ETH" $LANS)  # set -e: invalid input aborts before any rule is applied
 if [ "$DRY" = 1 ]; then
-    echo "DRY: le regole ufw 'seconddisplay' esistenti verrebbero sostituite da queste:"
+    msg hs_dry_rules
 else
     for n in $(sudo ufw status numbered </dev/null | hs_ours_numbered); do
         run sudo ufw --force delete "$n" </dev/null
@@ -87,11 +90,11 @@ NM_AUTO=$(for c in $(nmcli -t -f UUID,TYPE con show | awk -F: '$2=="802-3-ethern
 done | hs_nm_auto)
 for c in $NM_AUTO; do
     run nmcli con modify "$c" ipv4.link-local fallback ||
-        echo "Attenzione: link-local non impostato su «$c» (continuo; il cavo diretto potrebbe non funzionare con quel profilo)." >&2
+        msg hs_nm_warn "$c" >&2
 done
 if [ "$DRY" = 0 ]; then
     hs_write_conf "$CONF" "$HOST" "$RDP_USER" "$PASS" "$(hs_fingerprint "$CERT")"
-    echo "Fatto. Configurazione per la chiavetta: $CONF"
+    msg hs_done "$CONF"
 else
     echo "DRY: write $CONF"
 fi

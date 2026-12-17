@@ -1,5 +1,8 @@
 # Tiny assertion helpers for tests/*.test.sh (sourced).
 _T_FAIL=0 _T_PASS=0
+# Messages in English whatever the developer's locale; the catalogs from the repo, not /usr/lib.
+SD_LANG=en SD_LANG_DIR=$(cd "$(dirname "$0")/../lang" && pwd); export SD_LANG SD_LANG_DIR
+. "$SD_LANG_DIR/i18n.sh"   # msg, used by the libraries under test
 # Created at source time: test_tmpdir runs in $(...) subshells, whose EXIT trap would delete it.
 _T_TMP=$(mktemp -d); trap 'rm -rf "$_T_TMP"' EXIT
 _t_ok() { _T_PASS=$((_T_PASS + 1)); }
