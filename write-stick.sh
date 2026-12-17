@@ -70,7 +70,7 @@ ws_ask_lang() {   # DEFAULT: print the stick's language; empty answer = DEFAULT,
     return 1
 }
 ws_pubkey_ok() {   # FILE: exactly one OpenSSH public key line (the Debug boot's root login)
-    [ "$(wc -l < "$1")" -le 1 ] &&
+    [ "$(grep -c "" "$1")" -le 1 ] &&
         LC_ALL=C grep -qxE '(ssh-(ed25519|rsa)|ecdsa-sha2-nistp(256|384|521)) [A-Za-z0-9+/]+={0,2}( [ -~]*)?' "$1"
 }
 [ "${WS_LIB:-0}" = 1 ] && return 0
