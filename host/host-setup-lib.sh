@@ -96,13 +96,15 @@ hs_ufw_rules() {
 # Read `ufw status` on stdin and print the rules about our port that we did
 # not create. A rough match on the port number is enough: this only feeds a
 # warning.
-hs_foreign_3389() { grep "$RDP_PORT" | grep -v olass || true; }
+hs_foreign_3389() { grep "$RDP_PORT" | grep -v -E 'olass|seconddisplay' || true; }
 
 # Read `ufw status numbered` on stdin and print the numbers of our rules,
 # highest first: deleting a rule renumbers the ones after it, so going
-# backwards keeps the remaining numbers valid.
+# backwards keeps the remaining numbers valid. Rules tagged "seconddisplay"
+# are ours too: the project was called that before OLaSS-OS, and a host set
+# up back then must not keep those ports open after a re-run.
 hs_ours_numbered() {
-    sed -n 's/^\[ *\([0-9][0-9]*\)\].*# olass[[:space:]]*$/\1/p' | sort -rn
+    sed -n -E 's/^\[ *([0-9]+)\].*# (olass|seconddisplay)[[:space:]]*$/\1/p' | sort -rn
 }
 
 # Read UUID<TAB>IPV4_METHOD<TAB>NAME lines on stdin and print the UUIDs of

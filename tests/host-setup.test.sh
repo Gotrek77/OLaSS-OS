@@ -58,11 +58,12 @@ numbered='Status: active
 [ 2] 3389/tcp on eth0           ALLOW IN    169.254.0.0/16             # olass
 [ 3] 3389/tcp                   ALLOW IN    10.0.0.0/8                 # other
 [ 4] 80/tcp                     ALLOW IN    Anywhere                   # olass-web
+[ 5] 3389/tcp on en+            ALLOW IN    169.254.0.0/16             # seconddisplay
 [ 9] 22/tcp (v6)                ALLOW IN    Anywhere (v6)
 [10] 3389/tcp on wlan0          ALLOW IN    192.168.1.0/24             # olass
 [11] 3389/tcp (v6)              ALLOW IN    Anywhere (v6)              # olass
 '
-assert_eq "11 10 2" "$(printf '%s' "$numbered" | hs_ours_numbered | tr '\n' ' ' | sed 's/ $//')" "our rule numbers, highest first"
+assert_eq "11 10 5 2" "$(printf '%s' "$numbered" | hs_ours_numbered | tr '\n' ' ' | sed 's/ $//')" "our rule numbers (old seconddisplay tag too), highest first"
 assert_eq "" "$(printf 'Status: active\n[ 1] 22/tcp ALLOW IN Anywhere\n' | hs_ours_numbered)" "no rules of ours"
 assert_eq "[ 3] 3389/tcp                   ALLOW IN    10.0.0.0/8                 # other" "$(printf '%s' "$numbered" | hs_foreign_3389)" "foreign check ignores ours"
 nm=$(printf 'u1\tauto\tConnessione via cavo 1\nu2\tdisabled\tConnessione via cavo 2\nu3\tshared\tlab-direct\nu4\tmanual\tufficio\nu5\tauto\tcavo 3\n' | hs_nm_auto 2>"$d/nm.err")
