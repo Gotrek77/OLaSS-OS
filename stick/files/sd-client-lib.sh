@@ -34,9 +34,8 @@ sd_conf_load() {
 
 # Exit codes of xfreerdp3 3.33.1. They were measured against
 # gnome-remote-desktop on 2026-12-16, and 134, 143, 141 and the code for a
-# stopped grd were checked again from the stick in a VM. They are not
-# documented anywhere and may change with FreeRDP: re-measure when updating
-# it. Note that 147 (session refused while the host screen is locked) is
+# stopped grd were checked again from the stick in a VM. They may change
+# with FreeRDP: measure them again when updating it. Note that 147 (session refused while the host screen is locked) is
 # deliberately not listed: like any unknown code it means "disconnected",
 # and we retry with backoff until the user unlocks.
 SD_RC_LOGON=134

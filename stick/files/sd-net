@@ -59,8 +59,8 @@ wifi_off() {
     for w in $(sd_net_wifi_ifaces "$SYS"); do kill_pidfile "$RUN/udhcpc.$w.pid"; ip addr flush dev "$w"; done
 }
 
-# Root only: the kiosk user must not be able to plant pid files we would
-# then kill, nor read the wifi password in wpa.conf.
+# Root only: the kiosk user must not be able to plant pid files that we
+# would then kill.
 install -d -m 0700 "$RUN"
 while :; do
     eth_up=0

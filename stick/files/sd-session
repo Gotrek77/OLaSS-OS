@@ -14,6 +14,7 @@ grep -qw sd.safe /proc/cmdline && export WLR_RENDERER=pixman
 # cage blocks VT switching by default, which is what a kiosk wants. On the
 # Debug boot we allow it, so Ctrl+Alt+F1 reaches the root console on tty1.
 vt=; grep -qw sd.debug /proc/cmdline && vt=-s
-# cage quits when its child quits, and the screen would go black. So the
-# child is a shell that never exits: sd-client is restarted if it dies.
+# cage quits when its child quits, taking the whole session down with it.
+# So the child is a shell that never exits: sd-client is restarted if it
+# dies.
 exec cage $vt -- sh -c 'foot -o font=monospace:size=28 /usr/bin/sd-status & /usr/bin/sd-notice & while :; do /usr/bin/sd-client; sleep 3; done'

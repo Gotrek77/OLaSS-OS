@@ -7,6 +7,12 @@
 #               run FreeRDP once (exit 143) and never create a virtual monitor. grd is not stopped.
 # Warning: the VM serial shell and its log (build/vmtest-serial.log, kept only with --keep) can expose
 # the RDP password (e.g. `ps` output). Screenshots: build/vmtest-<run>-*.png, latest copied to vmtest-*.png.
+#
+# How the checks see anything: the host side is asked through Mutter's D-Bus
+# API whether a virtual monitor ("Meta-N") exists, and the stick side is a
+# QEMU screendump, where the colour of one corner pixel tells the status
+# window (foot's grey background) from FreeRDP's desktop. Crude, but it
+# needs no agent inside the VM and no image comparison.
 set -eu
 . "$(dirname "$0")/lib.sh"
 KEEP=0 BADCERT=0

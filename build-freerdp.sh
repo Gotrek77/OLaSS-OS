@@ -1,13 +1,13 @@
 #!/bin/sh
 # Build our FreeRDP package into build/repo/.
 #
-# Alpine's FreeRDP is compiled without FFmpeg, so no H.264 (the codec that
-# makes the extended screen usable on an old laptop) and no webcam
-# redirection (rdpecam). We take Alpine's own APKBUILD, turn those options on
-# with stick/freerdp/APKBUILD.sed, bump pkgrel to 100 so apk prefers our
-# package over the stock one, and build it with abuild inside a throw-away
-# Alpine VM. The packages are signed with keys/sd-repo.rsa, generated here on
-# the first run; the stick trusts only that key for its local repository.
+# Alpine's FreeRDP is compiled without FFmpeg, which we want for H.264
+# decoding (the host encodes the extended screen as H.264, /gfx:AVC420), and
+# without webcam redirection (rdpecam). We take Alpine's own APKBUILD, turn
+# those options on with stick/freerdp/APKBUILD.sed, bump pkgrel to 100 so
+# apk prefers our package over the stock one, and build it with abuild
+# inside a throw-away Alpine VM. The packages are signed with keys/sd-repo.rsa, generated here on
+# the first run; the stick's package index is signed with the same key.
 set -eu
 . "$(dirname "$0")/lib.sh"
 APORTS="https://gitlab.alpinelinux.org/alpine/aports/-/raw/3.25-stable/community/freerdp"
@@ -38,8 +38,8 @@ builder_run "$ROOT_DIR/stick/jobs/build-freerdp.job" "$BUILD_DIR/freerdp-out.img
     die "FreeRDP build failed, see $BUILD_DIR/build-freerdp.log"
 rm -rf "$BUILD_DIR/repo"
 # The job left the repository on an ext4 image. debugfs can copy files out
-# of it without mounting, so the host needs no root for this step. Its exit
-# status is unreliable, so success is judged by the check below instead.
+# of it without mounting, so the host needs no root for this step. Rather
+# than trust debugfs' exit status, we judge success by the check below.
 debugfs -R "rdump /repo $BUILD_DIR" "$BUILD_DIR/freerdp-out.img" 2>/dev/null || true
 [ -n "$(find "$BUILD_DIR/repo" -name '*.apk' 2>/dev/null)" ] || die "no .apk extracted from $BUILD_DIR/freerdp-out.img into $BUILD_DIR/repo"
 log "Packages in $BUILD_DIR/repo"

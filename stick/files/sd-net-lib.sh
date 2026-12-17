@@ -26,9 +26,9 @@ sd_net_carrier() { [ "$(cat "$1/$2/carrier" 2>/dev/null)" = 1 ]; }
 sd_net_want_wifi() { [ "$1" = 0 ]; }
 
 # Print a wpa_supplicant.conf for SSID $1 and passphrase $2. Both go inside
-# double quotes, where wpa_supplicant knows no escaping: a '"' or a newline
-# would end the string and let the rest be read as configuration, so they
-# are refused (write-stick.sh refuses them too, earlier).
+# double quotes, one setting per line: a '"' or a newline could end the
+# string early and let the rest be read as configuration, so both are
+# refused (write-stick.sh refuses them too, earlier).
 sd_net_wpa_conf() {
     case "$1$2" in *'"'*|*'
 '*) return 1 ;; esac

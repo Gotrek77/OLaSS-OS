@@ -2,8 +2,7 @@
 #
 # Everything that needs root or a network on the build side happens inside a
 # throw-away QEMU VM booted from the Alpine ISO (see builder_run): the host
-# only needs qemu, mtools, dosfstools and curl, and never runs apk or mounts
-# anything.
+# never needs root, never runs apk and never mounts anything.
 
 # Callers that live outside the repository root set ROOT_DIR themselves.
 ROOT_DIR="${ROOT_DIR:-$(cd "$(dirname "$0")" && pwd)}"
@@ -78,9 +77,7 @@ EOS
     chmod +x "$_w/ovl/etc/local.d/builder.start"
     tar -C "$_w/ovl" --owner=0 --group=0 -czf "$_w/builder.apkovl.tar.gz" etc
     # Size the job disk: job + apkovl + inputs, plus 64 MiB of margin, and
-    # never less than 64 MiB. From 512 MiB up we ask for FAT32 instead of
-    # leaving the choice to mkfs.vfat: FAT16 cannot grow past 2 GiB, and the
-    # inputs (the package repository) only grow.
+    # never less than 64 MiB; FAT32 from 512 MiB up.
     _kb=$(du -skL "$_job" "$_w/builder.apkovl.tar.gz" $([ -d "$BUILD_DIR/job-input" ] && echo "$BUILD_DIR/job-input") | awk '{s+=$1} END{print s}')
     _kb=$((_kb + 65536)); [ "$_kb" -ge 65536 ] || _kb=65536
     _fat=; [ "$_kb" -ge 524288 ] && _fat="-F 32"

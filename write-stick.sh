@@ -96,7 +96,7 @@ ws_count_bad() { printf %s "$1" | LC_ALL=C tr -d "$2" | wc -c | tr -d ' '; }
 # stick (see sd_net_wpa_conf), so they are checked here, where the user can
 # still fix a typo: the SSID is 1-32 bytes without control characters, the
 # PSK is a WPA passphrase of 8-63 printable ASCII characters. A '"' in either
-# would end the quoted string early, and is refused.
+# could end the quoted string early, and is refused.
 ws_make_conf() {
     case "$2$3" in *'"'*) return 1 ;; esac
     if [ -n "$2" ]; then

@@ -71,7 +71,8 @@ hs_rule_iface() { case $1 in en*) echo "$WIRED_GLOB" ;; *) echo "$1" ;; esac; }
 # interface, so a LAN allowed on the cable is not also allowed on the wifi:
 #
 #   - link-local (169.254.0.0/16, the direct cable) on every wired interface;
-#   - each LAN the user picked, on its own interface.
+#   - each LAN the user picked, on its own interface (which for a wired
+#     one means every wired interface, through the wildcard above).
 #
 # All input is validated before anything is printed: on bad input we print
 # nothing and fail, and the caller applies nothing.
