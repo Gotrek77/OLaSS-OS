@@ -30,7 +30,8 @@ cp /mnt/job/sd-repo.rsa.pub /etc/apk/keys/
 echo /tmp/sdrepo >> /etc/apk/repositories && apk update
 apk fetch -R -o /tmp/pkgs $(cat /mnt/job/world)
 # Fail loudly if apk picked Alpine's FreeRDP: the stick would boot fine, and
-# then connect without H.264 and without the webcam.
+# then connect without H.264 and without the webcam. Keep the version in
+# step with APORTS_COMMIT in build-freerdp.sh.
 ls /tmp/pkgs | grep -q 'freerdp-libs-3.33.1-r100' || { echo "custom FreeRDP not selected"; exit 1; }
 cp -n /tmp/pkgs/*.apk /stick/apks/x86_64/
 # Re-index the stick's repository with everything in it, signed with our
