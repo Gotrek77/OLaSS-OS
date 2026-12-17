@@ -33,6 +33,8 @@ umount -l /.modloop || fail "/.modloop busy"
 mount --move "$NEW_MNT" /.modloop || { mount -o loop,ro "$src" /.modloop; fail "move of the RAM copy failed"; }
 rmdir "$NEW_MNT"
 udevadm control --reload
+# the stick's partition (e.g. /dev/sdb1): its /sys entry disappears when the stick is pulled out
+media_dev=$(awk -v m="$media" '$2 == m {print $1}' /proc/mounts)
 # final check: the stick unmounts only once nothing reads it any more
 i=0
 until umount "$media" 2>/dev/null; do
@@ -42,3 +44,6 @@ until umount "$media" 2>/dev/null; do
 done
 printf '%s\n' "$MSG" > "$NOTE"
 log "modloop in RAM, $media unmounted: the stick can be removed"
+[ -n "$media_dev" ] || { log "boot media device unknown: removal note kept"; exit 0; }
+sd_toram_clear_when_gone "$NOTE" "/sys/class/block/${media_dev##*/}"
+log "stick removed: note cleared"

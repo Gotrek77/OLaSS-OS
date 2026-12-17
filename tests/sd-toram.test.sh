@@ -10,4 +10,16 @@ assert_status 1 "refused one kB under the limit" -- sd_toram_fits $((317 * MB)) 
 assert_status 1 "refused on 512 MB machine" -- sd_toram_fits $((317 * MB)) 450000
 assert_status 1 "refused when size unknown" -- sd_toram_fits "" 3000000
 assert_status 1 "refused when RAM unknown" -- sd_toram_fits $((317 * MB)) ""
+
+# The "you can remove the stick" note must not outlive the stick: deleted once its block device is gone.
+d=$(test_tmpdir)
+echo note > "$d/note"; mkdir "$d/sdb1"
+sd_toram_clear_when_gone "$d/note" "$d/sdb1" 0.1 & pid=$!
+sleep 0.4
+assert_eq note "$(cat "$d/note" 2>/dev/null)" "note kept while the stick is still there"
+rmdir "$d/sdb1"; wait "$pid"
+[ ! -e "$d/note" ] && _t_ok || _t_ko "note deleted once the stick is pulled out"
+echo note > "$d/note2"
+sd_toram_clear_when_gone "$d/note2" "$d/gone" 0.1
+[ ! -e "$d/note2" ] && _t_ok || _t_ko "stick already gone: note deleted at once"
 test_done
