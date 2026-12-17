@@ -12,8 +12,6 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 fetch_iso() {
     [ -f "$ALPINE_ISO" ] && return 0
     mkdir -p "$CACHE_DIR"
-    _k="$HOME/Works/Karaoke_OS/cache/${ALPINE_ISO##*/}"
-    [ -f "$_k" ] && { cp "$_k" "$ALPINE_ISO"; return 0; }
     _u="$ALPINE_MIRROR/v$ALPINE_VERSION/releases/x86_64"
     curl -fL -o "$ALPINE_ISO.part" "$_u/${ALPINE_ISO##*/}" || die "ISO download failed"
     _sum=$(curl -fsSL "$_u/${ALPINE_ISO##*/}.sha256" | cut -d' ' -f1)

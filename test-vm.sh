@@ -78,7 +78,7 @@ if [ "$BADCERT" = 1 ]; then
     codes=$(vmsh 2 'echo "CODES $(grep -c "freerdp exit" /var/log/messages) $(grep -c "freerdp exit 143" /var/log/messages)"' |
         grep -x 'CODES [0-9]* [0-9]*' || true)
     check "FreeRDP ran once and exited 143 ($codes)" '[ "$codes" = "CODES 1 1" ]'
-    echo "Screenshot: $BUILD_DIR/vmtest-$RUN-badcert.png (Certificato host cambiato)"
+    echo "Screenshot: $BUILD_DIR/vmtest-$RUN-badcert.png (Host certificate changed)"
     [ "$fails" -eq 0 ]
     exit
 fi
