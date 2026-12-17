@@ -173,6 +173,17 @@ Checklist completa in [docs/hardware-checklist.it.md](docs/hardware-checklist.it
   solo da quella scelta; quelle wifi restano legate al loro nome.
 - Una rete pubblica (es. wifi) che usa la stessa sottorete di una LAN consentita, sulla stessa
   interfaccia, raggiunge la porta 3389.
+- Chi ha accesso fisico al portatile ha accesso completo: la voce di avvio "Debug" dà una console di
+  root (e SSH con la chiave di `write-stick.sh`), e la console seriale (ttyS0) ha un login di root senza
+  password a ogni avvio. La chiavetta e il portatile su cui gira sono affidabili quanto chi li tiene in
+  mano.
+- La password RDP compare per un istante su una riga di comando, visibile agli altri utenti locali con
+  `ps`: `grdctl` sull'host mentre gira `host-setup.sh`, FreeRDP sulla chiavetta (i cui soli utenti sono
+  root e l'utente del kiosk).
+- `host-setup.sh` sostituisce credenziali RDP e certificato già impostati in GNOME Remote Desktop.
+- Chiunque sia sulla LAN può rispondere alla ricerca mDNS della chiavetta. Il certificato fissato ferma
+  FreeRDP prima che invii la password, ma la chiavetta mostra "Certificato host cambiato" e smette di
+  riprovare finché non viene riavviata.
 
 Restano a protezione il certificato fissato, la password casuale di 32 caratteri e la modalità
 view-only.

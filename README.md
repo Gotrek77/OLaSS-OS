@@ -172,6 +172,16 @@ watch:
   one; wifi interfaces stay bound to their name.
 - A public network (e.g. wifi) using the same subnet as an allowed LAN, on the same interface, reaches
   port 3389.
+- Physical access to the laptop is full access: the "Debug" boot entry gives a root console (and SSH
+  with the key from `write-stick.sh`), and the serial console (ttyS0) has a root login without password
+  on every boot. The stick and the laptop it runs on are as trusted as the person holding them.
+- The RDP password appears for a moment on a command line, visible to other local users with `ps`:
+  `grdctl` on the host while `host-setup.sh` runs, FreeRDP on the stick (whose only users are root and
+  the kiosk user).
+- `host-setup.sh` replaces any RDP credentials and certificate already set in GNOME Remote Desktop.
+- Anyone on the LAN can answer the stick's mDNS lookup. The pinned certificate stops FreeRDP before it
+  sends the password, but the stick then shows "Host certificate changed" and stops retrying until it
+  is rebooted.
 
 The pinned certificate, the random 32-character password and view-only mode remain as protection.
 
