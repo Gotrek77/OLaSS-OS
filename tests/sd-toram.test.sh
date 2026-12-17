@@ -22,4 +22,12 @@ rmdir "$d/sdb1"; wait "$pid"
 echo note > "$d/note2"
 sd_toram_clear_when_gone "$d/note2" "$d/gone" 0.1
 [ ! -e "$d/note2" ] && _t_ok || _t_ko "stick already gone: note deleted at once"
+
+# sd-toram runs as root: its note must not live in the display-owned /run/seconddisplay, where a symlink
+# planted by the session user would redirect root's write to any file. Every reader uses the same path.
+S="$(dirname "$0")/../stick/files"
+note=$(sed -n 's/^NOTE=\([^ ]*\).*/\1/p' "$S/sd-toram")
+case $note in /run/seconddisplay/*|'') _t_ko "root-written note outside the display-owned dir ($note)" ;; *) _t_ok ;; esac
+assert_contains "$(cat "$S/sd-notice")" "$note" "sd-notice reads the note sd-toram writes"
+assert_contains "$(cat "$S/sd-status")" "$note" "sd-status reads the note sd-toram writes"
 test_done

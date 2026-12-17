@@ -1,7 +1,7 @@
 #!/bin/sh
 # In the kiosk: waits for sd-toram's note, then shows it in its own window for a few seconds. cage puts the
 # newest window on top, so the note covers FreeRDP and the extended screen comes back when this exits.
-NOTE=/run/seconddisplay/toram
+NOTE=/run/sd-toram/note
 SHOW_S=4
 POLL_S=2
 while [ ! -s "$NOTE" ]; do sleep "$POLL_S"; done

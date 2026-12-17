@@ -1,7 +1,7 @@
 #!/bin/sh
 # Big centered status text. Runs inside foot; FreeRDP covers it while connected.
 STATUS=${SD_STATUS_FILE:-/run/seconddisplay/status}
-NOTE=${SD_NOTE_FILE:-/run/seconddisplay/toram}   # sd-toram: the stick can be removed
+NOTE=${SD_NOTE_FILE:-/run/sd-toram/note}   # sd-toram: the stick can be removed
 . "${SD_LANG_DIR:-/usr/lib/seconddisplay/lang}/i18n.sh"
 sd_lang_from_conf "${SD_CONF:-/etc/seconddisplay/sd.conf}"
 STARTING=$(msg status_starting)

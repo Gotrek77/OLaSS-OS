@@ -6,7 +6,7 @@ set -u
 . /usr/lib/seconddisplay/sd-toram-lib.sh
 . /usr/lib/seconddisplay/lang/i18n.sh
 sd_lang_from_conf /etc/seconddisplay/sd.conf
-NOTE=/run/seconddisplay/toram        # read by sd-status and sd-notice
+NOTE=/run/sd-toram/note              # read by sd-status and sd-notice
 RAM_COPY=/lib/modloop-ram            # on the tmpfs root
 NEW_MNT=/.modloop-ram
 MSG=$(msg toram_remove)
@@ -42,7 +42,7 @@ until umount "$media" 2>/dev/null; do
     [ "$i" -lt "$RELEASE_TRIES" ] || { log "$media busy: modloop in RAM, stick still mounted"; exit 1; }
     sleep 1
 done
-printf '%s\n' "$MSG" > "$NOTE"
+install -d -m 0755 "${NOTE%/*}" && printf '%s\n' "$MSG" > "$NOTE"
 log "modloop in RAM, $media unmounted: the stick can be removed"
 [ -n "$media_dev" ] || { log "boot media device unknown: removal note kept"; exit 0; }
 sd_toram_clear_when_gone "$NOTE" "/sys/class/block/${media_dev##*/}"
