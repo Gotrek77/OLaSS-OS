@@ -12,8 +12,7 @@ for f in "$ROOT"/lang/*.lang; do
     # every line is a comment, blank, or KEY=text
     assert_eq "" "$(grep -vnE '^(#.*|[a-z0-9_]+=.+|)$' "$f")" "${f##*/}: well-formed lines"
 done
-assert_eq "en
-it" "$(sd_lang_list)" "installed languages"
+for l in en it; do sd_lang_list | grep -qx "$l" && _t_ok || _t_ko "$l installed"; done
 
 # --- every key the code asks for exists in en.lang ----------------------------------------------
 # `msg KEY`, `msg_n KEY`, `die KEY` and `unusable KEY` calls, plus sd_message's client_<state> keys.

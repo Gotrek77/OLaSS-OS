@@ -179,4 +179,4 @@ The pinned certificate, the random 32-character password and view-only mode rema
 - `lang/` — message catalogs (one file per language) and their loader
 - `stick/` — the stick's content (apkovl, `sd-client`, network, boot entries)
 - `tests/` — unit tests in shell
-- `docs/superpowers/` — development spec and plan (Italian)
+- `docs/superpowers/` — development spec (Italian) and plan
