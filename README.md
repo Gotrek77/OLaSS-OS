@@ -1,3 +1,5 @@
+**English** · [Italiano](README.it.md)
+
 # SecondDisplayOS
 
 A bootable USB stick (Alpine, diskless) that turns an old laptop into the **second screen** of a GNOME
@@ -150,7 +152,7 @@ until Enter, for manual checks. `--bad-cert` does not stop grd and must not make
 
 ## To be checked on real hardware
 
-Full checklist in [docs/hardware-checklist.md](docs/hardware-checklist.md) (Italian). Known points to
+Full checklist in [docs/hardware-checklist.md](docs/hardware-checklist.md). Known points to
 watch:
 
 - audio must stay on the host only (no echo);
@@ -179,4 +181,4 @@ The pinned certificate, the random 32-character password and view-only mode rema
 - `lang/` — message catalogs (one file per language) and their loader
 - `stick/` — the stick's content (apkovl, `sd-client`, network, boot entries)
 - `tests/` — unit tests in shell
-- `docs/superpowers/` — development spec (Italian) and plan
+- `docs/superpowers/` — development spec and plan (Italian versions: `*.it.md`)

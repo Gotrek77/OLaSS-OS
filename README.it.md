@@ -1,0 +1,186 @@
+[English](README.md) · **Italiano**
+
+# SecondDisplayOS
+
+Una chiavetta USB avviabile (Alpine diskless) che trasforma un portatile vecchio nel **secondo schermo**
+di un portatile GNOME (Wayland), come un monitor HDMI:
+
+- accendi il portatile vecchio dalla chiavetta → sull'host compare un nuovo monitor alla risoluzione
+  del suo pannello;
+- lo spegni o lo scolleghi → il monitor sparisce e GNOME riporta le finestre sullo schermo principale;
+- se il portatile vecchio ha una webcam, l'host la vede come seconda camera.
+
+Funziona con `gnome-remote-desktop` (RDP, modalità `extend`) sull'host e FreeRDP sulla chiavetta.
+Solo visione: tastiera e touchpad del portatile vecchio sono ignorati. Niente audio. Niente SSH (tranne
+all'avvio Debug, vedi sotto).
+
+## Requisiti dell'host
+
+- GNOME su Wayland con `gnome-remote-desktop` (`grdctl`), NetworkManager (`nmcli`), `openssl`.
+- `ufw` attivo con policy `deny (incoming)` (`host-setup.sh` si ferma se non lo è).
+- Nome host di sole lettere minuscole, cifre e `-` (es. `mydesktop`): la chiavetta lo cerca come
+  `<nomehost>.local` via mDNS (avahi), quindi mDNS deve funzionare sulla rete.
+- Per costruire e scrivere: QEMU/KVM (le build girano in una VM Alpine usa-e-getta), `mtools`,
+  `e2fsprogs` (`debugfs`), `curl`, `socat`, `dosfstools`. Per `test-vm.sh`: `qemu`, `socat`, `mtools`;
+  `edk2-ovmf` facoltativo (solo per provare l'avvio UEFI a mano).
+
+## 1. Configurare l'host (una volta)
+
+```sh
+sh host/host-setup.sh --lan 192.168.1.0/24@wlan0 [--lan CIDR@IFACE ...]
+```
+
+Da utente normale: chiede la password sudo quando serve. Senza `--lan` propone le sottoreti attuali e
+chiede quali consentire.
+
+- Abilita grd in modalità `extend`, view-only, con certificato TLS proprio e password casuale di
+  32 caratteri; apre la porta 3389 in `ufw` solo dalle LAN indicate.
+- Il cavo diretto (link-local `169.254.0.0/16`) è consentito in automatico sulle interfacce via cavo.
+  Le regole sulle interfacce via cavo usano `en+` (tutte quelle che iniziano con `en`): un adattatore
+  USB cambia nome cambiando porta, e uno collegato dopo `host-setup.sh` funziona lo stesso.
+- Scrive `~/.config/seconddisplay/sd.conf` (permessi 600): host, utente, password, impronta del
+  certificato. È il file che finisce sulla chiavetta.
+- Rilanciarlo **sostituisce** le LAN consentite: indica di nuovo tutte quelle che vuoi.
+- `--dry-run` mostra cosa farebbe senza toccare nulla.
+- `--rotate` genera nuovo certificato e nuova password (es. chiavetta persa): poi **riscrivi la
+  chiavetta**, quella vecchia non si collega più.
+
+Se cambi il nome host: rilancia `host-setup.sh`, poi riscrivi la chiavetta (la chiavetta cerca
+`<nomehost>.local`).
+
+## 2. Costruire l'immagine
+
+```sh
+./build-freerdp.sh   # una volta: FreeRDP personalizzato (FFmpeg/VAAPI, webcam) → build/repo/
+./build-stick.sh     # → build/seconddisplay.img
+```
+
+Entrambi avviano una VM Alpine usa-e-getta in QEMU/KVM; non scrivono mai su un disco reale.
+
+## 3. Scrivere la chiavetta
+
+```sh
+sudo ./write-stick.sh            # l'unica chiavetta USB collegata
+sudo ./write-stick.sh /dev/sdX   # se ce n'è più di una
+```
+
+(Lanciato senza `sudo` si rilancia da solo con `sudo`.)
+
+- Accetta solo dischi USB interi fino a 300 GB, non montati dal sistema, senza volumi cifrati, LVM o
+  RAID.
+- Mostra modello, dimensione, numero di serie e partizioni, poi chiede di scrivere la parola di
+  conferma (`SCRIVI` in italiano, `WRITE` in inglese). **Tutto il contenuto della chiavetta viene
+  cancellato.**
+- Chiede la lingua della chiavetta (vedi [Lingue](#lingue)); Invio tiene la lingua del desktop.
+- Poi chiede nome e password del wifi; nome vuoto = solo cavo. Nome fino a 32 byte; password WPA da
+  8 a 63 caratteri ASCII stampabili, senza virgolette `"`. Le reti aperte (senza password) non sono
+  supportate.
+- Subito prima di scrivere ricontrolla che la chiavetta sia la stessa e non montata altrove.
+- Scrive l'immagine più `sd.conf` (host + lingua + wifi), rilegge per controllo ed espelle la chiavetta.
+
+Da rifare dopo ogni `host-setup.sh --rotate`, dopo un cambio di wifi o di nome host.
+
+## 4. Usarla
+
+Avvia il portatile vecchio dalla chiavetta. Menu di boot (3 s):
+
+| Voce | Quando |
+|---|---|
+| **SecondDisplay** (predefinita) | uso normale |
+| **Safe graphics** (`sd.safe`) | grafica rotta o accelerazione GPU che non va: stesso driver video, rendering software (`pixman`) invece di OpenGL |
+| **Debug** (`sd.debug`) | console root su tty1 per capire cosa non va (log in `/var/log/messages`) |
+
+Accesso SSH all'avvio Debug (solo lì, solo con chiave, mai con password): se esiste
+`~/.config/seconddisplay/debug_ed25519.pub` (oppure il file indicato da `SD_DEBUG_KEY`), `write-stick.sh` lo copia
+sulla chiavetta. Creare la chiave una volta: `ssh-keygen -t ed25519 -N '' -f ~/.config/seconddisplay/debug_ed25519`.
+Collegarsi: `ssh -i ~/.config/seconddisplay/debug_ed25519 root@seconddisplay.local` (la chiave dell'host della
+chiavetta cambia a ogni avvio). Ci sono `ethtool` e `lspci` per la diagnosi della rete.
+
+Rete: prima l'ethernet (DHCP; senza DHCP, link-local con `zcip` per il cavo diretto), il wifi solo se
+il cavo non ha collegamento. Con il cavo diretto la chiavetta continua a chiedere il DHCP in
+sottofondo: se arriva un router, prende anche quell'indirizzo. Poi la chiavetta cerca
+`<nomehost>.local` e si collega da sola.
+
+Dopo l'avvio, in sottofondo, la chiavetta copia in RAM i moduli del kernel e i firmware (modloop, ~320 MB; solo se
+restano almeno 512 MB liberi) e si smonta: compare per qualche secondo "Adesso puoi rimuovere la chiavetta", sopra lo
+schermo esteso, e la scritta resta nella schermata di stato. Da lì la chiavetta si può togliere. Se qualcosa non va,
+la chiavetta resta in uso come prima (`grep sd-toram /var/log/messages`).
+
+Il tasto di accensione spegne il portatile; chiudere il coperchio non lo sospende.
+
+### Messaggi sullo schermo della chiavetta
+
+Mostrati nella lingua della chiavetta; qui il testo italiano.
+
+| Messaggio | Significato | Cosa fare |
+|---|---|---|
+| Avvio… | la chiavetta si sta avviando, `sd-client` non ha ancora scritto lo stato | attendi qualche secondo |
+| Nessuna rete — collega il cavo o controlla il wifi | nessuna interfaccia ha un indirizzo IPv4 (né DHCP né link-local `169.254.x.x`) | collega il cavo o controlla SSID/password del wifi (riscrivi la chiavetta). Riprova da sola ogni 3 s |
+| Cerco *host*.local… | rete ok, l'host non risponde via mDNS | host acceso e sulla stessa rete? avahi attivo sull'host? Riprova ogni 3 s |
+| Connessione a *host*… | trovato, collegamento RDP in corso | attendi |
+| Host bloccato o disconnesso — riconnessione… | sessione caduta, schermo dell'host bloccato, grd fermo, oppure nessuna risposta (una LAN non consentita viene scartata in silenzio da `ufw` → timeout) | sblocca l'host; se non si collega mai, la LAN è tra quelle consentite in `host-setup.sh`? Si ricollega da sola (attese 2 → 4 → 8 → 15 s) |
+| Host *host* non raggiungibile — riprovo… | connessione rifiutata attivamente: di solito grd fermo o che rifiuta | grd attivo sull'host (`systemctl --user status gnome-remote-desktop`)? Riprova ogni 3 s |
+| Password RDP errata — riscrivi la chiavetta | credenziali cambiate sull'host | riscrivi la chiavetta con `write-stick.sh`. Riprova ogni 60 s |
+| Certificato host cambiato — riscrivi la chiavetta | l'host non ha il certificato atteso (rotazione, o un host diverso) | **si ferma**: riscrivi la chiavetta e riavvia |
+| Configurazione della chiavetta non valida — riscrivila | `sd.conf` mancante o malformato | rilancia `host-setup.sh` se serve, poi riscrivi la chiavetta |
+
+## Lingue
+
+Ogni messaggio per l'utente (script dell'host, `write-stick.sh`, schermo della chiavetta) viene da un
+catalogo in `lang/`, un file per lingua: `en.lang` (predefinita e di riserva) e `it.lang`. Ogni riga è
+`CHIAVE=testo`, dove `%s` è sostituito da un argomento e `%%` è un `%` letterale.
+
+- Gli script dell'host usano `SD_LANG` se impostata, altrimenti la lingua del desktop (`LANG`),
+  altrimenti l'inglese.
+- La chiavetta usa la lingua scelta in `write-stick.sh`, salvata come `SD_LANG` in `sd.conf`.
+- Un messaggio che manca in un catalogo viene mostrato in inglese.
+
+Per aggiungere una lingua: copia `lang/en.lang` in `lang/<codice>.lang` (due lettere minuscole, es.
+`de`), traduci il testo dopo ogni `=`, poi ricostruisci l'immagine (`./build-stick.sh`) e riscrivi la
+chiavetta. `sh tests/run.sh` controlla che ogni catalogo abbia le stesse chiavi di `en.lang`.
+
+## Test
+
+```sh
+sh tests/run.sh               # unitari, nessuna dipendenza
+sh test-vm.sh [--keep]        # integrazione: immagine in QEMU contro il grd reale dell'host
+sh test-vm.sh --bad-cert      # impronta del certificato sbagliata: la chiavetta deve fermarsi
+```
+
+`test-vm.sh` richiede `host-setup.sh` già fatto e una sessione GNOME attiva; ferma e riavvia
+`gnome-remote-desktop`. Non bloccare lo schermo durante le verifiche. Con `--keep` la VM resta
+collegata fino a Invio, per le verifiche manuali. `--bad-cert` non ferma grd e non deve far comparire
+nessun monitor.
+
+## Da verificare su hardware reale
+
+Checklist completa in [docs/hardware-checklist.it.md](docs/hardware-checklist.it.md). Punti noti da osservare:
+
+- l'audio deve restare solo sull'host (nessuna eco);
+- su alcuni avvii a freddo il boot restava fermo ~2 minuti su "Waiting for uevents": ora l'attesa è
+  limitata a 15 s, da confermare;
+- webcam del portatile vecchio visibile sull'host;
+- blocco dell'host → "Host bloccato o disconnesso", riconnessione dopo lo sblocco.
+
+## Rischi residui (accettati)
+
+- `sd.conf` sulla chiavetta (partizione FAT) contiene in chiaro la password RDP e quella del wifi: chi
+  trova la chiavetta può leggerle. Chiavetta persa → `host-setup.sh --rotate` e riscrivine una nuova
+  (cambia anche la password del wifi se serve).
+- La porta 3389 è aperta da `169.254.0.0/16` su ogni interfaccia via cavo dell'host, anche quelle
+  collegate in seguito (serve al cavo diretto).
+- Una LAN consentita su un'interfaccia via cavo è accettata da tutte le interfacce via cavo (`en+`), non
+  solo da quella scelta; quelle wifi restano legate al loro nome.
+- Una rete pubblica (es. wifi) che usa la stessa sottorete di una LAN consentita, sulla stessa
+  interfaccia, raggiunge la porta 3389.
+
+Restano a protezione il certificato fissato, la password casuale di 32 caratteri e la modalità
+view-only.
+
+## Struttura
+
+- `host/` — configurazione dell'host
+- `lang/` — cataloghi dei messaggi (un file per lingua) e il loro caricatore
+- `stick/` — contenuto della chiavetta (apkovl, `sd-client`, rete, voci di boot)
+- `tests/` — test unitari in shell
+- `docs/superpowers/` — spec e piano di sviluppo (in italiano: `*.it.md`)

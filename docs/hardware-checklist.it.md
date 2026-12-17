@@ -1,0 +1,53 @@
+[English](hardware-checklist.md) · **Italiano**
+
+# Checklist hardware reale
+
+Livello 3 della verifica (spec `docs/superpowers/specs/2026-12-16-seconddisplay-design.it.md` §7.3).
+Criterio di "finito": checklist completa su almeno un portatile vecchio.
+
+## Lista (spec §7.3, testuale)
+
+- [ ] ethernet tramite router
+- [ ] ethernet con cavo diretto (link-local)
+- [ ] solo wifi
+- [ ] staccare il cavo con il wifi attivo, e il contrario
+- [ ] blocco e sblocco dell'host: riconnessione automatica, cursore e fluidità OK
+- [ ] webcam visibile sull'host (Snapshot o videochiamata)
+- [ ] voce di boot "Safe graphics" (`pixman`)
+- [ ] tempo dall'accensione allo schermo, misurato e annotato
+
+Voci aggiunte (non coperte dalla VM):
+
+- [ ] l'host trovato via mDNS come `<host>.local` (nella VM l'indirizzo è forzato con `SD_HOST_ADDR`)
+- [ ] uso della CPU del portatile vecchio durante la decodifica (`top` dalla voce Debug)
+- [ ] decodifica hardware VAAPI attiva (log di FreeRDP / `top`: CPU bassa con video a schermo)
+- [ ] wifi su chip senza firmware nel modloop (Broadcom b43/wl, Intel ipw2x00): annotare se non va
+- [ ] il tasto di accensione spegne il portatile
+- [ ] chiudere il coperchio non sospende il portatile
+
+Da annotare insieme (punti noti):
+
+- audio solo sull'host, nessuna eco;
+- eventuale attesa su "Waiting for uevents" all'avvio a freddo (ora al massimo 15 s);
+- dopo il blocco dell'host la chiavetta mostra "Host bloccato o disconnesso — riconnessione…" e si
+  ricollega dopo lo sblocco.
+
+## Risultati
+
+| Voce | Modello portatile | Data | Risultato | Note |
+|---|---|---|---|---|
+| ethernet tramite router | | | | |
+| ethernet con cavo diretto (link-local) | HP Pavilion dv6700 | 2026-12-16 | KO | link sale/scende ogni ~2,5 s a 100 Mbit (anche nel menu BIOS e con Karaoke OS); a 10 Mbit stabile ma perde pacchetti (16 ARP inviati, 6 ricevuti); `align_errors` su entrambe le schede → guasto fisico (cavo su coppie 1-2/3-6 o presa del portatile). Driver `r8169` corretto (RTL8101e, PHY RTL8201CP). Da riprovare con un altro cavo |
+| solo wifi | HP Pavilion dv6700 | 2026-12-16 | OK | Intel 3945ABG (`iwl3945`), firmware dal modloop |
+| staccare il cavo con il wifi attivo, e il contrario | | | | |
+| blocco e sblocco dell'host: riconnessione automatica, cursore e fluidità OK | HP Pavilion dv6700 | 2026-12-16 | OK | da bloccato FreeRDP esce 147, si ricollega da solo allo sblocco |
+| webcam visibile sull'host (Snapshot o videochiamata) | HP Pavilion dv6700 | 2026-12-16 | OK | "HP Webcam" in Snapshot; Chrome da verificare dopo un riavvio completo |
+| voce di boot "Safe graphics" (`pixman`) | | | | |
+| tempo dall'accensione allo schermo, misurato e annotato | | | | |
+| audio solo sull'host (nessuna eco) | HP Pavilion dv6700 | 2026-12-16 | OK |  |
+| host trovato via mDNS (`<host>.local`) | | | | |
+| uso della CPU durante la decodifica | HP Pavilion dv6700 | 2026-12-16 | OK | YouTube abbastanza fluido, qualche piccolo scatto |
+| decodifica hardware VAAPI attiva | HP Pavilion dv6700 | 2026-12-16 | n/a | GPU NVIDIA: niente VAAPI, decodifica su CPU |
+| wifi su chip senza firmware (Broadcom b43/wl, ipw2x00) | | | | |
+| il tasto di accensione spegne | | | | |
+| chiudere il coperchio non sospende | | | | |

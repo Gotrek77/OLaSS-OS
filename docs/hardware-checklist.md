@@ -1,51 +1,53 @@
-# Checklist hardware reale
+**English** · [Italiano](hardware-checklist.it.md)
 
-Livello 3 della verifica (spec `docs/superpowers/specs/2026-12-16-seconddisplay-design.md` §7.3).
-Criterio di "finito": checklist completa su almeno un portatile vecchio.
+# Real hardware checklist
 
-## Lista (spec §7.3, testuale)
+Level 3 of the verification (spec `docs/superpowers/specs/2026-12-16-seconddisplay-design.md` §7.3).
+"Done" criterion: checklist complete on at least one old laptop.
 
-- [ ] ethernet tramite router
-- [ ] ethernet con cavo diretto (link-local)
-- [ ] solo wifi
-- [ ] staccare il cavo con il wifi attivo, e il contrario
-- [ ] blocco e sblocco dell'host: riconnessione automatica, cursore e fluidità OK
-- [ ] webcam visibile sull'host (Snapshot o videochiamata)
-- [ ] voce di boot "grafica sicura" (`pixman`)
-- [ ] tempo dall'accensione allo schermo, misurato e annotato
+## List (spec §7.3, verbatim)
 
-Voci aggiunte (non coperte dalla VM):
+- [ ] ethernet through a router
+- [ ] ethernet with a direct cable (link-local)
+- [ ] wifi only
+- [ ] unplug the cable with wifi active, and the other way round
+- [ ] lock and unlock the host: automatic reconnection, cursor and smoothness OK
+- [ ] webcam visible on the host (Snapshot or a video call)
+- [ ] boot entry "Safe graphics" (`pixman`)
+- [ ] time from power-on to screen, measured and noted
 
-- [ ] l'host trovato via mDNS come `<host>.local` (nella VM l'indirizzo è forzato con `SD_HOST_ADDR`)
-- [ ] uso della CPU del portatile vecchio durante la decodifica (`top` dalla voce Debug)
-- [ ] decodifica hardware VAAPI attiva (log di FreeRDP / `top`: CPU bassa con video a schermo)
-- [ ] wifi su chip senza firmware nel modloop (Broadcom b43/wl, Intel ipw2x00): annotare se non va
-- [ ] il tasto di accensione spegne il portatile
-- [ ] chiudere il coperchio non sospende il portatile
+Added items (not covered by the VM):
 
-Da annotare insieme (punti noti):
+- [ ] host found via mDNS as `<host>.local` (in the VM the address is forced with `SD_HOST_ADDR`)
+- [ ] CPU use of the old laptop while decoding (`top` from the Debug entry)
+- [ ] VAAPI hardware decoding active (FreeRDP log / `top`: low CPU with video on screen)
+- [ ] wifi on chips without firmware in the modloop (Broadcom b43/wl, Intel ipw2x00): note it if it does not work
+- [ ] the power button switches the laptop off
+- [ ] closing the lid does not suspend the laptop
 
-- audio solo sull'host, nessuna eco;
-- eventuale attesa su "Waiting for uevents" all'avvio a freddo (ora al massimo 15 s);
-- dopo il blocco dell'host la chiavetta mostra "Host bloccato o disconnesso — riconnessione…" e si
-  ricollega dopo lo sblocco.
+To be noted along the way (known points):
 
-## Risultati
+- audio on the host only, no echo;
+- any wait on "Waiting for uevents" at cold boot (now at most 15 s);
+- after the host is locked the stick shows "Host locked or disconnected — reconnecting…" and connects
+  again after unlocking.
 
-| Voce | Modello portatile | Data | Risultato | Note |
+## Results
+
+| Item | Laptop model | Date | Result | Notes |
 |---|---|---|---|---|
-| ethernet tramite router | | | | |
-| ethernet con cavo diretto (link-local) | HP Pavilion dv6700 | 2026-12-16 | KO | link sale/scende ogni ~2,5 s a 100 Mbit (anche nel menu BIOS e con Karaoke OS); a 10 Mbit stabile ma perde pacchetti (16 ARP inviati, 6 ricevuti); `align_errors` su entrambe le schede → guasto fisico (cavo su coppie 1-2/3-6 o presa del portatile). Driver `r8169` corretto (RTL8101e, PHY RTL8201CP). Da riprovare con un altro cavo |
-| solo wifi | HP Pavilion dv6700 | 2026-12-16 | OK | Intel 3945ABG (`iwl3945`), firmware dal modloop |
-| staccare il cavo con il wifi attivo, e il contrario | | | | |
-| blocco e sblocco dell'host: riconnessione automatica, cursore e fluidità OK | HP Pavilion dv6700 | 2026-12-16 | OK | da bloccato FreeRDP esce 147, si ricollega da solo allo sblocco |
-| webcam visibile sull'host (Snapshot o videochiamata) | HP Pavilion dv6700 | 2026-12-16 | OK | "HP Webcam" in Snapshot; Chrome da verificare dopo un riavvio completo |
-| voce di boot "grafica sicura" (`pixman`) | | | | |
-| tempo dall'accensione allo schermo, misurato e annotato | | | | |
-| audio solo sull'host (nessuna eco) | HP Pavilion dv6700 | 2026-12-16 | OK |  |
-| host trovato via mDNS (`<host>.local`) | | | | |
-| uso della CPU durante la decodifica | HP Pavilion dv6700 | 2026-12-16 | OK | YouTube abbastanza fluido, qualche piccolo scatto |
-| decodifica hardware VAAPI attiva | HP Pavilion dv6700 | 2026-12-16 | n/a | GPU NVIDIA: niente VAAPI, decodifica su CPU |
-| wifi su chip senza firmware (Broadcom b43/wl, ipw2x00) | | | | |
-| il tasto di accensione spegne | | | | |
-| chiudere il coperchio non sospende | | | | |
+| ethernet through a router | | | | |
+| ethernet with a direct cable (link-local) | HP Pavilion dv6700 | 2026-12-16 | KO | link goes up/down every ~2.5 s at 100 Mbit (also in the BIOS menu and with Karaoke OS); stable at 10 Mbit but loses packets (16 ARP sent, 6 received); `align_errors` on both cards → physical fault (cable on pairs 1-2/3-6 or the laptop's socket). `r8169` driver correct (RTL8101e, PHY RTL8201CP). To retry with another cable |
+| wifi only | HP Pavilion dv6700 | 2026-12-16 | OK | Intel 3945ABG (`iwl3945`), firmware from the modloop |
+| unplug the cable with wifi active, and the other way round | | | | |
+| lock and unlock the host: automatic reconnection, cursor and smoothness OK | HP Pavilion dv6700 | 2026-12-16 | OK | while locked FreeRDP exits 147, reconnects by itself on unlock |
+| webcam visible on the host (Snapshot or a video call) | HP Pavilion dv6700 | 2026-12-16 | OK | "HP Webcam" in Snapshot; Chrome to be checked after a full reboot |
+| boot entry "Safe graphics" (`pixman`) | | | | |
+| time from power-on to screen, measured and noted | | | | |
+| audio on the host only (no echo) | HP Pavilion dv6700 | 2026-12-16 | OK |  |
+| host found via mDNS (`<host>.local`) | | | | |
+| CPU use while decoding | HP Pavilion dv6700 | 2026-12-16 | OK | YouTube fairly smooth, a few small stutters |
+| VAAPI hardware decoding active | HP Pavilion dv6700 | 2026-12-16 | n/a | NVIDIA GPU: no VAAPI, decoding on the CPU |
+| wifi on chips without firmware (Broadcom b43/wl, ipw2x00) | | | | |
+| the power button switches off | | | | |
+| closing the lid does not suspend | | | | |
