@@ -1,5 +1,5 @@
 #!/bin/sh
-# Write build/seconddisplay.img on a USB stick, then add sd.conf (the host
+# Write build/olass-os.img on a USB stick, then add sd.conf (the host
 # configuration made by host-setup.sh, plus wifi and language) to its FAT
 # partition.
 #
@@ -13,7 +13,7 @@
 # may have swapped sticks while answering the questions.
 #
 # The host configuration is read from SD_CONF_SRC, by default
-# ~/.config/seconddisplay/sd.conf of the user who ran sudo. Messages follow
+# ~/.config/olass/sd.conf of the user who ran sudo. Messages follow
 # the desktop's language (LANG or SD_LANG); the stick's language is asked
 # and stored in sd.conf as SD_LANG.
 #
@@ -155,8 +155,8 @@ done
 # Everything that can be checked without the stick is checked first, so that
 # a missing image or a broken sd.conf never costs the user an erased stick.
 
-IMG="$DIR/build/seconddisplay.img"
-SRC=${SD_CONF_SRC:-/home/${SUDO_USER:-$USER}/.config/seconddisplay/sd.conf}
+IMG="$DIR/build/olass-os.img"
+SRC=${SD_CONF_SRC:-/home/${SUDO_USER:-$USER}/.config/olass/sd.conf}
 [ -f "$IMG" ] || die ws_no_image "$IMG"
 [ "$(stat -c %s "$IMG")" = "$IMG_BYTES" ] || die ws_image_size
 mdir -i "$IMG@@$FAT_OFFSET" :: >/dev/null 2>&1 || die ws_image_foreign
@@ -166,7 +166,7 @@ mdir -i "$IMG@@$FAT_OFFSET" :: >/dev/null 2>&1 || die ws_image_foreign
 (. "$DIR/stick/files/sd-client-lib.sh"; sd_conf_load "$SRC") || die ws_conf_invalid "$SRC"
 # Optional: the public key that may log in as root over SSH, only when the
 # stick boots its Debug entry.
-KEY=${SD_DEBUG_KEY:-/home/${SUDO_USER:-$USER}/.config/seconddisplay/debug_ed25519.pub}
+KEY=${SD_DEBUG_KEY:-/home/${SUDO_USER:-$USER}/.config/olass/debug_ed25519.pub}
 if [ -f "$KEY" ]; then
     ws_pubkey_ok "$KEY" || die ws_bad_key "$KEY"
     msg ws_debug_ssh "$KEY"

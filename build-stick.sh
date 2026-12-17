@@ -1,7 +1,7 @@
 #!/bin/sh
-# Build build/seconddisplay.img, the image write-stick.sh puts on the stick:
+# Build build/olass-os.img, the image write-stick.sh puts on the stick:
 # a diskless Alpine with a local package repository (our FreeRDP included)
-# and the SecondDisplay apkovl. The image is assembled inside a VM against a
+# and the OLaSS-OS apkovl. The image is assembled inside a VM against a
 # plain file, so this script never touches a real disk.
 set -eu
 . "$(dirname "$0")/lib.sh"
@@ -20,8 +20,8 @@ trap 'exit 130' INT TERM
 mkdir -p "$in"
 cp -r "$BUILD_DIR/repo" "$in/"
 cp "$KEY_DIR/sd-repo.rsa" "$KEY_DIR/sd-repo.rsa.pub" "$ROOT_DIR/stick/overlay/etc/apk/world" \
-   "$BUILD_DIR/seconddisplay.apkovl.tar.gz" "$ROOT_DIR/stick/jobs/boot-entries.sh" "$in/"
-rm -f "$BUILD_DIR/seconddisplay.img"
-builder_run "$ROOT_DIR/stick/jobs/make-image.job" "$BUILD_DIR/seconddisplay.img" "$IMG_SIZE" "$VM_MEM_MB" "$VM_TIMEOUT_S" ||
+   "$BUILD_DIR/olass.apkovl.tar.gz" "$ROOT_DIR/stick/jobs/boot-entries.sh" "$in/"
+rm -f "$BUILD_DIR/olass-os.img"
+builder_run "$ROOT_DIR/stick/jobs/make-image.job" "$BUILD_DIR/olass-os.img" "$IMG_SIZE" "$VM_MEM_MB" "$VM_TIMEOUT_S" ||
     die "image build failed, see $BUILD_DIR/make-image.log"
-log "Image: $BUILD_DIR/seconddisplay.img"
+log "Image: $BUILD_DIR/olass-os.img"

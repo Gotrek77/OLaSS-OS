@@ -1,4 +1,4 @@
-# Messaggi di SecondDisplay, italiano. KEY=formato printf: %s = argomento, %% = % letterale.
+# Messaggi di OLaSS-OS, italiano. KEY=formato printf: %s = argomento, %% = % letterale.
 # Stesse chiavi di en.lang (tests/i18n.test.sh lo controlla).
 
 # --- la chiavetta: finestra di stato (sd-client, sd-status, sd-toram) ---------------------------
@@ -23,8 +23,8 @@ hs_bad_hostname=Il nome host '%s' non va bene: la chiavetta accetta solo lettere
 hs_lan_title=Sottoreti da cui accettare la chiavetta (oltre al cavo diretto 169.254.0.0/16):
 hs_lan_ask=  consentire %s? [s/N] 
 hs_ufw_inactive=ufw non è attivo con 'deny (incoming)': mi fermo.
-hs_ufw_foreign=Attenzione: regole ufw sulla porta %s non create da SecondDisplay (le lascio, controllale):\n%s
-hs_dry_rules=DRY: le regole ufw 'seconddisplay' esistenti verrebbero sostituite da queste:
+hs_ufw_foreign=Attenzione: regole ufw sulla porta %s non create da OLaSS-OS (le lascio, controllale):\n%s
+hs_dry_rules=DRY: le regole ufw 'olass' esistenti verrebbero sostituite da queste:
 hs_nm_skip=Nota: salto «%s»: ipv4.method=%s
 hs_nm_warn=Attenzione: link-local non impostato su «%s» (continuo; il cavo diretto potrebbe non funzionare con quel profilo).
 hs_done=Fatto. Configurazione per la chiavetta: %s
@@ -39,7 +39,7 @@ ws_many_disks=ci sono più dischi USB (%s): togli gli altri, oppure ./write-stic
 ws_missing_tool=manca il programma %s
 ws_no_image=manca %s: prima lancia ./build-stick.sh
 ws_image_size=l'immagine non ha la dimensione giusta: rilancia ./build-stick.sh
-ws_image_foreign=l'immagine non è quella di SecondDisplay: rilancia ./build-stick.sh
+ws_image_foreign=l'immagine non è quella di OLaSS-OS: rilancia ./build-stick.sh
 ws_no_conf=manca %s: prima lancia host/host-setup.sh
 ws_conf_invalid=%s non è valida: rilancia host/host-setup.sh
 ws_bad_key=%s non è una chiave pubblica SSH valida

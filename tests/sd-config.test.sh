@@ -4,7 +4,7 @@
 d=$(test_tmpdir)
 FP=9a4d380a9e997e0067f0e7ab42555c04ad044ae28ad99a02442eaaec388786c4
 PW=Abcdefghijklmnopqrstuvwxyz012345
-good() { printf 'SD_HOST=mydesktop\nSD_USER=seconddisplay\nSD_PASS=%s\nSD_CERT_SHA256=%s\n' "$PW" "$FP"; }
+good() { printf 'SD_HOST=mydesktop\nSD_USER=olass\nSD_PASS=%s\nSD_CERT_SHA256=%s\n' "$PW" "$FP"; }
 
 good > "$d/ok"
 assert_status 0 "valid config loads" -- sd_conf_load "$d/ok"

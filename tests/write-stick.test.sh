@@ -33,7 +33,7 @@ assert_eq "/dev/sdb" "$(PATH="$bin:$PATH" ws_pick_disk /dev/sdb)" "named usb dis
 PATH="$bin:$PATH"; export PATH
 assert_status 1 "named sata disk refused" -- ws_pick_disk /dev/sda
 assert_status 1 "partition refused" -- ws_pick_disk /dev/sdb1
-assert_status 1 "regular file refused" -- ws_pick_disk "$ROOT/build/seconddisplay.img"
+assert_status 1 "regular file refused" -- ws_pick_disk "$ROOT/build/olass-os.img"
 printf '/dev/sdb disk usb\n/dev/sdc disk usb\n' > "$LSBLK_OUT"
 assert_status 1 "two usb disks, none named: refused" -- ws_pick_disk ""
 assert_eq "/dev/sdc" "$(ws_pick_disk /dev/sdc)" "two usb disks, one named: accepted"

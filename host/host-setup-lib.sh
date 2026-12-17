@@ -85,24 +85,24 @@ hs_ufw_rules() {
     done
     for _i in "$WIRED_GLOB" $(for _e in $_eth; do hs_rule_iface "$_e"; done); do echo "$_i"; done | awk '!seen[$0]++' |
         while read -r _i; do
-            echo "ufw allow in on $_i from 169.254.0.0/16 to any port $RDP_PORT proto tcp comment seconddisplay"
+            echo "ufw allow in on $_i from 169.254.0.0/16 to any port $RDP_PORT proto tcp comment olass"
         done
     for _l in "$@"; do
         _c=${_l%@*} _i=$(hs_rule_iface "${_l#*@}")
-        echo "ufw allow in on $_i from $_c to any port $RDP_PORT proto tcp comment seconddisplay"
+        echo "ufw allow in on $_i from $_c to any port $RDP_PORT proto tcp comment olass"
     done | awk '!seen[$0]++'
 }
 
 # Read `ufw status` on stdin and print the rules about our port that we did
 # not create. A rough match on the port number is enough: this only feeds a
 # warning.
-hs_foreign_3389() { grep "$RDP_PORT" | grep -v seconddisplay || true; }
+hs_foreign_3389() { grep "$RDP_PORT" | grep -v olass || true; }
 
 # Read `ufw status numbered` on stdin and print the numbers of our rules,
 # highest first: deleting a rule renumbers the ones after it, so going
 # backwards keeps the remaining numbers valid.
 hs_ours_numbered() {
-    sed -n 's/^\[ *\([0-9][0-9]*\)\].*# seconddisplay[[:space:]]*$/\1/p' | sort -rn
+    sed -n 's/^\[ *\([0-9][0-9]*\)\].*# olass[[:space:]]*$/\1/p' | sort -rn
 }
 
 # Read UUID<TAB>IPV4_METHOD<TAB>NAME lines on stdin and print the UUIDs of

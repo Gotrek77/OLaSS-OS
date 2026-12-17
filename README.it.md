@@ -1,6 +1,8 @@
 [English](README.md) · **Italiano**
 
-# SecondDisplayOS
+# OLaSS-OS
+
+**Old Laptop as Second Screen.**
 
 Una chiavetta USB avviabile (Alpine diskless) che trasforma un portatile vecchio nel **secondo schermo**
 di un portatile GNOME (Wayland), come un monitor HDMI:
@@ -38,7 +40,7 @@ chiede quali consentire.
 - Il cavo diretto (link-local `169.254.0.0/16`) è consentito in automatico sulle interfacce via cavo.
   Le regole sulle interfacce via cavo usano `en+` (tutte quelle che iniziano con `en`): un adattatore
   USB cambia nome cambiando porta, e uno collegato dopo `host-setup.sh` funziona lo stesso.
-- Scrive `~/.config/seconddisplay/sd.conf` (permessi 600): host, utente, password, impronta del
+- Scrive `~/.config/olass/sd.conf` (permessi 600): host, utente, password, impronta del
   certificato. È il file che finisce sulla chiavetta.
 - Rilanciarlo **sostituisce** le LAN consentite: indica di nuovo tutte quelle che vuoi.
 - `--dry-run` mostra cosa farebbe senza toccare nulla.
@@ -52,7 +54,7 @@ Se cambi il nome host: rilancia `host-setup.sh`, poi riscrivi la chiavetta (la c
 
 ```sh
 ./build-freerdp.sh   # una volta: FreeRDP personalizzato (FFmpeg/VAAPI, webcam) → build/repo/
-./build-stick.sh     # → build/seconddisplay.img
+./build-stick.sh     # → build/olass-os.img
 ```
 
 Entrambi avviano una VM Alpine usa-e-getta in QEMU/KVM; non scrivono mai su un disco reale.
@@ -86,14 +88,14 @@ Avvia il portatile vecchio dalla chiavetta. Menu di boot (3 s):
 
 | Voce | Quando |
 |---|---|
-| **SecondDisplay** (predefinita) | uso normale |
+| **OLaSS-OS** (predefinita) | uso normale |
 | **Safe graphics** (`sd.safe`) | grafica rotta o accelerazione GPU che non va: stesso driver video, rendering software (`pixman`) invece di OpenGL |
 | **Debug** (`sd.debug`) | console root su tty1 per capire cosa non va (log in `/var/log/messages`) |
 
 Accesso SSH all'avvio Debug (solo lì, solo con chiave, mai con password): se esiste
-`~/.config/seconddisplay/debug_ed25519.pub` (oppure il file indicato da `SD_DEBUG_KEY`), `write-stick.sh` lo copia
-sulla chiavetta. Creare la chiave una volta: `ssh-keygen -t ed25519 -N '' -f ~/.config/seconddisplay/debug_ed25519`.
-Collegarsi: `ssh -i ~/.config/seconddisplay/debug_ed25519 root@seconddisplay.local` (la chiave dell'host della
+`~/.config/olass/debug_ed25519.pub` (oppure il file indicato da `SD_DEBUG_KEY`), `write-stick.sh` lo copia
+sulla chiavetta. Creare la chiave una volta: `ssh-keygen -t ed25519 -N '' -f ~/.config/olass/debug_ed25519`.
+Collegarsi: `ssh -i ~/.config/olass/debug_ed25519 root@olass.local` (la chiave dell'host della
 chiavetta cambia a ogni avvio). Ci sono `ethtool` e `lspci` per la diagnosi della rete.
 
 Rete: prima l'ethernet (DHCP; senza DHCP, link-local con `zcip` per il cavo diretto), il wifi solo se
@@ -194,7 +196,10 @@ view-only.
 - `lang/` — cataloghi dei messaggi (un file per lingua) e il loro caricatore
 - `stick/` — contenuto della chiavetta (apkovl, `sd-client`, rete, voci di boot)
 - `tests/` — test unitari in shell
-- `docs/superpowers/specs/` — spec di design (in italiano: `*.it.md`)
+- `docs/superpowers/specs/` — spec di design (in italiano: `*.it.md`), scritta quando il progetto si
+  chiamava SecondDisplayOS
+
+Il prefisso `sd` (`sd-client`, `sd.conf`, `SD_*`) sta per "second display", il primo nome del progetto.
 
 ## Licenza
 

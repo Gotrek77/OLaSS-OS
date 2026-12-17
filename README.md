@@ -1,6 +1,8 @@
 **English** · [Italiano](README.it.md)
 
-# SecondDisplayOS
+# OLaSS-OS
+
+**Old Laptop as Second Screen.**
 
 A bootable USB stick (Alpine, diskless) that turns an old laptop into the **second screen** of a GNOME
 (Wayland) laptop, just like an HDMI monitor:
@@ -38,7 +40,7 @@ subnets and asks which ones to allow.
 - The direct cable (link-local `169.254.0.0/16`) is allowed automatically on the wired interfaces.
   The rules on wired interfaces use `en+` (every interface whose name starts with `en`): a USB adapter
   changes name when it changes port, and one plugged in after `host-setup.sh` works as well.
-- Writes `~/.config/seconddisplay/sd.conf` (mode 600): host, user, password, certificate fingerprint.
+- Writes `~/.config/olass/sd.conf` (mode 600): host, user, password, certificate fingerprint.
   This is the file that ends up on the stick.
 - Running it again **replaces** the allowed LANs: list again all the ones you want.
 - `--dry-run` shows what it would do without touching anything.
@@ -52,7 +54,7 @@ If you change the host name: run `host-setup.sh` again, then write the stick aga
 
 ```sh
 ./build-freerdp.sh   # once: custom FreeRDP (FFmpeg/VAAPI, webcam) → build/repo/
-./build-stick.sh     # → build/seconddisplay.img
+./build-stick.sh     # → build/olass-os.img
 ```
 
 Both start a throw-away Alpine VM in QEMU/KVM; they never write to a real disk.
@@ -85,14 +87,14 @@ Boot the old laptop from the stick. Boot menu (3 s):
 
 | Entry | When |
 |---|---|
-| **SecondDisplay** (default) | normal use |
+| **OLaSS-OS** (default) | normal use |
 | **Safe graphics** (`sd.safe`) | broken graphics or GPU acceleration that does not work: same video driver, software rendering (`pixman`) instead of OpenGL |
 | **Debug** (`sd.debug`) | root console on tty1 to find out what is wrong (logs in `/var/log/messages`) |
 
 SSH access on the Debug boot (only there, only with a key, never with a password): if
-`~/.config/seconddisplay/debug_ed25519.pub` exists (or the file named by `SD_DEBUG_KEY`), `write-stick.sh`
-copies it to the stick. Create the key once: `ssh-keygen -t ed25519 -N '' -f ~/.config/seconddisplay/debug_ed25519`.
-Connect: `ssh -i ~/.config/seconddisplay/debug_ed25519 root@seconddisplay.local` (the stick's host key
+`~/.config/olass/debug_ed25519.pub` exists (or the file named by `SD_DEBUG_KEY`), `write-stick.sh`
+copies it to the stick. Create the key once: `ssh-keygen -t ed25519 -N '' -f ~/.config/olass/debug_ed25519`.
+Connect: `ssh -i ~/.config/olass/debug_ed25519 root@olass.local` (the stick's host key
 changes at every boot). `ethtool` and `lspci` are there to diagnose the network.
 
 Network: ethernet first (DHCP; without DHCP, link-local with `zcip` for the direct cable), wifi only if
@@ -191,7 +193,10 @@ The pinned certificate, the random 32-character password and view-only mode rema
 - `lang/` — message catalogs (one file per language) and their loader
 - `stick/` — the stick's content (apkovl, `sd-client`, network, boot entries)
 - `tests/` — unit tests in shell
-- `docs/superpowers/specs/` — design spec (Italian version: `*.it.md`)
+- `docs/superpowers/specs/` — design spec (Italian version: `*.it.md`), written when the project was
+  called SecondDisplayOS
+
+The `sd` prefix (`sd-client`, `sd.conf`, `SD_*`) stands for "second display", the project's first name.
 
 ## License
 

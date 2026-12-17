@@ -28,14 +28,14 @@ assert_status 1 "bad iface chars rejected" -- hs_valid_iface 'eth0;x'
 assert_status 1 "dotdot iface rejected" -- hs_valid_iface ..
 mkdir -p "$sys/enp128s20f0u5/device" "$sys/enp130s0/device"
 r=$(hs_ufw_rules eth0 192.168.1.0/24@wlan0)
-assert_contains "$r" "ufw allow in on en+ from 169.254.0.0/16 to any port 3389 proto tcp comment seconddisplay" "link-local on every wired iface, present or plugged in later"
-assert_contains "$r" "ufw allow in on eth0 from 169.254.0.0/16 to any port 3389 proto tcp comment seconddisplay" "link-local on a wired iface outside en*"
+assert_contains "$r" "ufw allow in on en+ from 169.254.0.0/16 to any port 3389 proto tcp comment olass" "link-local on every wired iface, present or plugged in later"
+assert_contains "$r" "ufw allow in on eth0 from 169.254.0.0/16 to any port 3389 proto tcp comment olass" "link-local on a wired iface outside en*"
 assert_contains "$r" "ufw allow in on wlan0 from 192.168.1.0/24 to any port 3389 proto tcp" "wifi LAN bound to its exact iface"
 assert_eq 3 "$(printf '%s\n' "$r" | grep -c .)" "wildcard + non-en wired iface + LAN"
 assert_eq 0 "$(printf '%s\n' "$r" | grep -vc ' in on ')" "every rule carries in on"
 r=$(hs_ufw_rules "enp128s20f0u5 enp130s0" 192.168.2.0/24@enp128s20f0u5 192.168.2.0/24@enp130s0)
-assert_eq "ufw allow in on en+ from 169.254.0.0/16 to any port 3389 proto tcp comment seconddisplay
-ufw allow in on en+ from 192.168.2.0/24 to any port 3389 proto tcp comment seconddisplay" "$r" "renamed USB adapter still matched, duplicates dropped"
+assert_eq "ufw allow in on en+ from 169.254.0.0/16 to any port 3389 proto tcp comment olass
+ufw allow in on en+ from 192.168.2.0/24 to any port 3389 proto tcp comment olass" "$r" "renamed USB adapter still matched, duplicates dropped"
 r=$(hs_ufw_rules "" 192.168.1.0/24@wlan0)
 assert_contains "$r" "in on en+ from 169.254.0.0/16" "link-local rule even with no wired iface yet"
 assert_status 1 "rules refuse 0.0.0.0/0" -- hs_ufw_rules eth0 0.0.0.0/0@eth0
@@ -48,19 +48,19 @@ assert_eq 192.168.1.0/24@eth0 "$(PATH="$bin:$PATH" hs_lan_resolve 192.168.1.0/24
 assert_eq 192.168.1.0/24@wlan0 "$(hs_lan_resolve 192.168.1.0/24@wlan0)" "explicit iface kept"
 assert_status 1 "CIDR without route rejected" -- env PATH="$bin:$PATH" sh -c ". '$ROOT/host/host-setup-lib.sh'; hs_lan_resolve 172.16.0.0/24"
 assert_eq "192.168.1.0/24@eth0" "$(PATH="$bin:$PATH" hs_lan_candidates)" "candidates: physical only, with iface"
-foreign=$(printf '3389/tcp ALLOW 10.0.0.0/8\n3389/tcp on eth0 ALLOW 169.254.0.0/16 # seconddisplay\n22 ALLOW Anywhere\n' | hs_foreign_3389)
+foreign=$(printf '3389/tcp ALLOW 10.0.0.0/8\n3389/tcp on eth0 ALLOW 169.254.0.0/16 # olass\n22 ALLOW Anywhere\n' | hs_foreign_3389)
 assert_eq "3389/tcp ALLOW 10.0.0.0/8" "$foreign" "foreign 3389 rules detected"
 numbered='Status: active
 
      To                         Action      From
      --                         ------      ----
 [ 1] 22/tcp                     ALLOW IN    Anywhere
-[ 2] 3389/tcp on eth0           ALLOW IN    169.254.0.0/16             # seconddisplay
+[ 2] 3389/tcp on eth0           ALLOW IN    169.254.0.0/16             # olass
 [ 3] 3389/tcp                   ALLOW IN    10.0.0.0/8                 # other
-[ 4] 80/tcp                     ALLOW IN    Anywhere                   # seconddisplay-web
+[ 4] 80/tcp                     ALLOW IN    Anywhere                   # olass-web
 [ 9] 22/tcp (v6)                ALLOW IN    Anywhere (v6)
-[10] 3389/tcp on wlan0          ALLOW IN    192.168.1.0/24             # seconddisplay
-[11] 3389/tcp (v6)              ALLOW IN    Anywhere (v6)              # seconddisplay
+[10] 3389/tcp on wlan0          ALLOW IN    192.168.1.0/24             # olass
+[11] 3389/tcp (v6)              ALLOW IN    Anywhere (v6)              # olass
 '
 assert_eq "11 10 2" "$(printf '%s' "$numbered" | hs_ours_numbered | tr '\n' ' ' | sed 's/ $//')" "our rule numbers, highest first"
 assert_eq "" "$(printf 'Status: active\n[ 1] 22/tcp ALLOW IN Anywhere\n' | hs_ours_numbered)" "no rules of ours"
@@ -76,7 +76,7 @@ assert_status 1 "short password rejected" -- hs_valid_password abc
 assert_status 1 "bad password chars rejected" -- hs_valid_password "$(printf '%031d!' 0)"
 
 printf 'old\n' > "$d/sd.conf"; chmod 644 "$d/sd.conf"
-hs_write_conf "$d/sd.conf" mydesktop seconddisplay "$p" "$want"
+hs_write_conf "$d/sd.conf" mydesktop olass "$p" "$want"
 assert_eq 600 "$(stat -c %a "$d/sd.conf")" "conf is private"
 . "$ROOT/stick/files/sd-client-lib.sh"
 assert_status 0 "stick accepts the generated conf" -- sd_conf_load "$d/sd.conf"
@@ -113,15 +113,15 @@ assert_eq 0 "$rc" "real run survives nmcli failure"
 assert_contains "$out" "skipping «cavo 2»: ipv4.method=disabled" "disabled profile skipped"
 assert_contains "$out" "Warning: link-local not set on «u1»" "modify failure warned"
 case $out in *unexpected*) _t_ko "unexpected nmcli call: $out" ;; *) _t_ok ;; esac
-assert_status 0 "sd.conf written after NM warnings" -- sd_conf_load "$fh/.config/seconddisplay/sd.conf"
-assert_eq "$(hs_fingerprint "$fh/.local/share/seconddisplay/rdp-cert.pem")" "$(sed -n 's/^SD_CERT_SHA256=//p' "$fh/.config/seconddisplay/sd.conf")" "conf pins the generated cert"
-fp1=$(sed -n 's/^SD_CERT_SHA256=//p' "$fh/.config/seconddisplay/sd.conf")
-rm "$fh/.config/seconddisplay/sd.conf"
+assert_status 0 "sd.conf written after NM warnings" -- sd_conf_load "$fh/.config/olass/sd.conf"
+assert_eq "$(hs_fingerprint "$fh/.local/share/olass/rdp-cert.pem")" "$(sed -n 's/^SD_CERT_SHA256=//p' "$fh/.config/olass/sd.conf")" "conf pins the generated cert"
+fp1=$(sed -n 's/^SD_CERT_SHA256=//p' "$fh/.config/olass/sd.conf")
+rm "$fh/.config/olass/sd.conf"
 out=$(PATH="$fb:$PATH" HOME="$fh" XDG_CONFIG_HOME= XDG_DATA_HOME= sh "$ROOT/host/host-setup.sh" --lan 192.168.1.0/24@wlan0 2>&1)
-assert_eq "$fp1" "$(sed -n 's/^SD_CERT_SHA256=//p' "$fh/.config/seconddisplay/sd.conf")" "re-run without conf reuses cert"
-assert_status 0 "re-run writes a valid conf with new password" -- sd_conf_load "$fh/.config/seconddisplay/sd.conf"
+assert_eq "$fp1" "$(sed -n 's/^SD_CERT_SHA256=//p' "$fh/.config/olass/sd.conf")" "re-run without conf reuses cert"
+assert_status 0 "re-run writes a valid conf with new password" -- sd_conf_load "$fh/.config/olass/sd.conf"
 assert_status 1 "bad --lan aborts" -- env HOME="$d/home" sh "$ROOT/host/host-setup.sh" --dry-run --lan 0.0.0.0/0@eth0
 case $out in *"0.0.0.0/0"*) _t_ko "never allow everything" ;; *) _t_ok ;; esac
-[ ! -e "$d/home/.config/seconddisplay/sd.conf" ] && _t_ok || _t_ko "dry-run writes nothing"
+[ ! -e "$d/home/.config/olass/sd.conf" ] && _t_ok || _t_ko "dry-run writes nothing"
 [ ! -e "$d/home" ] && _t_ok || _t_ko "dry-run creates no files under HOME"
 test_done

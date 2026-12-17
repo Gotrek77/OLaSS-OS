@@ -1,2 +1,2 @@
-# SecondDisplay: udevadm settle defaults to 120 s; a stuck uevent must not hold the boot that long.
+# OLaSS-OS: udevadm settle defaults to 120 s; a stuck uevent must not hold the boot that long.
 udev_settle_timeout=15

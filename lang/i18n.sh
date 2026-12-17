@@ -13,7 +13,7 @@
 # it, then the locale (LC_ALL, LC_MESSAGES, LANG), then English. A key that is
 # missing from the chosen catalog falls back to English, and then to the key
 # name itself: a message can be ugly, but it is never empty.
-SD_LANG_DIR=${SD_LANG_DIR:-/usr/lib/seconddisplay/lang}
+SD_LANG_DIR=${SD_LANG_DIR:-/usr/lib/olass/lang}
 SD_LANG_FALLBACK=en
 
 # Return true if CODE names an installed catalog. The code ends up in a file

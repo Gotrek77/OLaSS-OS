@@ -1,5 +1,5 @@
 #!/bin/sh
-# Turn this GNOME desktop into the SecondDisplay RDP server.
+# Turn this GNOME desktop into the OLaSS-OS RDP server.
 #
 # Usage: host-setup.sh [--dry-run] [--rotate] [--lan CIDR[@IFACE]]...
 #
@@ -8,9 +8,9 @@
 # 3389 in ufw for the link-local network of a direct cable and for the LANs
 # the user picks, makes a self-signed TLS certificate, sets a random
 # password, turns view-only and extend mode on, and writes everything the
-# stick needs to ~/.config/seconddisplay/sd.conf for write-stick.sh.
+# stick needs to ~/.config/olass/sd.conf for write-stick.sh.
 #
-# Running it again is safe: every ufw rule tagged "seconddisplay" is deleted
+# Running it again is safe: every ufw rule tagged "olass" is deleted
 # and rebuilt from the networks given this time, while the certificate and
 # the password are kept unless --rotate asks for new ones (a lost stick).
 set -eu
@@ -30,9 +30,9 @@ while [ $# -gt 0 ]; do
     esac; shift
 done
 run() { if [ "$DRY" = 1 ]; then echo "DRY: $*"; else "$@"; fi; }
-RDP_USER=seconddisplay
-CONF="${XDG_CONFIG_HOME:-$HOME/.config}/seconddisplay/sd.conf"
-DATA="${XDG_DATA_HOME:-$HOME/.local/share}/seconddisplay"
+RDP_USER=olass
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/olass/sd.conf"
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}/olass"
 CERT=$DATA/rdp-cert.pem KEY=$DATA/rdp-key.pem
 # The stick finds the host as <hostname>.local over mDNS, so the name must
 # be a plain DNS label. We use uname because the hostname command comes from
@@ -83,7 +83,7 @@ EOF
 
 if [ "$ROTATE" = 1 ] || [ ! -s "$CERT" ]; then
     run mkdir -p "$DATA"
-    run openssl req -x509 -newkey rsa:3072 -nodes -days 3650 -subj /CN=seconddisplay \
+    run openssl req -x509 -newkey rsa:3072 -nodes -days 3650 -subj /CN=olass \
         -keyout "$KEY" -out "$CERT"
 fi
 # Keep the password of a previous run, so that sticks already written keep

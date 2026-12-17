@@ -14,11 +14,11 @@
 # Every external command is behind an SD_* variable, so tests can replace
 # FreeRDP, the resolver and sleep with stubs and drive the loop by hand.
 set -u
-. "${SD_LANG_DIR:-/usr/lib/seconddisplay/lang}/i18n.sh"
-. "${SD_LIB:-/usr/lib/seconddisplay/sd-client-lib.sh}"
-CONF=${SD_CONF:-/etc/seconddisplay/sd.conf}
+. "${SD_LANG_DIR:-/usr/lib/olass/lang}/i18n.sh"
+. "${SD_LIB:-/usr/lib/olass/sd-client-lib.sh}"
+CONF=${SD_CONF:-/etc/olass/sd.conf}
 sd_lang_from_conf "$CONF"   # The language chosen in write-stick.sh.
-STATUS=${SD_STATUS_FILE:-/run/seconddisplay/status}
+STATUS=${SD_STATUS_FILE:-/run/olass/status}
 # xfreerdp3 under Xwayland, not wlfreerdp3: the Wayland client exits 255 on
 # every error, and the exit code is all we have to tell the states apart.
 FREERDP=${SD_FREERDP:-xfreerdp3}

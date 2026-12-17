@@ -17,7 +17,7 @@ set -eu
 . "$(dirname "$0")/lib.sh"
 KEEP=0 BADCERT=0
 for a; do case $a in --keep) KEEP=1 ;; --bad-cert) BADCERT=1 ;; *) die "usage: $0 [--keep | --bad-cert]" ;; esac; done
-CONF="${XDG_CONFIG_HOME:-$HOME/.config}/seconddisplay/sd.conf"
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/olass/sd.conf"
 [ -s "$CONF" ] || die "run host/host-setup.sh first"
 IMG="$BUILD_DIR/vmtest.img" QMP="$BUILD_DIR/vmtest.qmp" TCONF="$BUILD_DIR/vmtest.conf" SER="$BUILD_DIR/vmtest.serial"
 SLOG="$BUILD_DIR/vmtest-serial.log" PPM="$BUILD_DIR/vmtest.ppm" RUN=$(date +%Y%m%d-%H%M%S) QPID=
@@ -30,7 +30,7 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
-cp "$BUILD_DIR/seconddisplay.img" "$IMG"
+cp "$BUILD_DIR/olass-os.img" "$IMG"
 # test config: same credentials, fixed address (mDNS does not cross QEMU user net)
 # --bad-cert: a second fingerprint line, the last one wins on the stick
 (umask 077; { cat "$CONF"; echo SD_HOST_ADDR=10.0.2.2

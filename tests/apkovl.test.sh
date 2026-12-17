@@ -6,7 +6,7 @@ mkdir -p "$d/keys"; : > "$d/keys/sd-repo.rsa.pub"
 OUT="$d/o.tar.gz" KEY_PUB="$d/keys/sd-repo.rsa.pub" sh "$ROOT/stick/make-apkovl.sh"
 l=$(tar -tzvf "$d/o.tar.gz")
 for p in etc/apk/world etc/apk/keys/sd-repo.rsa.pub etc/greetd/config.toml usr/bin/sd-client \
-         usr/lib/seconddisplay/sd-client-lib.sh usr/lib/seconddisplay/lang/i18n.sh usr/lib/seconddisplay/lang/en.lang usr/lib/seconddisplay/lang/it.lang usr/lib/seconddisplay/zcip.script usr/lib/seconddisplay/udhcpc-ll.script etc/init.d/sd-net etc/init.d/sd-config \
+         usr/lib/olass/sd-client-lib.sh usr/lib/olass/lang/i18n.sh usr/lib/olass/lang/en.lang usr/lib/olass/lang/it.lang usr/lib/olass/zcip.script usr/lib/olass/udhcpc-ll.script etc/init.d/sd-net etc/init.d/sd-config \
          etc/runlevels/default/greetd etc/runlevels/default/sd-net etc/runlevels/default/avahi-daemon \
          etc/runlevels/default/acpid etc/runlevels/boot/sd-config etc/local.d/sd-user.start etc/conf.d/greetd \
          etc/runlevels/sysinit/udev etc/runlevels/sysinit/udev-trigger etc/runlevels/default/udev-postmount \
@@ -40,7 +40,7 @@ assert_contains "$(tar -xzOf "$d/o.tar.gz" etc/conf.d/udev-settle)" "udev_settle
 us=$(tar -xzOf "$d/o.tar.gz" etc/local.d/sd-user.start)
 # modloop to RAM: started in the background on every boot; the kiosk shows the note on top of FreeRDP
 assert_contains "$us" "setsid /usr/bin/sd-toram </dev/null >/dev/null 2>&1 &" "sd-toram started in the background"
-for p in usr/bin/sd-toram usr/bin/sd-notice usr/lib/seconddisplay/sd-toram-lib.sh; do
+for p in usr/bin/sd-toram usr/bin/sd-notice usr/lib/olass/sd-toram-lib.sh; do
     assert_contains "$l" " $p" "$p in the overlay"
 done
 assert_contains "$ss" "/usr/bin/sd-notice &" "sd-notice runs in the kiosk"

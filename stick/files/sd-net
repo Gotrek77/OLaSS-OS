@@ -14,10 +14,10 @@
 # the pid files of the clients we started, so the loop can undo exactly
 # what it did.
 set -u
-. /usr/lib/seconddisplay/sd-client-lib.sh
-. /usr/lib/seconddisplay/sd-net-lib.sh
-SYS=/sys/class/net CONF=/etc/seconddisplay/sd.conf RUN=/run/sd-net WPA=/run/sd-net/wpa.conf
-ZCIP_SCRIPT=/usr/lib/seconddisplay/zcip.script LL_DHCP_SCRIPT=/usr/lib/seconddisplay/udhcpc-ll.script
+. /usr/lib/olass/sd-client-lib.sh
+. /usr/lib/olass/sd-net-lib.sh
+SYS=/sys/class/net CONF=/etc/olass/sd.conf RUN=/run/sd-net WPA=/run/sd-net/wpa.conf
+ZCIP_SCRIPT=/usr/lib/olass/zcip.script LL_DHCP_SCRIPT=/usr/lib/olass/udhcpc-ll.script
 # Lower metric wins: with both up for a moment, the cable carries the traffic.
 POLL=3 DHCP_TRIES=5 ETH_METRIC=10 WIFI_METRIC=100
 kill_pidfile() { [ -f "$1" ] && kill "$(cat "$1")" 2>/dev/null; rm -f "$1"; }

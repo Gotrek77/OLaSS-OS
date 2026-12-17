@@ -10,10 +10,10 @@
 # Runs once, as root, in the background, from local.d once the session is
 # up. Any failure leaves everything as it was, the stick simply stays in.
 set -u
-. /usr/lib/seconddisplay/sd-toram-lib.sh
-. /usr/lib/seconddisplay/lang/i18n.sh
-sd_lang_from_conf /etc/seconddisplay/sd.conf
-# The note lives in a root-owned directory, not in /run/seconddisplay with
+. /usr/lib/olass/sd-toram-lib.sh
+. /usr/lib/olass/lang/i18n.sh
+sd_lang_from_conf /etc/olass/sd.conf
+# The note lives in a root-owned directory, not in /run/olass with
 # the session's files: that one belongs to the display user, who could
 # replace the note with a symlink and have root write wherever it points.
 NOTE=/run/sd-toram/note

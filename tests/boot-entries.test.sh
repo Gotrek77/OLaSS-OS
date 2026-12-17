@@ -14,7 +14,7 @@ assert_contains "$sy" "TIMEOUT 30" "syslinux 3 s timeout"
 assert_contains "$sy" "DEFAULT lts" "syslinux default kept"
 assert_contains "$sy" "UI menu.c32" "syslinux menu UI"
 assert_contains "$sy" "LABEL lts
-MENU LABEL SecondDisplay" "default entry renamed"
+MENU LABEL OLaSS-OS" "default entry renamed"
 assert_contains "$sy" "MENU LABEL Safe graphics" "safe entry"
 assert_contains "$sy" "APPEND $KARGS sd.safe
 " "safe args"
@@ -27,7 +27,7 @@ assert_contains "$gr" "set timeout=3" "grub 3 s timeout"
 assert_eq 3 "$(grep -c '^menuentry ' "$s/boot/grub/grub.cfg")" "three grub entries"
 assert_eq 3 "$(grep -c '^initrd' "$s/boot/grub/grub.cfg")" "initrd in every grub entry"
 T=$(printf '\t')
-assert_contains "$gr" "menuentry \"SecondDisplay\" {
+assert_contains "$gr" "menuentry \"OLaSS-OS\" {
 linux$T/boot/vmlinuz-lts $KARGS
 " "grub default entry"
 assert_contains "$gr" "menuentry \"Safe graphics\" {

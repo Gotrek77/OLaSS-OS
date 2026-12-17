@@ -11,4 +11,4 @@ SHOW_S=4
 POLL_S=2
 while [ ! -s "$NOTE" ]; do sleep "$POLL_S"; done
 exec foot -o font=monospace:size=28 sh -c \
-    'printf "\033[?25l\033[2J\033[H\n\n\n   SecondDisplay\n\n   %s\n" "$(cat "$1")"; sleep "$2"' sh "$NOTE" "$SHOW_S"
+    'printf "\033[?25l\033[2J\033[H\n\n\n   OLaSS-OS\n\n   %s\n" "$(cat "$1")"; sleep "$2"' sh "$NOTE" "$SHOW_S"

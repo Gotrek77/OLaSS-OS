@@ -1,4 +1,4 @@
-# SecondDisplay messages, English (default and fallback). KEY=printf format: %s = argument, %% = literal %.
+# OLaSS-OS messages, English (default and fallback). KEY=printf format: %s = argument, %% = literal %.
 # Keep the keys in sync with every other <code>.lang (tests/i18n.test.sh checks it).
 
 # --- the stick: status window (sd-client, sd-status, sd-toram) ---------------------------------
@@ -23,8 +23,8 @@ hs_bad_hostname=The host name '%s' will not do: the stick accepts only lowercase
 hs_lan_title=Subnets to accept the stick from (besides the direct cable 169.254.0.0/16):
 hs_lan_ask=  allow %s? [y/N] 
 hs_ufw_inactive=ufw is not active with 'deny (incoming)': stopping.
-hs_ufw_foreign=Warning: ufw rules on port %s not created by SecondDisplay (left as they are, check them):\n%s
-hs_dry_rules=DRY: the existing 'seconddisplay' ufw rules would be replaced by these:
+hs_ufw_foreign=Warning: ufw rules on port %s not created by OLaSS-OS (left as they are, check them):\n%s
+hs_dry_rules=DRY: the existing 'olass' ufw rules would be replaced by these:
 hs_nm_skip=Note: skipping «%s»: ipv4.method=%s
 hs_nm_warn=Warning: link-local not set on «%s» (going on; the direct cable may not work with that profile).
 hs_done=Done. Configuration for the stick: %s
@@ -39,7 +39,7 @@ ws_many_disks=there are several USB disks (%s): remove the others, or ./write-st
 ws_missing_tool=the program %s is missing
 ws_no_image=%s is missing: run ./build-stick.sh first
 ws_image_size=the image does not have the right size: run ./build-stick.sh again
-ws_image_foreign=the image is not the SecondDisplay one: run ./build-stick.sh again
+ws_image_foreign=the image is not the OLaSS-OS one: run ./build-stick.sh again
 ws_no_conf=%s is missing: run host/host-setup.sh first
 ws_conf_invalid=%s is not valid: run host/host-setup.sh again
 ws_bad_key=%s is not a valid SSH public key
