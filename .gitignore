@@ -2,3 +2,4 @@ build/
 cache/
 keys/
 .superpowers/
+pre_context_clear.md
