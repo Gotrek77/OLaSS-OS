@@ -1,16 +1,26 @@
 #!/bin/sh
-# Copies the modloop (kernel modules + firmware, the only thing still read from the stick after boot) to RAM,
-# swaps the mount, then unmounts the boot media so the stick can be pulled out. Runs once, in the background,
-# from local.d after the session is up. Any failure leaves everything on the stick, as before.
+# Free the stick, so it can be pulled out and used for the next laptop.
+#
+# A diskless Alpine runs from RAM, with one exception: the modloop, the
+# squashfs image with kernel modules and firmware, stays mounted from the
+# stick. So we copy it to RAM, mount the copy in its place, and unmount the
+# boot media. Then we leave a note for the screen (sd-status, sd-notice)
+# saying the stick can go, and delete it once the stick is really gone.
+#
+# Runs once, as root, in the background, from local.d once the session is
+# up. Any failure leaves everything as it was, the stick simply stays in.
 set -u
 . /usr/lib/seconddisplay/sd-toram-lib.sh
 . /usr/lib/seconddisplay/lang/i18n.sh
 sd_lang_from_conf /etc/seconddisplay/sd.conf
-NOTE=/run/sd-toram/note              # read by sd-status and sd-notice
-RAM_COPY=/lib/modloop-ram            # on the tmpfs root
+# The note lives in a root-owned directory, not in /run/seconddisplay with
+# the session's files: that one belongs to the display user, who could
+# replace the note with a symlink and have root write wherever it points.
+NOTE=/run/sd-toram/note
+RAM_COPY=/lib/modloop-ram            # On the tmpfs root.
 NEW_MNT=/.modloop-ram
 MSG=$(msg toram_remove)
-RELEASE_TRIES=20                     # s: the lazily detached loop device is freed asynchronously
+RELEASE_TRIES=20                     # Seconds: see the final umount loop.
 
 log() { logger -t sd-toram "$*"; }
 fail() { log "$1: stick kept in use"; umount "$NEW_MNT" 2>/dev/null; rmdir "$NEW_MNT" 2>/dev/null; rm -f "$RAM_COPY" "$RAM_COPY.tmp"; exit 1; }
@@ -27,15 +37,20 @@ mv "$RAM_COPY.tmp" "$RAM_COPY"
 mkdir -p "$NEW_MNT"
 mount -o loop,ro "$RAM_COPY" "$NEW_MNT" || fail "mount of the RAM copy failed"
 [ -d "$NEW_MNT/modules/$(uname -r)" ] || fail "RAM copy has no modules for $(uname -r)"
-# the swap: udevd keeps modules.builtin.bin mapped, so detach lazily, put the RAM copy in its place, then
-# make udevd drop its kmod context (reload) so the old loop device, and with it the stick, is released
+# The swap. udevd keeps modules.builtin.bin mapped, so /.modloop cannot be
+# unmounted normally: we detach it lazily, move the RAM copy in its place,
+# then ask udevd to reload, which drops its kmod context and with it the
+# last reference to the old loop device, and so to the stick.
 umount -l /.modloop || fail "/.modloop busy"
 mount --move "$NEW_MNT" /.modloop || { mount -o loop,ro "$src" /.modloop; fail "move of the RAM copy failed"; }
 rmdir "$NEW_MNT"
 udevadm control --reload
-# the stick's partition (e.g. /dev/sdb1): its /sys entry disappears when the stick is pulled out
+# The stick's partition (say /dev/sdb1). We need its name to notice, later,
+# that the stick was pulled out: its /sys entry disappears.
 media_dev=$(awk -v m="$media" '$2 == m {print $1}' /proc/mounts)
-# final check: the stick unmounts only once nothing reads it any more
+# The real test: the boot media unmounts only when nothing reads the stick
+# any more. The lazily detached loop device is released asynchronously, so
+# we give it some time.
 i=0
 until umount "$media" 2>/dev/null; do
     i=$((i + 1))

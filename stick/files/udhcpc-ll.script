@@ -1,6 +1,11 @@
 #!/bin/sh
-# udhcpc hook for a wired link that already has zcip's 169.254/16 address: Alpine's default.script
-# flushes every IPv4 address on deconfig, so here deconfig removes only the DHCP (scope global) ones.
+# udhcpc hook for a wired link that already has zcip's 169.254/16 address.
+#
+# Alpine's default.script flushes every IPv4 address of the interface on
+# deconfig, which udhcpc runs at start and whenever it loses the lease: that
+# would also wipe the link-local address our direct cable lives on. So here
+# deconfig removes only the global (DHCP) addresses, and every other event
+# goes to the default script.
 DEFAULT=${UDHCPC_DEFAULT_SCRIPT:-/usr/share/udhcpc/default.script}
 case "$1" in
     deconfig)
@@ -8,8 +13,9 @@ case "$1" in
             ip addr del "$a" dev "$interface"
         done
         ip link set "$interface" up ;;
-    # shortcut: default.script's renew flushes the link if the lease address went missing (rare); zcip then
-    # stays without its address until the cable is replugged. Handle renew here if it ever matters.
+    # shortcut: on renew, default.script flushes the link if the leased
+    # address went missing (rare). zcip would then stay without its address
+    # until the cable is plugged in again. Handle renew here if it matters.
     *) exec "$DEFAULT" "$@" ;;
 esac
 exit 0

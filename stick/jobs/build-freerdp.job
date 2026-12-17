@@ -1,9 +1,16 @@
-# stick/jobs/build-freerdp.job — abuild the patched freerdp APKBUILD; $1 = output disk.
-# The VM root is RAM: sources, build tree and repo all live on the ext4 output disk.
+# Builder job (see builder_run in lib.sh): build our FreeRDP package.
+# $1 is the output disk. The inputs on /mnt/job are Alpine's freerdp
+# APKBUILD with its local sources, APKBUILD.sed and the signing key pair.
+#
+# The VM's root is in RAM, too small for a FreeRDP build: the sources, the
+# build tree and the resulting repository all live on the output disk,
+# formatted ext4 here. build-freerdp.sh copies the repository out of it.
 set -eux
 apk add --no-progress alpine-sdk sudo e2fsprogs
-modprobe ext4  # busybox mount cannot autodetect an unloaded fs
+modprobe ext4  # busybox mount cannot autodetect a filesystem not loaded yet
 mkfs.ext4 -q -F "$1" && mkdir -p /out && mount -t ext4 "$1" /out
+# abuild refuses to run as root: build as an unprivileged user that signs
+# with our key.
 adduser -D builder && addgroup builder abuild
 mkdir -p /home/builder/.abuild
 cp /mnt/job/sd-repo.rsa /mnt/job/sd-repo.rsa.pub /home/builder/.abuild/
@@ -11,6 +18,8 @@ echo 'PACKAGER_PRIVKEY="/home/builder/.abuild/sd-repo.rsa"' > /home/builder/.abu
 cp /mnt/job/sd-repo.rsa.pub /etc/apk/keys/
 mkdir -p /out/freerdp /out/distfiles && cp /mnt/job/freerdp/* /out/freerdp/
 chown -R builder /home/builder /out
+# The grep prints the patched lines into the build log, as a record of what
+# was actually built.
 su builder -c 'cd /out/freerdp && sed -i -f APKBUILD.sed APKBUILD && grep -n "pkgrel=\|options=\|FFMPEG\|SWSCALE\|RDPECAM\|ffmpeg-dev" APKBUILD && SRCDEST=/out/distfiles abuild -r -P /out/repo'
 ls -lR /out/repo
 umount /out

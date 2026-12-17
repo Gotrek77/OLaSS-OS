@@ -1,9 +1,19 @@
 #!/bin/sh
-# Kiosk session: cage shows the status window; sd-client's FreeRDP window covers it when connected.
+# The kiosk session, started by greetd as the display user.
+#
+# cage is a Wayland compositor that shows one application full screen,
+# which is exactly what a second screen needs. Inside it: sd-status, a big
+# status text in a foot terminal, always there at the bottom; sd-notice,
+# for the stick removal note; and sd-client, whose FreeRDP window covers
+# everything while the host is connected.
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 export XDG_SESSION_TYPE=wayland
+# "Safe graphics" boot entry: render on the CPU (pixman), for GPUs whose
+# driver cannot cope.
 grep -qw sd.safe /proc/cmdline && export WLR_RENDERER=pixman
-# Debug boot only: let Ctrl+Alt+Fn reach the root console on tty1 (cage blocks VT switching by default)
+# cage blocks VT switching by default, which is what a kiosk wants. On the
+# Debug boot we allow it, so Ctrl+Alt+F1 reaches the root console on tty1.
 vt=; grep -qw sd.debug /proc/cmdline && vt=-s
-# cage ends when its child ends: keep the child alive, restarting sd-client if it ever dies
+# cage quits when its child quits, and the screen would go black. So the
+# child is a shell that never exits: sd-client is restarted if it dies.
 exec cage $vt -- sh -c 'foot -o font=monospace:size=28 /usr/bin/sd-status & /usr/bin/sd-notice & while :; do /usr/bin/sd-client; sleep 3; done'

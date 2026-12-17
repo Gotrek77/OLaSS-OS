@@ -1,11 +1,21 @@
-# sd-client logic (sourced by sd-client and tests). POSIX sh / busybox ash.
-# User-facing text goes through msg (lang/i18n.sh): the caller sources it first.
+# The logic of sd-client, kept apart so that tests can source it. POSIX sh,
+# it runs under busybox ash on the stick. User-visible text goes through
+# lang/i18n.sh, which the caller sources first.
 
-# Print the value of KEY in FILE (last wins). Never evaluated by the shell.
+# Print the value of KEY in FILE; when a key appears more than once, the
+# last line wins. Values are only ever read as text, never evaluated: sd.conf
+# lives on a FAT partition anybody can edit, so it is untrusted input.
 sd_conf_get() { sed -n "s/^$2=//p" "$1" | tail -n 1; }
 
 _sd_bad() { msg conf_invalid "$1" >&2; return 1; }
 
+# Load sd.conf into SD_HOST, SD_HOST_ADDR, SD_USER, SD_PASS and
+# SD_CERT_SHA256, and fail naming the first invalid key. Every value ends up
+# on FreeRDP's command line, so each one is checked against the small
+# character set it can legitimately use: no spaces, no quotes, no shell
+# metacharacters can get through. SD_HOST_ADDR is optional and skips mDNS
+# (test-vm.sh uses it). The fingerprint is accepted in the colon-separated
+# upper case form openssl prints, and normalised.
 sd_conf_load() {
     [ -r "$1" ] || { msg conf_missing "$1" >&2; return 1; }
     SD_HOST=$(sd_conf_get "$1" SD_HOST)
@@ -22,9 +32,13 @@ sd_conf_load() {
     [ "${#SD_CERT_SHA256}" -eq 64 ] || { _sd_bad SD_CERT_SHA256; return 1; }
 }
 
-# Exit codes of FreeRDP 3.33.1 xfreerdp3, measured on the host 2026-12-16. On the stick (VM, Task 11)
-# 134/143/141 and 1 for grd stopped were re-verified. 147 = session creation inhibited while the host
-# is locked: like any other unlisted code it falls to "disconnected" (retry with backoff).
+# Exit codes of xfreerdp3 3.33.1. They were measured against
+# gnome-remote-desktop on 2026-12-16, and 134, 143, 141 and the code for a
+# stopped grd were checked again from the stick in a VM. They are not
+# documented anywhere and may change with FreeRDP: re-measure when updating
+# it. Note that 147 (session refused while the host screen is locked) is
+# deliberately not listed: like any unknown code it means "disconnected",
+# and we retry with backoff until the user unlocks.
 SD_RC_LOGON=134
 SD_RC_CERT=143
 SD_RC_REFUSED=141
@@ -32,16 +46,20 @@ SD_BACKOFF_MAX=15
 SD_RETRY_AUTH=60
 SD_RETRY_SHORT=3
 
-# True if any interface but lo has an IPv4 address. Link-local counts: a direct cable has only
-# 169.254.x.x (scope link) and no default route.
+# True if any interface but lo has an IPv4 address. A link-local address
+# counts: a direct cable has only 169.254.x.x (scope link) and no default
+# route, so checking for a route would wrongly report "no network".
 sd_has_ipv4() { ip -4 -o addr show 2>/dev/null | awk '$2 != "lo" { found = 1 } END { exit !found }'; }
 
+# Next backoff delay in seconds: 2, 4, 8, then capped at SD_BACKOFF_MAX.
 sd_next_backoff() {
     _n=$(( $1 == 0 ? 2 : $1 * 2 ))
     [ "$_n" -gt "$SD_BACKOFF_MAX" ] && _n=$SD_BACKOFF_MAX
     echo "$_n"
 }
 
+# Map a FreeRDP exit code to a state: auth, cert, unreachable or
+# disconnected.
 sd_classify_exit() {
     case $1 in
         "$SD_RC_LOGON")   echo auth ;;
@@ -51,6 +69,9 @@ sd_classify_exit() {
     esac
 }
 
+# Seconds to wait before retrying from STATE, given the current BACKOFF, or
+# "stop". A wrong password will not fix itself (it takes a new stick), so it
+# is retried only slowly.
 sd_retry_delay() {
     case $1 in
         auth)        echo "$SD_RETRY_AUTH" ;;
@@ -60,7 +81,9 @@ sd_retry_delay() {
     esac
 }
 
-# Status line for STATE (from sd_classify_exit, or nonet/searching/connecting/badconf); $2 = host name.
+# Print the status line for STATE (from sd_classify_exit, or nonet,
+# searching, connecting, badconf); $2 is the host name. An unknown state is
+# printed as is: better a cryptic word on screen than a blank one.
 sd_message() {
     case $1 in
         nonet|searching|connecting|disconnected|unreachable|auth|cert|badconf) msg "client_$1" "$2" ;;
@@ -68,8 +91,18 @@ sd_message() {
     esac
 }
 
-# Args for FreeRDP. $2 = directory where video devices live (/dev in production).
-# shortcut: password on the command line is visible in ps; the stick has a single local user.
+# Print FreeRDP's arguments, space separated, for host address $1; $2 is
+# where video devices live (/dev on the stick). A webcam, if present, is
+# offered to the host through the rdpecam channel.
+#
+# The certificate is pinned by fingerprint, which is what makes mDNS safe to
+# use: anybody on the LAN can answer for <host>.local, but FreeRDP checks the
+# fingerprint during the TLS handshake and quits (exit 143) before it sends
+# the password.
+#
+# shortcut: the password is on FreeRDP's command line, so it is visible in
+# ps. The stick's only users are root and the kiosk user running FreeRDP
+# itself; FreeRDP's /from-stdin would avoid it, if it ever matters.
 sd_freerdp_args() {
     printf '%s ' "/v:$1" "/u:$SD_USER" "/p:$SD_PASS" \
         "/cert:fingerprint:sha256:$SD_CERT_SHA256" /f +gfx /gfx:AVC420 /audio-mode:2 -clipboard

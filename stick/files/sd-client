@@ -1,26 +1,48 @@
 #!/bin/sh
-# Session loop: keep FreeRDP connected to the host; show the state in the status window.
+# The heart of the stick: keep FreeRDP connected to the host, forever, and
+# tell the user what is going on.
+#
+# Each round checks the network, finds the host (mDNS, <host>.local), runs
+# FreeRDP until it exits, turns the exit code into a state, writes the state
+# to the status file (shown by sd-status under FreeRDP's window) and waits
+# before the next round. The wait depends on the state: short when the host
+# is unreachable, long after a wrong password, exponential backoff for
+# generic disconnections. On a certificate mismatch we stop for good: either
+# the host was set up again, or somebody is impersonating it, and in both
+# cases retrying cannot help.
+#
+# Every external command is behind an SD_* variable, so tests can replace
+# FreeRDP, the resolver and sleep with stubs and drive the loop by hand.
 set -u
 . "${SD_LANG_DIR:-/usr/lib/seconddisplay/lang}/i18n.sh"
 . "${SD_LIB:-/usr/lib/seconddisplay/sd-client-lib.sh}"
 CONF=${SD_CONF:-/etc/seconddisplay/sd.conf}
-sd_lang_from_conf "$CONF"   # the language chosen in write-stick.sh
+sd_lang_from_conf "$CONF"   # The language chosen in write-stick.sh.
 STATUS=${SD_STATUS_FILE:-/run/seconddisplay/status}
-FREERDP=${SD_FREERDP:-xfreerdp3}  # wlfreerdp3 exits 255 on every error (Task 11)
+# xfreerdp3 under Xwayland, not wlfreerdp3: the Wayland client exits 255 on
+# every error, and the exit code is all we have to tell the states apart.
+FREERDP=${SD_FREERDP:-xfreerdp3}
 RESOLVE=${SD_RESOLVE:-sd_resolve}
 NETCHECK=${SD_NETCHECK:-sd_has_ipv4}
 SLEEP=${SD_SLEEP:-sleep}
 LOGGER=${SD_LOGGER:-logger}
 DEV_DIR=${SD_DEV_DIR:-/dev}
-MAX_ROUNDS=${SD_MAX_ROUNDS:-}
+MAX_ROUNDS=${SD_MAX_ROUNDS:-}  # Tests only: stop after this many rounds.
 RESOLVE_TIMEOUT=5
 HEALTHY_SESSION_SECS=60
 IDLE_SLEEP=3600
 
 sd_resolve() { timeout "$RESOLVE_TIMEOUT" avahi-resolve -4 -n "$1.local" 2>/dev/null | awk '{print $2; exit}'; }
+
+# Write the status line for STATE. Written to a temporary file and renamed,
+# so sd-status never reads a half-written line.
 status() { mkdir -p "${STATUS%/*}"; sd_message "$1" "${SD_HOST:-}" > "$STATUS.tmp" && mv "$STATUS.tmp" "$STATUS"; }
 round=0
 more_rounds() { [ -z "$MAX_ROUNDS" ] && return 0; round=$((round + 1)); [ "$round" -le "$MAX_ROUNDS" ]; }
+
+# Nothing left to try: keep the message on screen. We must not exit,
+# because sd-session would just start us again, and we would hammer the host
+# with the same failing attempt every few seconds.
 idle_forever() { while more_rounds; do "$SLEEP" "$IDLE_SLEEP"; done; exit 0; }
 
 sd_conf_load "$CONF" 2>/dev/null || { status badconf; idle_forever; }
@@ -29,7 +51,8 @@ backoff=0
 while more_rounds; do
     if ! "$NETCHECK"; then status nonet; "$SLEEP" "$SD_RETRY_SHORT"; continue; fi
     addr=${SD_HOST_ADDR:-$("$RESOLVE" "$SD_HOST")}
-    # the resolver output goes to FreeRDP's command line: accept only an IPv4-looking token
+    # Whatever the network answered goes on FreeRDP's command line: accept
+    # it only if it looks like an IPv4 address.
     case $addr in ''|*[!0-9.]*) addr="" ;; esac
     if [ -z "$addr" ]; then status searching; "$SLEEP" "$SD_RETRY_SHORT"; continue; fi
     status connecting
@@ -37,10 +60,13 @@ while more_rounds; do
     # shellcheck disable=SC2046  # args are validated tokens without spaces
     "$FREERDP" $(sd_freerdp_args "$addr" "$DEV_DIR") </dev/null >/dev/null 2>&1
     rc=$?
-    "$LOGGER" -t sd-client "freerdp exit $rc"   # raw code in /var/log/messages: Debug console, test-vm.sh
+    # The raw exit code goes to the system log, where the Debug console and
+    # test-vm.sh can see it: the screen only shows the state.
+    "$LOGGER" -t sd-client "freerdp exit $rc"
     state=$(sd_classify_exit "$rc")
     status "$state"
-    # a session that lasted a while was healthy: start the backoff again
+    # A session that lasted a while was a healthy one that ended (host
+    # locked, network blip): start the backoff from the beginning.
     [ $(( $(date +%s) - started )) -gt "$HEALTHY_SESSION_SECS" ] && backoff=0
     backoff=$(sd_next_backoff "$backoff")
     delay=$(sd_retry_delay "$state" "$backoff")

@@ -1,11 +1,16 @@
 #!/bin/sh
-# Big centered status text. Runs inside foot; FreeRDP covers it while connected.
+# The status screen: a big line of text in a foot terminal, at the bottom of
+# cage's window stack. FreeRDP covers it while connected; whenever FreeRDP
+# is gone, this is what the user sees.
+#
+# It is a dumb loop by design: sd-client writes the state to a file, and
+# here we redraw whenever the file (or sd-toram's removal note) changes.
 STATUS=${SD_STATUS_FILE:-/run/seconddisplay/status}
-NOTE=${SD_NOTE_FILE:-/run/sd-toram/note}   # sd-toram: the stick can be removed
+NOTE=${SD_NOTE_FILE:-/run/sd-toram/note}
 . "${SD_LANG_DIR:-/usr/lib/seconddisplay/lang}/i18n.sh"
 sd_lang_from_conf "${SD_CONF:-/etc/seconddisplay/sd.conf}"
 STARTING=$(msg status_starting)
-printf '\033[?25l'   # hide the cursor
+printf '\033[?25l'   # Hide the cursor.
 last=""
 while :; do
     cur=$(cat "$STATUS" 2>/dev/null || echo "$STARTING")

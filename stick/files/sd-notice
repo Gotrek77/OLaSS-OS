@@ -1,6 +1,11 @@
 #!/bin/sh
-# In the kiosk: waits for sd-toram's note, then shows it in its own window for a few seconds. cage puts the
-# newest window on top, so the note covers FreeRDP and the extended screen comes back when this exits.
+# Pop up sd-toram's "you can remove the stick" note, once.
+#
+# While FreeRDP is connected it covers the whole screen, so sd-status, which
+# also shows the note, is not visible. cage always puts the newest window on
+# top: we wait for the note to appear, then open a foot window of our own
+# with it for a few seconds. When we exit, the window closes and the
+# extended screen is back.
 NOTE=/run/sd-toram/note
 SHOW_S=4
 POLL_S=2

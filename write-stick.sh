@@ -1,26 +1,49 @@
 #!/bin/sh
-# Write build/seconddisplay.img + sd.conf (host conf + wifi) on a USB stick.
-# Usage: ./write-stick.sh           the only USB disk attached (asks for the sudo password)
-#        ./write-stick.sh /dev/sdX  when there are more
-# Reads the host conf from SD_CONF_SRC (default /home/$SUDO_USER/.config/seconddisplay/sd.conf).
-# Messages in the desktop's language (LANG, or SD_LANG); asks the stick's language and stores it as SD_LANG.
-set -u   # no -e: the guards answer with their exit status
+# Write build/seconddisplay.img on a USB stick, then add sd.conf (the host
+# configuration made by host-setup.sh, plus wifi and language) to its FAT
+# partition.
+#
+# Usage: ./write-stick.sh            when exactly one USB disk is attached
+#        ./write-stick.sh /dev/sdX   when there are more
+#
+# This is the only script in the project that writes a real disk, as root,
+# so most of it is guards. The rule is: refuse anything that is not clearly
+# a USB stick, show the user what is about to be erased, ask for a typed
+# confirmation word, and check again right before writing, because the user
+# may have swapped sticks while answering the questions.
+#
+# The host configuration is read from SD_CONF_SRC, by default
+# ~/.config/seconddisplay/sd.conf of the user who ran sudo. Messages follow
+# the desktop's language (LANG or SD_LANG); the stick's language is asked
+# and stored in sd.conf as SD_LANG.
+#
+# With WS_LIB=1 the script stops after the function definitions, so that
+# tests can source it and exercise the guards without root and without disks.
+set -u   # No -e: the guards report through their exit status.
 DIR=$(cd "$(dirname "$0")" && pwd) || exit 1
 SD_LANG_DIR=${SD_LANG_DIR:-$DIR/lang}
 . "$SD_LANG_DIR/i18n.sh"
-MAX_BYTES=300000000000        # bigger than this it is somebody's disk, not a stick
-IMG_BYTES=1073741824          # build-stick.sh IMG_SIZE=1G
-FAT_OFFSET=1048576            # the FAT partition starts at sector 2048
-CHECK_BYTES=1048576           # read-back: MBR + boot area, before sd.conf's FAT data
-WORD=$(msg ws_confirm_word)   # typed to confirm the erase
+MAX_BYTES=300000000000        # Bigger than this it is somebody's disk.
+IMG_BYTES=1073741824          # IMG_SIZE=1G in build-stick.sh.
+FAT_OFFSET=1048576            # The FAT partition starts at sector 2048.
+CHECK_BYTES=1048576           # Read back MBR + boot area, before sd.conf.
+WORD=$(msg ws_confirm_word)   # Typed by the user to confirm the erase.
 
-field() { lsblk -dnbo "$2" "$1" 2>/dev/null | sed 's/^ *//; s/ *$//'; }   # field DISK COLUMN
+# Print one lsblk COLUMN of DISK, without padding.
+field() { lsblk -dnbo "$2" "$1" 2>/dev/null | sed 's/^ *//; s/ *$//'; }
 ws_usb_disks() { lsblk -dnpo NAME,TYPE,TRAN | awk '$2 == "disk" && $3 == "usb" { print $1 }'; }
-ws_check_target() {   # DISK SIZE_BYTES TRAN
+
+# ws_check_target DISK SIZE_BYTES TRAN: true for a USB disk of a plausible
+# stick size. An unknown or non-numeric size is a refusal, not a pass.
+ws_check_target() {
     case $2 in ''|*[!0-9]*) return 1 ;; esac
     [ "$3" = usb ] && [ "$2" -le "$MAX_BYTES" ]
 }
-ws_pick_disk() {   # ARG (may be empty): print the whole USB disk to write, or fail
+
+# ws_pick_disk ARG: print the whole USB disk to write. With ARG empty there
+# must be exactly one USB disk, otherwise we would be guessing; with ARG set
+# it must be one of the USB disks, so a partition or /dev/sda is refused.
+ws_pick_disk() {
     _disks=$(ws_usb_disks)
     [ -n "$_disks" ] || { msg ws_no_stick >&2; return 1; }
     if [ -n "$1" ]; then
@@ -33,35 +56,68 @@ ws_pick_disk() {   # ARG (may be empty): print the whole USB disk to write, or f
         return 1
     fi
 }
-# stdin: mountpoints. Prints those that are not desktop mounts of a removable disk (/, /boot, swap...).
+
+# Read mountpoints on stdin and print those that are not where a desktop
+# mounts a removable disk. If a "stick" has /, /boot or swap on it, it is
+# the running system on a USB disk, and we must not touch it.
 ws_foreign_mounts() { sed 's/^ *//; s/ *$//; /^$/d' | grep -vE '^(/run/media|/media|/mnt)/'; }
-ws_confirm() {   # WORD: true only for that very word
+
+# ws_confirm WORD: true only if the user types exactly WORD. Pressing Enter,
+# "y" or anything else cancels.
+ws_confirm() {
     msg_n ws_confirm "$1"
     IFS= read -r _answer && [ "$_answer" = "$1" ]
 }
+
+# What we show the user and later compare, to notice a swapped stick.
 identity() { echo "$(field "$1" MODEL) | $(field "$1" SERIAL) | $(field "$1" SIZE)"; }
-ws_stacked() { sed 's/^ *//; s/ *$//' | grep -qE '^(crypt|lvm|raid.*)$'; }   # stdin: lsblk TYPE column
-ws_recheck() {   # DISK WHO: still the same USB stick, with no LUKS/LVM/RAID on it
+
+# Read lsblk's TYPE column on stdin: true if the disk carries LUKS, LVM or
+# RAID. Those are never sticks we created, and dd under a mapped device
+# would corrupt whatever is on top of it.
+ws_stacked() { sed 's/^ *//; s/ *$//' | grep -qE '^(crypt|lvm|raid.*)$'; }
+
+# ws_recheck DISK WHO: the last check before dd, done after taking the lock.
+ws_recheck() {
     [ "$(identity "$1")" = "$2" ] && [ "$(field "$1" TRAN)" = usb ] && ! lsblk -nlo TYPE "$1" | ws_stacked
 }
+
+# Length in bytes (not characters) of $1, and the number of its bytes that
+# fall outside the tr set $2. Both are used to validate wifi credentials.
 ws_bytes() { printf %s "$1" | LC_ALL=C wc -c | tr -d ' '; }
-ws_count_bad() { printf %s "$1" | LC_ALL=C tr -d "$2" | wc -c | tr -d ' '; }   # bytes of $1 outside set $2
-ws_make_conf() {   # SRC SSID PSK OUT [LANG]
-    # SSID: 1-32 bytes, no control characters. PSK: 8-63 printable ASCII (WPA passphrase).
-    # '"' would break the quoted wpa_supplicant.conf the stick generates (sd_net_wpa_conf).
+ws_count_bad() { printf %s "$1" | LC_ALL=C tr -d "$2" | wc -c | tr -d ' '; }
+
+# ws_make_conf SRC SSID PSK OUT [LANG]
+#
+# Write the stick's sd.conf to OUT: the host configuration SRC, plus the
+# language and the wifi network if given. Fail on invalid input.
+#
+# The wifi credentials end up inside a quoted wpa_supplicant.conf on the
+# stick (see sd_net_wpa_conf), so they are checked here, where the user can
+# still fix a typo: the SSID is 1-32 bytes without control characters, the
+# PSK is a WPA passphrase of 8-63 printable ASCII characters. A '"' in either
+# would end the quoted string early, and is refused.
+ws_make_conf() {
     case "$2$3" in *'"'*) return 1 ;; esac
     if [ -n "$2" ]; then
         [ "$(ws_bytes "$2")" -le 32 ] && [ "$(printf %s "$2" | LC_ALL=C tr -dc '[:cntrl:]' | wc -c)" -eq 0 ] || return 1
         [ "$(ws_bytes "$3")" -ge 8 ] && [ "$(ws_bytes "$3")" -le 63 ] && [ "$(ws_count_bad "$3" ' -~')" -eq 0 ] || return 1
     fi
     [ -r "$1" ] || return 1
-    case ${5:-} in ''|[a-z][a-z]) ;; *) return 1 ;; esac   # a language code: two lowercase letters
-    # awk: always ends lines with \n, and drops stale wifi/language lines (the last key would win on the stick)
+    case ${5:-} in ''|[a-z][a-z]) ;; *) return 1 ;; esac
+    # The stick reads every key as "last line wins", so stale wifi or
+    # language lines in SRC are dropped rather than left to fight with the
+    # new ones. awk also makes sure the last line ends with a newline, which
+    # the lines we append rely on.
     (umask 077; awk '!/^(WIFI_SSID|WIFI_PSK|SD_LANG)=/' "$1" > "$4" || exit 1
      if [ -n "${5:-}" ]; then printf 'SD_LANG=%s\n' "$5" >> "$4"; fi
      if [ -n "$2" ]; then printf 'WIFI_SSID=%s\nWIFI_PSK=%s\n' "$2" "$3" >> "$4"; fi)
 }
-ws_ask_lang() {   # DEFAULT: print the stick's language; empty answer = DEFAULT, asks again until valid
+
+# ws_ask_lang DEFAULT: ask the stick's language until the answer is an
+# installed one, and print it. An empty answer means DEFAULT; end of input
+# means the user gave up.
+ws_ask_lang() {
     _langs=$(sd_lang_list | paste -sd/ -)
     while msg_n ws_lang_ask "$_langs" "$1" >&2; IFS= read -r _l; do
         [ -n "$_l" ] || _l=$1
@@ -69,14 +125,23 @@ ws_ask_lang() {   # DEFAULT: print the stick's language; empty answer = DEFAULT,
     done
     return 1
 }
-ws_pubkey_ok() {   # FILE: exactly one OpenSSH public key line (the Debug boot's root login)
+
+# ws_pubkey_ok FILE: true if FILE holds exactly one OpenSSH public key and
+# nothing else. The key is installed as root's authorized_keys on Debug
+# boots, so a second line would be a second root login. Note that we count
+# lines with grep -c, not wc -l: wc counts newline characters, and two keys
+# without a final newline would look like one.
+ws_pubkey_ok() {
     [ "$(grep -c "" "$1")" -le 1 ] &&
         LC_ALL=C grep -qxE '(ssh-(ed25519|rsa)|ecdsa-sha2-nistp(256|384|521)) [A-Za-z0-9+/]+={0,2}( [ -~]*)?' "$1"
 }
 [ "${WS_LIB:-0}" = 1 ] && return 0
 
-die() { printf '%s %s\n' "$(msg ws_error)" "$(msg "$@")" >&2; exit 1; }   # die KEY [ARGS...]
-# sudo drops the environment: carry SD_CONF_SRC, SD_DEBUG_KEY and the language across explicitly.
+# Print "Error:" and the message for KEY with ARGS, then exit.
+die() { printf '%s %s\n' "$(msg ws_error)" "$(msg "$@")" >&2; exit 1; }
+
+# From here on we need root. sudo resets the environment, so the few
+# variables we honour are carried across explicitly.
 [ "$(id -u)" = 0 ] || exec sudo -- env SD_CONF_SRC="${SD_CONF_SRC:-}" SD_DEBUG_KEY="${SD_DEBUG_KEY:-}" SD_LANG="$SD_LANG" \
     "$DIR/${0##*/}" "$@"
 mounts() { lsblk -nlo MOUNTPOINTS "$1" | sed 's/^ *//; s/ *$//; /^$/d'; }
@@ -85,15 +150,22 @@ for tool in lsblk awk dd cmp blockdev flock mcopy mtype mdir umount stty; do
     command -v "$tool" >/dev/null || die ws_missing_tool "$tool"
 done
 
-# --- the image and the conf ----------------------------------------------------------------
+# --- The image and the configuration -----------------------------------------
+#
+# Everything that can be checked without the stick is checked first, so that
+# a missing image or a broken sd.conf never costs the user an erased stick.
+
 IMG="$DIR/build/seconddisplay.img"
 SRC=${SD_CONF_SRC:-/home/${SUDO_USER:-$USER}/.config/seconddisplay/sd.conf}
 [ -f "$IMG" ] || die ws_no_image "$IMG"
 [ "$(stat -c %s "$IMG")" = "$IMG_BYTES" ] || die ws_image_size
 mdir -i "$IMG@@$FAT_OFFSET" :: >/dev/null 2>&1 || die ws_image_foreign
 [ -s "$SRC" ] || die ws_no_conf "$SRC"
+# Validate with the very function the stick uses: if it would refuse the
+# configuration at boot, better to know now.
 (. "$DIR/stick/files/sd-client-lib.sh"; sd_conf_load "$SRC") || die ws_conf_invalid "$SRC"
-# optional: public key allowed to log in as root over SSH, only when the stick boots the Debug entry
+# Optional: the public key that may log in as root over SSH, only when the
+# stick boots its Debug entry.
 KEY=${SD_DEBUG_KEY:-/home/${SUDO_USER:-$USER}/.config/seconddisplay/debug_ed25519.pub}
 if [ -f "$KEY" ]; then
     ws_pubkey_ok "$KEY" || die ws_bad_key "$KEY"
@@ -102,7 +174,8 @@ else
     KEY=""
 fi
 
-# --- the stick -----------------------------------------------------------------------------
+# --- The stick ---------------------------------------------------------------
+
 dev=$(ws_pick_disk "${1:-}") || die ws_no_disk
 [ -b "$dev" ] || die ws_not_disk "$dev"
 size=$(field "$dev" SIZE)
@@ -115,6 +188,8 @@ strange=$(mounts "$dev" | ws_foreign_mounts)
 [ -z "$strange" ] || die ws_in_use "$dev" "$(echo $strange)"
 
 t=$(mktemp -d) || die ws_mktemp
+# The PSK is read with echo off: make sure the terminal gets echo back even
+# if we are interrupted while reading it.
 trap 'stty echo 2>/dev/null; rm -rf "$t"' EXIT
 trap 'exit 130' INT TERM HUP
 
@@ -140,18 +215,24 @@ fi
 ws_make_conf "$SRC" "$ssid" "$psk" "$t/sd.conf" "$stick_lang" || die ws_bad_wifi
 unset psk
 
-# --- write ---------------------------------------------------------------------------------
-# The lock keeps udev, so the desktop, from mounting the partitions while we write them.
+# --- Write -------------------------------------------------------------------
+#
+# Holding a lock on the block device keeps udev, and so the desktop, from
+# mounting the new partitions while dd is still writing them. Once we hold
+# it, everything checked above is checked again: the questions took time,
+# and in the meantime the stick may have been swapped or mounted.
+
 exec 9< "$dev" && flock -n 9 || die ws_busy "$dev"
 [ "$(identity "$dev")" = "$who" ] || die ws_changed
-# the stick may have been mounted elsewhere while we asked the questions
 strange=$(mounts "$dev" | ws_foreign_mounts)
 [ -z "$strange" ] || die ws_in_use_nowrite "$dev" "$(echo $strange)"
 mounts "$dev" | while IFS= read -r m; do umount -- "$m"; done
 [ -z "$(mounts "$dev")" ] || die ws_umount "$dev"
 ws_recheck "$dev" "$who" || die ws_changed
 
-unusable() { die ws_unusable "$(msg "$1")"; }   # unusable KEY: the stick was half written
+# From the first byte dd writes, any failure leaves a half-written stick:
+# say so explicitly, instead of a bare error.
+unusable() { die ws_unusable "$(msg "$1")"; }   # Argument: a message KEY.
 trap 'unusable ws_interrupted' INT TERM HUP
 msg ws_writing
 dd if="$IMG" of="$dev" bs=4M conv=fsync status=progress || unusable ws_write_failed
@@ -159,6 +240,8 @@ mcopy -o -i "$dev@@$FAT_OFFSET" "$t/sd.conf" ::sd.conf || unusable ws_copy_conf_
 [ -z "$KEY" ] || mcopy -o -i "$dev@@$FAT_OFFSET" "$KEY" ::sd-debug.pub || unusable ws_copy_key_failed
 sync
 msg ws_verifying
+# Drop the page cache, or cmp would read back our own writes from memory
+# instead of what actually reached the stick.
 blockdev --flushbufs "$dev"
 cmp -n "$CHECK_BYTES" "$IMG" "$dev" >/dev/null ||
     unusable ws_readback

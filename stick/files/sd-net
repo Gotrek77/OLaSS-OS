@@ -1,25 +1,49 @@
 #!/bin/sh
-# Network: wired first (DHCP 5s, then link-local), wifi only while no cable has a link.
+# The stick's network manager, in a loop: wired first, wifi only while no
+# cable has a link.
+#
+# A cable can lead to two very different places: a LAN with a DHCP server,
+# or straight into the host, where nobody hands out addresses. So on a new
+# link we try DHCP for a few seconds; if nobody answers we take an IPv4
+# link-local address (169.254.x.x) with zcip, which is what the host does on
+# its side too, and keep asking DHCP in the background in case a router was
+# just slow to boot. Wifi is brought up only while no cable has a carrier,
+# with the network written in sd.conf, and torn down as soon as one does.
+#
+# State lives in /run/sd-net: a marker per configured wired interface and
+# the pid files of the clients we started, so the loop can undo exactly
+# what it did.
 set -u
 . /usr/lib/seconddisplay/sd-client-lib.sh
 . /usr/lib/seconddisplay/sd-net-lib.sh
 SYS=/sys/class/net CONF=/etc/seconddisplay/sd.conf RUN=/run/sd-net WPA=/run/sd-net/wpa.conf
 ZCIP_SCRIPT=/usr/lib/seconddisplay/zcip.script LL_DHCP_SCRIPT=/usr/lib/seconddisplay/udhcpc-ll.script
+# Lower metric wins: with both up for a moment, the cable carries the traffic.
 POLL=3 DHCP_TRIES=5 ETH_METRIC=10 WIFI_METRIC=100
 kill_pidfile() { [ -f "$1" ] && kill "$(cat "$1")" 2>/dev/null; rm -f "$1"; }
-up_eth() {   # $1 iface: DHCP (probe, then renewing client), else IPv4 link-local + DHCP still asked
+
+# Bring up wired interface $1: see the header for the DHCP / link-local
+# dance. The first udhcpc only probes (-n -q: quit with or without a lease);
+# the second one stays in the background to renew the lease.
+up_eth() {
     ip link set "$1" up
     if IF_METRIC=$ETH_METRIC udhcpc -i "$1" -n -q -t "$DHCP_TRIES" -T 1 -s /usr/share/udhcpc/default.script >/dev/null 2>&1; then
         IF_METRIC=$ETH_METRIC udhcpc -i "$1" -b -p "$RUN/udhcpc.$1.pid" -s /usr/share/udhcpc/default.script >/dev/null 2>&1
     else
         zcip -f "$1" "$ZCIP_SCRIPT" >/dev/null 2>&1 &
         echo $! > "$RUN/zcip.$1.pid"
-        # a DHCP server that shows up later (router booting) still gives an address, next to the 169.254 one
+        # A DHCP server that shows up later (a router still booting) still
+        # gives us an address, next to the 169.254 one. This udhcpc uses a
+        # hook that leaves zcip's address alone.
         IF_METRIC=$ETH_METRIC udhcpc -i "$1" -b -t 1 -T 1 -p "$RUN/udhcpc.$1.pid" -s "$LL_DHCP_SCRIPT" >/dev/null 2>&1
     fi
     touch "$RUN/eth.$1"
 }
 down_eth() { kill_pidfile "$RUN/udhcpc.$1.pid"; kill_pidfile "$RUN/zcip.$1.pid"; ip addr flush dev "$1"; rm -f "$RUN/eth.$1"; }
+
+# Start wpa_supplicant and DHCP on every wifi interface, with the network
+# from sd.conf. No network configured, or one we cannot express safely in
+# wpa_supplicant.conf: we simply stay off wifi.
 wifi_on() {
     pidof wpa_supplicant >/dev/null && return 0
     ssid=$(sd_conf_get "$CONF" WIFI_SSID); psk=$(sd_conf_get "$CONF" WIFI_PSK)
@@ -34,7 +58,10 @@ wifi_off() {
     killall wpa_supplicant 2>/dev/null
     for w in $(sd_net_wifi_ifaces "$SYS"); do kill_pidfile "$RUN/udhcpc.$w.pid"; ip addr flush dev "$w"; done
 }
-install -d -m 0700 "$RUN"   # root-only: the display user must not touch our files
+
+# Root only: the kiosk user must not be able to plant pid files we would
+# then kill, nor read the wifi password in wpa.conf.
+install -d -m 0700 "$RUN"
 while :; do
     eth_up=0
     for e in $(sd_net_eth_ifaces "$SYS"); do
@@ -43,7 +70,9 @@ while :; do
             eth_up=1
         else
             [ -e "$RUN/eth.$e" ] && down_eth "$e"
-            ip link set "$e" up 2>/dev/null   # carrier is only reported on an up link
+            # The kernel reports carrier only for a link that is up, so a
+            # down interface would never tell us a cable was plugged in.
+            ip link set "$e" up 2>/dev/null
         fi
     done
     if sd_net_want_wifi "$eth_up"; then wifi_on; else wifi_off; fi

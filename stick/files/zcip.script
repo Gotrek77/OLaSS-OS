@@ -1,5 +1,8 @@
 #!/bin/sh
-# busybox zcip hook: $1 = init|config|deconfig, env interface, ip. Touches only the 169.254/16 address.
+# busybox zcip hook. zcip calls us with $1 = init, config or deconfig, and
+# the interface and chosen address in $interface and $ip. We only ever touch
+# 169.254/16 (scope link) addresses: a DHCP address on the same link belongs
+# to udhcpc.
 case "$1" in
     init) ip link set "$interface" up ;;
     config) ip addr add "$ip/16" broadcast 169.254.255.255 dev "$interface" scope link ;;

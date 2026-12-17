@@ -1,16 +1,21 @@
 #!/bin/sh
-# Build build/seconddisplay.img: diskless Alpine + local repo + apkovl. Never writes a real disk.
+# Build build/seconddisplay.img, the image write-stick.sh puts on the stick:
+# a diskless Alpine with a local package repository (our FreeRDP included)
+# and the SecondDisplay apkovl. The image is assembled inside a VM against a
+# plain file, so this script never touches a real disk.
 set -eu
 . "$(dirname "$0")/lib.sh"
 IMG_SIZE=1G
-VM_MEM_MB=4096       # RAM-backed root holds the fetched packages before they are copied
+VM_MEM_MB=4096       # The VM root is in RAM and holds the fetched packages.
 VM_TIMEOUT_S=1200
 [ -d "$BUILD_DIR/repo" ] || die "run ./build-freerdp.sh first"
 fetch_iso
 sh "$ROOT_DIR/stick/make-apkovl.sh"
 in="$BUILD_DIR/job-input"; rm -rf "$in"
-# job-input holds the private key: remove it on any exit, Ctrl-C included
-trap 'rm -rf "$in" "$BUILD_DIR/builder"' EXIT  # builder/job.img too, if QEMU was interrupted
+# job-input holds the repository's private signing key, and so does the
+# builder's job disk until QEMU exits: remove both on any exit, Ctrl-C
+# included.
+trap 'rm -rf "$in" "$BUILD_DIR/builder"' EXIT
 trap 'exit 130' INT TERM
 mkdir -p "$in"
 cp -r "$BUILD_DIR/repo" "$in/"

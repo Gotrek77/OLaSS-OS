@@ -1,5 +1,12 @@
-# Shared settings for host-side scripts (sourced).
-ROOT_DIR="${ROOT_DIR:-$(cd "$(dirname "$0")" && pwd)}"  # callers outside the repo root pre-set ROOT_DIR
+# Shared settings and helpers for the host-side build scripts (sourced).
+#
+# Everything that needs root or a network on the build side happens inside a
+# throw-away QEMU VM booted from the Alpine ISO (see builder_run): the host
+# only needs qemu, mtools, dosfstools and curl, and never runs apk or mounts
+# anything.
+
+# Callers that live outside the repository root set ROOT_DIR themselves.
+ROOT_DIR="${ROOT_DIR:-$(cd "$(dirname "$0")" && pwd)}"
 CACHE_DIR="$ROOT_DIR/cache"
 BUILD_DIR="$ROOT_DIR/build"
 KEY_DIR="$ROOT_DIR/keys"
@@ -9,6 +16,10 @@ ALPINE_ISO="$CACHE_DIR/alpine-standard-3.25.0-x86_64.iso"
 log() { echo "==> $*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
 
+# Download the Alpine ISO once into the cache and check it against the
+# published sha256. The checksum comes from the same mirror as the ISO, so
+# it protects against a truncated or corrupted download, not against a
+# hostile mirror.
 fetch_iso() {
     [ -f "$ALPINE_ISO" ] && return 0
     mkdir -p "$CACHE_DIR"
@@ -19,13 +30,26 @@ fetch_iso() {
     mv "$ALPINE_ISO.part" "$ALPINE_ISO"
 }
 
-# Boots the ISO (diskless) in a throw-away VM; the apkovl runs JOB_FILE against the out disk.
-builder_run() {   # JOB_FILE OUT_IMG OUT_SIZE [MEM_MB] [TIMEOUT_S]
+# builder_run JOB_FILE OUT_IMG OUT_SIZE [MEM_MB] [TIMEOUT_S]
+#
+# Run JOB_FILE as root inside a diskless Alpine VM, and give it OUT_IMG as a
+# raw disk to write its result to. Return success only if the job printed
+# SD_JOB_OK on the serial console.
+#
+# How it works: the VM boots the stock ISO, and Alpine's init picks up any
+# apkovl it finds on an attached disk. So we build a tiny one, put it on a
+# FAT "job disk" together with the job and the files in build/job-input, and
+# let the apkovl's local.d script run the job and power the VM off. The two
+# disks are told apart by their virtio serial numbers, not by their order.
+# The serial console is logged to build/<job>.log.
+builder_run() {
     _job=$1 _out=$2 _size=$3 _mem=${4:-2048} _to=${5:-900}
     _name=$(basename "$_job" .job) _w="$BUILD_DIR/builder"
     rm -rf "$_w" && mkdir -p "$_w/ovl/etc/local.d" "$_w/ovl/etc/apk" "$_w/ovl/etc/network"
     for l in sysinit boot default shutdown; do mkdir -p "$_w/ovl/etc/runlevels/$l"; done
-    # With an apkovl the ISO init does not create runlevels: replicate its defaults.
+    # When an apkovl is present the ISO init no longer creates the default
+    # runlevels, so we have to replicate them, or nothing would even mount
+    # /dev or bring the network up.
     for s in devfs dmesg mdev hwdrivers modloop; do ln -s "/etc/init.d/$s" "$_w/ovl/etc/runlevels/sysinit/$s"; done
     for s in modules sysctl hostname bootmisc; do ln -s "/etc/init.d/$s" "$_w/ovl/etc/runlevels/boot/$s"; done
     ln -s /etc/init.d/local "$_w/ovl/etc/runlevels/default/local"
@@ -35,6 +59,8 @@ builder_run() {   # JOB_FILE OUT_IMG OUT_SIZE [MEM_MB] [TIMEOUT_S]
     printf '%s/v%s/main\n%s/v%s/community\n' "$ALPINE_MIRROR" "$ALPINE_VERSION" "$ALPINE_MIRROR" "$ALPINE_VERSION" > "$_w/ovl/etc/apk/repositories"
     cat > "$_w/ovl/etc/local.d/builder.start" <<'EOS'
 #!/bin/sh
+# Runs inside the builder VM: find the job and output disks by serial number,
+# run the job, report the outcome on the serial console and power off.
 exec >/dev/ttyS0 2>&1
 disk_with_serial() {
     for _s in /sys/block/vd*/serial; do
@@ -51,7 +77,10 @@ sync; poweroff
 EOS
     chmod +x "$_w/ovl/etc/local.d/builder.start"
     tar -C "$_w/ovl" --owner=0 --group=0 -czf "$_w/builder.apkovl.tar.gz" etc
-    # job disk = inputs + job + apkovl + 64 MiB margin (min 64 MiB), in KiB
+    # Size the job disk: job + apkovl + inputs, plus 64 MiB of margin, and
+    # never less than 64 MiB. From 512 MiB up we ask for FAT32 instead of
+    # leaving the choice to mkfs.vfat: FAT16 cannot grow past 2 GiB, and the
+    # inputs (the package repository) only grow.
     _kb=$(du -skL "$_job" "$_w/builder.apkovl.tar.gz" $([ -d "$BUILD_DIR/job-input" ] && echo "$BUILD_DIR/job-input") | awk '{s+=$1} END{print s}')
     _kb=$((_kb + 65536)); [ "$_kb" -ge 65536 ] || _kb=65536
     _fat=; [ "$_kb" -ge 524288 ] && _fat="-F 32"
@@ -69,7 +98,9 @@ EOS
         -drive file="$_out",if=none,id=out,format=raw -device virtio-blk-pci,drive=out,serial=sd-out \
         -cdrom "$ALPINE_ISO" -boot d -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
         -display none -serial file:"$BUILD_DIR/$_name.log" -no-reboot || true
-    rm -rf "$_w"   # job.img carries the job inputs (e.g. signing keys): never leave it behind
+    # The job disk carries the job inputs, the repository signing key among
+    # them: it must never outlive the run, whatever the outcome.
+    rm -rf "$_w"
     grep -q SD_JOB_OK "$BUILD_DIR/$_name.log" && return 0
     echo "builder: job failed, see $BUILD_DIR/$_name.log" >&2
     return 1

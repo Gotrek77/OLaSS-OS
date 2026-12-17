@@ -1,14 +1,25 @@
 # shellcheck shell=sh
-TORAM_MARGIN_KB=524288   # RAM left free after the copy, for the session and FreeRDP's buffers
+# The logic of sd-toram, kept apart so that tests can source it.
 
-# SIZE_BYTES AVAIL_KB: true when a copy of SIZE_BYTES still leaves TORAM_MARGIN_KB available
+# RAM that must still be free after the copy, for the session and FreeRDP's
+# buffers. Copying the modloop on a machine that then starts swapping or
+# killing processes would be a bad trade for a free USB port.
+TORAM_MARGIN_KB=524288
+
+# sd_toram_fits SIZE_BYTES AVAIL_KB: true if a copy of SIZE_BYTES leaves at
+# least TORAM_MARGIN_KB available. Unknown values mean no.
 sd_toram_fits() {
     [ -n "$1" ] && [ -n "$2" ] && [ $(( $1 / 1024 + TORAM_MARGIN_KB )) -le "$2" ]
 }
 
-# NOTE SYSDIR [POLL_S]: wait until SYSDIR (the stick's block device under /sys/class/block) is gone, i.e. the
-# stick was pulled out, then delete NOTE. sd-status keeps showing NOTE and sd-notice pops it up again whenever
-# the kiosk session restarts: once the stick is gone, "you can remove the stick" is stale.
+# sd_toram_clear_when_gone NOTE SYSDIR [POLL_S]: wait until SYSDIR, the
+# stick's block device under /sys/class/block, disappears (the stick was
+# pulled out), then delete NOTE.
+#
+# Why bother: sd-status shows the note for as long as the file exists, and
+# sd-notice pops it up again every time the kiosk session restarts (a host
+# lock, a reconnection). Once the stick is gone, "you can remove the stick"
+# is not news any more, it is noise.
 sd_toram_clear_when_gone() {
     while [ -e "$2" ]; do sleep "${3:-2}"; done
     rm -f "$1"

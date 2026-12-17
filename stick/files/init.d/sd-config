@@ -1,17 +1,24 @@
 #!/sbin/openrc-run
+# Prepare the system for the kiosk session: create the display user and its
+# runtime directories, and copy sd.conf from the boot media to /etc, where
+# it stays readable after the stick is pulled out.
 description="Copy sd.conf from the boot media"
 depend() { need localmount; before sd-net greetd; }
 start() {
     ebegin "Loading SecondDisplay configuration"
     id display >/dev/null 2>&1 || adduser -D -s /sbin/nologin display
     for g in video input seat; do addgroup display "$g" 2>/dev/null; done
-    # runtime dirs the unprivileged session needs (sd-client status, cage XDG_RUNTIME_DIR)
+    # Runtime directories the unprivileged session needs: sd-client's status
+    # file, and cage's XDG_RUNTIME_DIR.
     install -d -o display -g display -m 0755 /run/seconddisplay
     install -d -o display -g display -m 0700 "/run/user/$(id -u display)"
     src=$(ls /media/*/sd.conf 2>/dev/null | head -n 1)
-    # no sd.conf is not fatal: greetd must still start so sd-client can show "configuration missing"
+    # A missing sd.conf is not fatal: greetd must still start, so that
+    # sd-client can tell the user the configuration is missing.
     [ -n "$src" ] || { ewarn "sd.conf not found on the boot media"; eend 0; return 0; }
     mkdir -p /etc/seconddisplay
+    # Readable by the display user (FreeRDP needs the password), by nobody
+    # else.
     install -m 0640 -o root -g display "$src" /etc/seconddisplay/sd.conf
     eend $?
 }
