@@ -181,4 +181,8 @@ The pinned certificate, the random 32-character password and view-only mode rema
 - `lang/` — message catalogs (one file per language) and their loader
 - `stick/` — the stick's content (apkovl, `sd-client`, network, boot entries)
 - `tests/` — unit tests in shell
-- `docs/superpowers/` — development spec and plan (Italian versions: `*.it.md`)
+- `docs/superpowers/specs/` — design spec (Italian version: `*.it.md`)
+
+## License
+
+[GPL-3.0-or-later](LICENSE) © 2026 Giuseppe Patanè. Free software: use it, study it, share it and change it under the terms of the GNU General Public License, version 3 or (at your option) any later version. It comes with no warranty.

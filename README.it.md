@@ -183,4 +183,8 @@ view-only.
 - `lang/` — cataloghi dei messaggi (un file per lingua) e il loro caricatore
 - `stick/` — contenuto della chiavetta (apkovl, `sd-client`, rete, voci di boot)
 - `tests/` — test unitari in shell
-- `docs/superpowers/` — spec e piano di sviluppo (in italiano: `*.it.md`)
+- `docs/superpowers/specs/` — spec di design (in italiano: `*.it.md`)
+
+## Licenza
+
+[GPL-3.0-or-later](LICENSE) © 2026 Giuseppe Patanè. Software libero: puoi usarlo, studiarlo, condividerlo e modificarlo secondo la GNU General Public License, versione 3 o (a tua scelta) successiva. Senza alcuna garanzia.
