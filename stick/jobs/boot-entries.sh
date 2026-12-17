@@ -1,6 +1,6 @@
 #!/bin/sh
 # Rewrite the stick boot menus from the ISO originals (*.orig): default entry renamed
-# "SecondDisplay", plus "Grafica sicura" (sd.safe: pixman renderer) and "Debug" (sd.debug); 3 s timeout.
+# "SecondDisplay", plus "Safe graphics" (sd.safe: pixman renderer) and "Debug" (sd.debug); 3 s timeout.
 # Usage: boot-entries.sh STICK_ROOT   (reads/writes boot/syslinux/syslinux.cfg, boot/grub/grub.cfg)
 #
 # Alpine 3.25 ISO boot/syslinux/syslinux.cfg (verbatim):
@@ -52,7 +52,7 @@ syslinux_cfg() {
             if (!def) print "DEFAULT " first
             print "UI menu.c32"
             emit(first, "SecondDisplay", "")
-            emit("safe", "Grafica sicura", safe)
+            emit("safe", "Safe graphics", safe)
             emit("debug", "Debug", dbg)
         }' "$1"
 }
@@ -78,7 +78,7 @@ grub_cfg() {
         END {
             if (n == 0) { print "no menuentry block" > "/dev/stderr"; exit 1 }
             emit("SecondDisplay", "")
-            emit("Grafica sicura", safe)
+            emit("Safe graphics", safe)
             emit("Debug", dbg)
         }' "$1"
 }

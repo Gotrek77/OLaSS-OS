@@ -15,7 +15,7 @@ assert_contains "$sy" "DEFAULT lts" "syslinux default kept"
 assert_contains "$sy" "UI menu.c32" "syslinux menu UI"
 assert_contains "$sy" "LABEL lts
 MENU LABEL SecondDisplay" "default entry renamed"
-assert_contains "$sy" "MENU LABEL Grafica sicura" "safe entry"
+assert_contains "$sy" "MENU LABEL Safe graphics" "safe entry"
 assert_contains "$sy" "APPEND $KARGS sd.safe
 " "safe args"
 assert_contains "$sy" "APPEND $KARGS sd.debug" "debug args"
@@ -30,7 +30,7 @@ T=$(printf '\t')
 assert_contains "$gr" "menuentry \"SecondDisplay\" {
 linux$T/boot/vmlinuz-lts $KARGS
 " "grub default entry"
-assert_contains "$gr" "menuentry \"Grafica sicura\" {
+assert_contains "$gr" "menuentry \"Safe graphics\" {
 linux$T/boot/vmlinuz-lts $KARGS sd.safe
 " "grub safe entry"
 assert_contains "$gr" "menuentry \"Debug\" {
