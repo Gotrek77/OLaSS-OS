@@ -26,13 +26,18 @@ assert_status 0 "iface ok" -- hs_valid_iface eth0
 assert_status 1 "missing iface rejected" -- hs_valid_iface eth9
 assert_status 1 "bad iface chars rejected" -- hs_valid_iface 'eth0;x'
 assert_status 1 "dotdot iface rejected" -- hs_valid_iface ..
+mkdir -p "$sys/enp128s20f0u5/device" "$sys/enp130s0/device"
 r=$(hs_ufw_rules eth0 192.168.1.0/24@wlan0)
-assert_contains "$r" "ufw allow in on eth0 from 169.254.0.0/16 to any port 3389 proto tcp comment seconddisplay" "link-local on wired iface"
-assert_contains "$r" "ufw allow in on wlan0 from 192.168.1.0/24 to any port 3389 proto tcp" "chosen LAN bound to its iface"
-assert_eq 2 "$(printf '%s\n' "$r" | grep -c .)" "one rule per wired iface + LAN"
+assert_contains "$r" "ufw allow in on en+ from 169.254.0.0/16 to any port 3389 proto tcp comment seconddisplay" "link-local on every wired iface, present or plugged in later"
+assert_contains "$r" "ufw allow in on eth0 from 169.254.0.0/16 to any port 3389 proto tcp comment seconddisplay" "link-local on a wired iface outside en*"
+assert_contains "$r" "ufw allow in on wlan0 from 192.168.1.0/24 to any port 3389 proto tcp" "wifi LAN bound to its exact iface"
+assert_eq 3 "$(printf '%s\n' "$r" | grep -c .)" "wildcard + non-en wired iface + LAN"
 assert_eq 0 "$(printf '%s\n' "$r" | grep -vc ' in on ')" "every rule carries in on"
-r=$(hs_ufw_rules "" 192.168.1.0/24@eth0)
-case $r in *169.254*) _t_ko "no wired iface, no link-local" ;; *) _t_ok ;; esac
+r=$(hs_ufw_rules "enp128s20f0u5 enp130s0" 192.168.2.0/24@enp128s20f0u5 192.168.2.0/24@enp130s0)
+assert_eq "ufw allow in on en+ from 169.254.0.0/16 to any port 3389 proto tcp comment seconddisplay
+ufw allow in on en+ from 192.168.2.0/24 to any port 3389 proto tcp comment seconddisplay" "$r" "renamed USB adapter still matched, duplicates dropped"
+r=$(hs_ufw_rules "" 192.168.1.0/24@wlan0)
+assert_contains "$r" "in on en+ from 169.254.0.0/16" "link-local rule even with no wired iface yet"
 assert_status 1 "rules refuse 0.0.0.0/0" -- hs_ufw_rules eth0 0.0.0.0/0@eth0
 assert_status 1 "rules refuse LAN without iface" -- hs_ufw_rules eth0 192.168.1.0/24
 assert_status 1 "rules refuse unknown iface" -- hs_ufw_rules eth0 192.168.1.0/24@eth9

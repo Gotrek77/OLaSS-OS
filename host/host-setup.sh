@@ -42,7 +42,6 @@ if [ "$DRY" = 0 ]; then
     [ -z "$foreign" ] || printf 'Attenzione: regole ufw sulla porta %s non create da SecondDisplay (le lascio, controllale):\n%s\n' "$RDP_PORT" "$foreign" >&2
 fi
 ETH=$(hs_eth_ifaces)
-[ -n "$ETH" ] || echo "Nota: nessuna interfaccia via cavo, nessuna regola per il cavo diretto (169.254.0.0/16)."
 # shellcheck disable=SC2086
 RULES=$(hs_ufw_rules "$ETH" $LANS)  # set -e: invalid input aborts before any rule is applied
 if [ "$DRY" = 1 ]; then

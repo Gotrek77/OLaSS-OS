@@ -33,7 +33,11 @@ hs_lan_resolve() {
     esac
     hs_valid_cidr "$_c" && hs_valid_iface "$_i" && echo "$_c@$_i"
 }
-# hs_ufw_rules "WIRED_IFACES" CIDR@IFACE...: every rule is bound to an interface.
+# Wired names ("en...") follow the bus path, so a USB adapter is renamed when moved to another port:
+# rules use the iptables prefix wildcard instead, which also covers adapters plugged in later.
+WIRED_GLOB="en+"
+hs_rule_iface() { case $1 in en*) echo "$WIRED_GLOB" ;; *) echo "$1" ;; esac; }
+# hs_ufw_rules "WIRED_IFACES" CIDR@IFACE...: every rule is bound to an interface (or the wired wildcard).
 hs_ufw_rules() {
     _eth=$1; shift
     for _e in $_eth; do hs_valid_iface "$_e" || return 1; done
@@ -41,12 +45,14 @@ hs_ufw_rules() {
         case $_l in *@*) ;; *) return 1 ;; esac
         hs_valid_cidr "${_l%@*}" && hs_valid_iface "${_l#*@}" || return 1
     done
-    for _e in $_eth; do
-        echo "ufw allow in on $_e from 169.254.0.0/16 to any port $RDP_PORT proto tcp comment seconddisplay"
-    done
+    for _i in "$WIRED_GLOB" $(for _e in $_eth; do hs_rule_iface "$_e"; done); do echo "$_i"; done | awk '!seen[$0]++' |
+        while read -r _i; do
+            echo "ufw allow in on $_i from 169.254.0.0/16 to any port $RDP_PORT proto tcp comment seconddisplay"
+        done
     for _l in "$@"; do
-        echo "ufw allow in on ${_l#*@} from ${_l%@*} to any port $RDP_PORT proto tcp comment seconddisplay"
-    done
+        _c=${_l%@*} _i=$(hs_rule_iface "${_l#*@}")
+        echo "ufw allow in on $_i from $_c to any port $RDP_PORT proto tcp comment seconddisplay"
+    done | awk '!seen[$0]++'
 }
 # stdin: `ufw status`; prints 3389 rules not created by us.
 hs_foreign_3389() { grep "$RDP_PORT" | grep -v seconddisplay || true; }

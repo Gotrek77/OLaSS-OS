@@ -33,6 +33,8 @@ chiede quali consentire.
 - Abilita grd in modalità `extend`, view-only, con certificato TLS proprio e password casuale di
   32 caratteri; apre la porta 3389 in `ufw` solo dalle LAN indicate.
 - Il cavo diretto (link-local `169.254.0.0/16`) è consentito in automatico sulle interfacce via cavo.
+  Le regole sulle interfacce via cavo usano `en+` (tutte quelle che iniziano con `en`): un adattatore
+  USB cambia nome cambiando porta, e uno collegato dopo `host-setup.sh` funziona lo stesso.
 - Scrive `~/.config/seconddisplay/sd.conf` (permessi 600): host, utente, password, impronta del
   certificato. È il file che finisce sulla chiavetta.
 - Rilanciarlo **sostituisce** le LAN consentite: indica di nuovo tutte quelle che vuoi.
@@ -143,8 +145,10 @@ Checklist completa in [docs/hardware-checklist.md](docs/hardware-checklist.md). 
 - `sd.conf` sulla chiavetta (partizione FAT) contiene in chiaro la password RDP e quella del wifi: chi
   trova la chiavetta può leggerle. Chiavetta persa → `host-setup.sh --rotate` e riscrivine una nuova
   (cambia anche la password del wifi se serve).
-- La porta 3389 è aperta da `169.254.0.0/16` su ogni interfaccia via cavo dell'host (serve al cavo
-  diretto).
+- La porta 3389 è aperta da `169.254.0.0/16` su ogni interfaccia via cavo dell'host, anche quelle
+  collegate in seguito (serve al cavo diretto).
+- Una LAN consentita su un'interfaccia via cavo è accettata da tutte le interfacce via cavo (`en+`), non
+  solo da quella scelta; quelle wifi restano legate al loro nome.
 - Una rete pubblica (es. wifi) che usa la stessa sottorete di una LAN consentita, sulla stessa
   interfaccia, raggiunge la porta 3389.
 
