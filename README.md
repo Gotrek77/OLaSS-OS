@@ -89,7 +89,7 @@ Boot the old laptop from the stick. Boot menu (3 s):
 |---|---|
 | **OLaSS-OS** (default) | normal use |
 | **Safe graphics** (`sd.safe`) | broken graphics or GPU acceleration that does not work: same video driver, software rendering (`pixman`) instead of OpenGL |
-| **Debug** (`sd.debug`) | root console on tty1 to find out what is wrong (logs in `/var/log/messages`) |
+| **Debug** (`sd.debug`) | root console on tty1 (and on the serial port) to find out what is wrong (logs in `/var/log/messages`) |
 
 SSH access on the Debug boot (only there, only with a key, never with a password): if
 `~/.config/olass/debug_ed25519.pub` exists (or the file named by `SD_DEBUG_KEY`), `write-stick.sh`
@@ -175,8 +175,9 @@ watch:
 - A public network (e.g. wifi) using the same subnet as an allowed LAN, on the same interface, reaches
   port 3389.
 - Physical access to the laptop is full access: the "Debug" boot entry gives a root console (and SSH
-  with the key from `write-stick.sh`), and root has no password: wherever a getty runs on the serial
-  port (as in the test VM; on the tested laptop it does not), ttyS0 is a root login without password. The stick and the laptop it runs on are as trusted as the person holding them.
+  with the key from `write-stick.sh`), on the screen and on the serial port. On a normal boot there is
+  no console at all, and root's password is locked, so no login prompt opens it. The stick and the
+  laptop it runs on are as trusted as the person holding them.
 - The RDP password appears on a command line, visible to other local users with `ps`: briefly on the
   host (`grdctl`, while `host-setup.sh` runs), and on the stick for the whole session (FreeRDP; the
   stick's only users are root and the kiosk user).
