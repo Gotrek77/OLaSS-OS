@@ -188,7 +188,8 @@ Checklist completa in [docs/hardware-checklist.it.md](docs/hardware-checklist.it
 - **View-only non copre gli appunti.** Chi ha le credenziali della chiavetta (una chiavetta persa) ed è
   su una rete consentita può collegarsi con un client RDP qualsiasi e **leggere e scrivere gli appunti
   dell'host**; viene offerto anche il canale audio (riproduzione non verificata). GNOME Remote Desktop
-  non ha un'impostazione per spegnere gli appunti. La chiavetta non li chiede mai (`-clipboard`). In
+  non ha un'impostazione per spegnere gli appunti; una correzione è proposta upstream
+  ([gnome-remote-desktop!483](https://gitlab.gnome.org/GNOME/gnome-remote-desktop/-/merge_requests/483)). La chiavetta non li chiede mai (`-clipboard`). In
   extend un secondo client non ha fatto cadere la sessione della chiavetta, quindi con ogni probabilità
   riceve un monitor virtuale suo e non lo schermo principale: il segnale sarebbe un monitor in più
   nelle impostazioni schermo di GNOME (non verificato).

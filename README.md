@@ -186,7 +186,8 @@ watch:
 - **View-only does not cover the clipboard.** Whoever has the stick's credentials (a lost stick) and is
   on an allowed network can connect with any RDP client and **read and write the host's clipboard**;
   the audio channel is offered too (playback not verified). GNOME Remote Desktop has no setting to
-  turn the clipboard off. The stick itself never asks for the clipboard (`-clipboard`). In extend
+  turn the clipboard off; a fix is proposed upstream
+  ([gnome-remote-desktop!483](https://gitlab.gnome.org/GNOME/gnome-remote-desktop/-/merge_requests/483)). The stick itself never asks for the clipboard (`-clipboard`). In extend
   mode a second client did not drop the stick's session, so it most likely gets a virtual monitor of
   its own rather than your main screen: an extra monitor in GNOME's display settings would be the
   sign (not verified). A lost stick means `host-setup.sh --rotate`, now.
