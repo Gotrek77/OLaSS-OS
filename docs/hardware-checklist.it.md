@@ -68,3 +68,4 @@ Da annotare insieme (punti noti):
 | la schermata di stato mostra la versione | HP Pavilion dv6700 | 2026-12-18 | OK | "OLaSS-OS 0.1.1"; `/usr/lib/olass/VERSION` = 0.1.1 |
 | nessun SSH annunciato in mDNS nell'avvio normale | HP Pavilion dv6700 | 2026-12-18 | OK | 0.1.1: porta 22 chiusa e niente `_ssh._tcp`; in Debug `_ssh._tcp` torna annunciato |
 | `kernel.sysrq` = 0 e `kernel.kptr_restrict` = 1 | HP Pavilion dv6700 | 2026-12-18 | OK | 0.1.1, letti via SSH in Debug |
+| popup "puoi togliere la chiavetta" sopra lo schermo esteso | HP Pavilion dv6700 | 2026-12-18 | OK | 0.1.2, avvio normale; la schermata di stato mostra "OLaSS-OS 0.1.2". Con la 0.1.1 il popup veniva coperto dalla finestra di FreeRDP quando la copia in RAM finiva prima |

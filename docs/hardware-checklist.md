@@ -68,3 +68,4 @@ To be noted along the way (known points):
 | the status screen shows the version | HP Pavilion dv6700 | 2026-12-18 | OK | "OLaSS-OS 0.1.1"; `/usr/lib/olass/VERSION` = 0.1.1 |
 | no SSH advertised over mDNS on a normal boot | HP Pavilion dv6700 | 2026-12-18 | OK | 0.1.1: port 22 closed and no `_ssh._tcp`; in Debug `_ssh._tcp` is advertised again |
 | `kernel.sysrq` = 0 and `kernel.kptr_restrict` = 1 | HP Pavilion dv6700 | 2026-12-18 | OK | 0.1.1, read over SSH in Debug |
+| "you can remove the stick" popup on top of the extended screen | HP Pavilion dv6700 | 2026-12-18 | OK | 0.1.2, normal boot; status screen shows "OLaSS-OS 0.1.2". With 0.1.1 the popup was covered by FreeRDP's window when the copy to RAM finished first |
