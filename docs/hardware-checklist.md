@@ -52,3 +52,15 @@ To be noted along the way (known points):
 | wifi on chips without firmware (Broadcom b43/wl, ipw2x00) | | | | |
 | the power button switches off | | | | |
 | closing the lid does not suspend | | | | |
+| wifi only | HP Pavilion dv6700 | 2026-12-18 | OK | stable session (0.1.0) |
+| direct cable, host port in NetworkManager "shared" mode (DHCP) | HP Pavilion dv6700 | 2026-12-18 | OK | another cable than on 12-16: 100 Mbit full duplex, RTT 0.25 ms, 0 errors, so the 12-16 fault was the cable. The `10.42.0.0/24` network must be allowed in `host-setup.sh`. Link-local not tested |
+| unplug the cable with wifi active, and the other way round | HP Pavilion dv6700 | 2026-12-18 | OK | on wifi in 3 s; cable plugged back: back on the cable after a 1 s drop |
+| lock and unlock the host | HP Pavilion dv6700 | 2026-12-18 | OK | 25 min automatic lock: retries every ~15 s, reconnects on unlock. Cursor and smoothness not checked |
+| webcam visible on the host | HP Pavilion dv6700 | 2026-12-18 | OK | "HP Webcam" PipeWire node |
+| boot entry "Safe graphics" (`pixman`) | HP Pavilion dv6700 | 2026-12-18 | OK | video playback similar to the default entry |
+| time from power-on to screen | HP Pavilion dv6700 | 2026-12-18 | 51.5 s | 11 s to the boot menu, 40.5 s from the menu to the connected display |
+| host found via mDNS (`<host>.local`) | HP Pavilion dv6700 | 2026-12-18 | OK | no `SD_HOST_ADDR` on the stick |
+| CPU use while decoding | HP Pavilion dv6700 | 2026-12-18 | OK | full-screen YouTube fairly smooth; Core 2 Duo T8100 at 80-90%, 22.5 Mbit/s average on the cable |
+| VAAPI hardware decoding active | HP Pavilion dv6700 | 2026-12-18 | n/a | GeForce 8400M GS (G86M) on nouveau: no VP2 firmware, which is not redistributable |
+| wifi on chips without firmware | HP Pavilion dv6700 | 2026-12-18 | n/a | this laptop has an Intel 3945ABG |
+| closing the lid does not suspend | HP Pavilion dv6700 | 2026-12-18 | OK | session not dropped |

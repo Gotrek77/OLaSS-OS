@@ -176,8 +176,8 @@ Checklist completa in [docs/hardware-checklist.it.md](docs/hardware-checklist.it
 - Una rete pubblica (es. wifi) che usa la stessa sottorete di una LAN consentita, sulla stessa
   interfaccia, raggiunge la porta 3389.
 - Chi ha accesso fisico al portatile ha accesso completo: la voce di avvio "Debug" dà una console di
-  root (e SSH con la chiave di `write-stick.sh`), e la console seriale (ttyS0) ha un login di root senza
-  password a ogni avvio. La chiavetta e il portatile su cui gira sono affidabili quanto chi li tiene in
+  root (e SSH con la chiave di `write-stick.sh`), e root non ha password: dove sulla porta seriale gira
+  un getty (come nella VM di test; sul portatile provato no), ttyS0 è un login di root senza password. La chiavetta e il portatile su cui gira sono affidabili quanto chi li tiene in
   mano.
 - La password RDP compare su una riga di comando, visibile agli altri utenti locali con `ps`: per un
   istante sull'host (`grdctl`, mentre gira `host-setup.sh`) e sulla chiavetta per tutta la sessione
@@ -188,9 +188,11 @@ Checklist completa in [docs/hardware-checklist.it.md](docs/hardware-checklist.it
   riprova ogni 60 s.
 - **View-only non copre gli appunti.** Chi ha le credenziali della chiavetta (una chiavetta persa) ed è
   su una rete consentita può collegarsi con un client RDP qualsiasi e **leggere e scrivere gli appunti
-  dell'host**, e sentirne l'audio. GNOME Remote Desktop non ha un'impostazione per spegnere gli appunti.
-  La chiavetta non li chiede mai (`-clipboard`), e l'attaccante riceve un monitor virtuale suo, nuovo e
-  vuoto, non lo schermo principale: il segnale è un monitor in più nelle impostazioni schermo di GNOME.
+  dell'host**; viene offerto anche il canale audio (riproduzione non verificata). GNOME Remote Desktop
+  non ha un'impostazione per spegnere gli appunti. La chiavetta non li chiede mai (`-clipboard`). In
+  extend un secondo client non ha fatto cadere la sessione della chiavetta, quindi con ogni probabilità
+  riceve un monitor virtuale suo e non lo schermo principale: il segnale sarebbe un monitor in più
+  nelle impostazioni schermo di GNOME (non verificato).
   Chiavetta persa vuol dire `host-setup.sh --rotate`, subito.
 
 Restano a protezione il certificato fissato, la password casuale di 32 caratteri, il firewall e la

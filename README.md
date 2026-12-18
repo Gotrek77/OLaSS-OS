@@ -175,8 +175,8 @@ watch:
 - A public network (e.g. wifi) using the same subnet as an allowed LAN, on the same interface, reaches
   port 3389.
 - Physical access to the laptop is full access: the "Debug" boot entry gives a root console (and SSH
-  with the key from `write-stick.sh`), and the serial console (ttyS0) has a root login without password
-  on every boot. The stick and the laptop it runs on are as trusted as the person holding them.
+  with the key from `write-stick.sh`), and root has no password: wherever a getty runs on the serial
+  port (as in the test VM; on the tested laptop it does not), ttyS0 is a root login without password. The stick and the laptop it runs on are as trusted as the person holding them.
 - The RDP password appears on a command line, visible to other local users with `ps`: briefly on the
   host (`grdctl`, while `host-setup.sh` runs), and on the stick for the whole session (FreeRDP; the
   stick's only users are root and the kiosk user).
@@ -184,11 +184,12 @@ watch:
 - Anyone on the LAN can answer the stick's mDNS lookup. The pinned certificate stops FreeRDP before it
   sends the password; meanwhile the stick shows "Host certificate changed" and tries again every 60 s.
 - **View-only does not cover the clipboard.** Whoever has the stick's credentials (a lost stick) and is
-  on an allowed network can connect with any RDP client and **read and write the host's clipboard**,
-  and hear the host's audio. GNOME Remote Desktop has no setting to turn the clipboard off. The stick
-  itself never asks for the clipboard (`-clipboard`), and the attacker gets a new, empty virtual
-  monitor of its own rather than your main screen: an extra monitor appearing in GNOME's display
-  settings is the sign. A lost stick means `host-setup.sh --rotate`, now.
+  on an allowed network can connect with any RDP client and **read and write the host's clipboard**;
+  the audio channel is offered too (playback not verified). GNOME Remote Desktop has no setting to
+  turn the clipboard off. The stick itself never asks for the clipboard (`-clipboard`). In extend
+  mode a second client did not drop the stick's session, so it most likely gets a virtual monitor of
+  its own rather than your main screen: an extra monitor in GNOME's display settings would be the
+  sign (not verified). A lost stick means `host-setup.sh --rotate`, now.
 
 The pinned certificate, the random 32-character password, the firewall and view-only mode (no
 keyboard or mouse) remain as protection.

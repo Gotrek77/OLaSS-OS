@@ -52,3 +52,15 @@ Da annotare insieme (punti noti):
 | wifi su chip senza firmware (Broadcom b43/wl, ipw2x00) | | | | |
 | il tasto di accensione spegne | | | | |
 | chiudere il coperchio non sospende | | | | |
+| solo wifi | HP Pavilion dv6700 | 2026-12-18 | OK | sessione stabile (0.1.0) |
+| cavo diretto, porta dell'host in modalità NetworkManager "shared" (DHCP) | HP Pavilion dv6700 | 2026-12-18 | OK | cavo diverso da quello del 16-12: 100 Mbit full duplex, RTT 0,25 ms, 0 errori, quindi il guasto del 16-12 era il cavo. La rete `10.42.0.0/24` va consentita in `host-setup.sh`. Link-local non provato |
+| staccare il cavo con il wifi attivo, e il contrario | HP Pavilion dv6700 | 2026-12-18 | OK | sul wifi in 3 s; cavo riattaccato: torna sul cavo dopo 1 s di interruzione |
+| blocco e sblocco dell'host | HP Pavilion dv6700 | 2026-12-18 | OK | blocco automatico di 25 min: riprova ogni ~15 s, si ricollega allo sblocco. Cursore e fluidità non verificati |
+| webcam visibile sull'host | HP Pavilion dv6700 | 2026-12-18 | OK | nodo PipeWire "HP Webcam" |
+| voce di boot "Safe graphics" (`pixman`) | HP Pavilion dv6700 | 2026-12-18 | OK | riproduzione video simile alla voce normale |
+| tempo dall'accensione allo schermo | HP Pavilion dv6700 | 2026-12-18 | 51,5 s | 11 s fino al menu di boot, 40,5 s dal menu al display collegato |
+| host trovato via mDNS (`<host>.local`) | HP Pavilion dv6700 | 2026-12-18 | OK | nessun `SD_HOST_ADDR` sulla chiavetta |
+| uso della CPU durante la decodifica | HP Pavilion dv6700 | 2026-12-18 | OK | YouTube a schermo intero abbastanza fluido; Core 2 Duo T8100 all'80-90%, 22,5 Mbit/s di media sul cavo |
+| decodifica hardware VAAPI attiva | HP Pavilion dv6700 | 2026-12-18 | n/a | GeForce 8400M GS (G86M) con nouveau: manca il firmware VP2, che non è ridistribuibile |
+| wifi su chip senza firmware | HP Pavilion dv6700 | 2026-12-18 | n/a | questo portatile ha una Intel 3945ABG |
+| chiudere il coperchio non sospende | HP Pavilion dv6700 | 2026-12-18 | OK | sessione non interrotta |
