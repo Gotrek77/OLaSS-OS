@@ -119,6 +119,9 @@ check "desktop shown again after reconnecting" shows_desktop
 vmsh 3 '' >/dev/null
 root_pw=$(vmsh 2 'echo "ROOTPW $(sed -n "s/^root:\([^:]*\):.*/\1/p" /etc/shadow)"' | grep -x 'ROOTPW .*' || true)
 check "root password locked ($root_pw)" '[ "$root_pw" = "ROOTPW *" ]'
+# The password goes to FreeRDP on stdin: its command line, readable with ps, holds nothing else.
+rdp_cmd=$(vmsh 2 'echo "RDPCMD $(ps -o args | grep "^xfreerdp3" | head -n 1)"' | grep '^RDPCMD ' || true)
+check "FreeRDP command line without the password ($rdp_cmd)" '[ "$rdp_cmd" = "RDPCMD xfreerdp3 /args-from:stdin" ]'
 echo "Screenshots: $BUILD_DIR/vmtest-$RUN-*.png (connected/reconnected = desktop, reconnecting = status text)"
 if [ "$KEEP" = 1 ]; then
     echo "VM running (PID $QPID, QMP $QMP). Press Enter to print FreeRDP exit codes and stop it."
