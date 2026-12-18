@@ -18,7 +18,9 @@ all'avvio Debug, vedi sotto).
 
 ## Requisiti dell'host
 
-- GNOME su Wayland con `gnome-remote-desktop` (`grdctl`), NetworkManager (`nmcli`), `openssl`.
+- GNOME 51 o successivo su Wayland, con `gnome-remote-desktop` 51 (`grdctl`), NetworkManager (`nmcli`),
+  `openssl`. Provato con GNOME 51.2 e `gnome-remote-desktop` 51.1; versioni precedenti potrebbero
+  funzionare ma non sono state provate.
 - `ufw` attivo con policy `deny (incoming)` (`host-setup.sh` si ferma se non lo è).
 - Nome host di sole lettere minuscole, cifre e `-` (es. `mydesktop`): la chiavetta lo cerca come
   `<nomehost>.local` via mDNS (avahi), quindi mDNS deve funzionare sulla rete.

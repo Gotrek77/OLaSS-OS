@@ -18,7 +18,9 @@ boot, see below).
 
 ## Host requirements
 
-- GNOME on Wayland with `gnome-remote-desktop` (`grdctl`), NetworkManager (`nmcli`), `openssl`.
+- GNOME 51 or later on Wayland, with `gnome-remote-desktop` 51 (`grdctl`), NetworkManager (`nmcli`),
+  `openssl`. Tested with GNOME 51.2 and `gnome-remote-desktop` 51.1; older versions may work but
+  have not been tried.
 - `ufw` active with the `deny (incoming)` policy (`host-setup.sh` stops if it is not).
 - A host name made only of lowercase letters, digits and `-` (e.g. `mydesktop`): the stick looks it up
   as `<hostname>.local` via mDNS (avahi), so mDNS must work on the network.
