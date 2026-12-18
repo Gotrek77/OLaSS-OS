@@ -222,8 +222,6 @@ modalità view-only (niente tastiera né mouse).
 - `lang/` — cataloghi dei messaggi (un file per lingua) e il loro caricatore
 - `stick/` — contenuto della chiavetta (apkovl, `sd-client`, rete, voci di boot)
 - `tests/` — test unitari in shell
-- `docs/superpowers/specs/` — spec di design (in italiano: `*.it.md`), scritta quando il progetto si
-  chiamava SecondDisplayOS
 
 Il prefisso `sd` (`sd-client`, `sd.conf`, `SD_*`) sta per "second display", il primo nome del progetto.
 

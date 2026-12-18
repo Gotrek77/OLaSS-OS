@@ -2,10 +2,10 @@
 
 # Real hardware checklist
 
-Level 3 of the verification (spec `docs/superpowers/specs/2026-12-16-seconddisplay-design.md` §7.3).
+Level 3 of the verification, after the unit tests and `test-vm.sh`: what only a real laptop can show.
 "Done" criterion: checklist complete on at least one old laptop.
 
-## List (spec §7.3, verbatim)
+## List
 
 - [ ] ethernet through a router
 - [ ] ethernet with a direct cable (link-local)

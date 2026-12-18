@@ -2,10 +2,10 @@
 
 # Checklist hardware reale
 
-Livello 3 della verifica (spec `docs/superpowers/specs/2026-12-16-seconddisplay-design.it.md` §7.3).
+Livello 3 della verifica, dopo i test unitari e `test-vm.sh`: quello che solo un portatile vero può mostrare.
 Criterio di "finito": checklist completa su almeno un portatile vecchio.
 
-## Lista (spec §7.3, testuale)
+## Lista
 
 - [ ] ethernet tramite router
 - [ ] ethernet con cavo diretto (link-local)

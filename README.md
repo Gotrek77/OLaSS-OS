@@ -219,8 +219,6 @@ keyboard or mouse) remain as protection.
 - `lang/` — message catalogs (one file per language) and their loader
 - `stick/` — the stick's content (apkovl, `sd-client`, network, boot entries)
 - `tests/` — unit tests in shell
-- `docs/superpowers/specs/` — design spec (Italian version: `*.it.md`), written when the project was
-  called SecondDisplayOS
 
 The `sd` prefix (`sd-client`, `sd.conf`, `SD_*`) stands for "second display", the project's first name.
 
