@@ -95,6 +95,13 @@ assert_contains "$out" "DRY: systemctl --user restart gnome-remote-desktop" "rot
 # NM failure is not fatal and sd.conf is still written (stubbed real run, all tools faked)
 fb="$d/fakebin"; fh="$d/fakehome"; mkdir -p "$fb"
 for t in sudo grdctl gsettings systemctl uname; do printf '#!/bin/sh\n[ "$(basename "$0")" = uname ] && echo mydesktop\ncase "$*" in *"status verbose"*) echo "Default: deny (incoming)" ;; esac\nexit 0\n' > "$fb/$t"; chmod +x "$fb/$t"; done
+# grdctl logs its arguments and, for set-credentials, what it reads on stdin
+cat > "$fb/grdctl" <<EOF
+#!/bin/sh
+echo "\$*" >> "$d/grdctl.args"
+case "\$*" in "rdp set-credentials "*) cat > "$d/grdctl.stdin" ;; esac
+exit 0
+EOF
 case $(cat "$ROOT/host/host-setup.sh") in *"$(printf '%s' '$(hostname')"*) _t_ko "host name from uname -n, not hostname (inetutils)" ;; *) _t_ok ;; esac
 cat > "$fb/nmcli" <<'NM'
 #!/bin/sh
@@ -121,6 +128,10 @@ rm "$fh/.config/olass/sd.conf"
 out=$(PATH="$fb:$PATH" HOME="$fh" XDG_CONFIG_HOME= XDG_DATA_HOME= sh "$ROOT/host/host-setup.sh" --lan 192.168.1.0/24@wlan0 2>&1)
 assert_eq "$fp1" "$(sed -n 's/^SD_CERT_SHA256=//p' "$fh/.config/olass/sd.conf")" "re-run without conf reuses cert"
 assert_status 0 "re-run writes a valid conf with new password" -- sd_conf_load "$fh/.config/olass/sd.conf"
+# The password reaches grdctl on stdin: on its command line, any local user could read it with ps.
+pw=$(sed -n 's/^SD_PASS=//p' "$fh/.config/olass/sd.conf")
+case $(cat "$d/grdctl.args") in *"$pw"*) _t_ko "password not on grdctl's command line" ;; *) _t_ok ;; esac
+assert_eq "$pw" "$(cat "$d/grdctl.stdin" 2>/dev/null)" "password given to grdctl on stdin"
 assert_status 1 "bad --lan aborts" -- env HOME="$d/home" sh "$ROOT/host/host-setup.sh" --dry-run --lan 0.0.0.0/0@eth0
 case $out in *"0.0.0.0/0"*) _t_ko "never allow everything" ;; *) _t_ok ;; esac
 [ ! -e "$d/home/.config/olass/sd.conf" ] && _t_ok || _t_ko "dry-run writes nothing"

@@ -98,7 +98,9 @@ run grdctl rdp set-tls-key "$KEY"
 if [ "$DRY" = 1 ]; then  # A dry run never prints the real password.
     echo "DRY: grdctl rdp set-credentials $RDP_USER ********"
 else
-    grdctl rdp set-credentials "$RDP_USER" "$PASS"
+    # On stdin, not on the command line, where any local user could read it
+    # with ps; printf is a shell builtin, so it never shows up there either.
+    printf '%s\n' "$PASS" | grdctl rdp set-credentials "$RDP_USER"
 fi
 run grdctl rdp enable-view-only
 run gsettings set org.gnome.desktop.remote-desktop.rdp screen-share-mode extend
