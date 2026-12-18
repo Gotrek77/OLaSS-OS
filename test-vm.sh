@@ -4,7 +4,8 @@
 #   --keep      after the checks leave the VM connected until Enter, then print FreeRDP's exit codes
 #               (user-assisted checks: host screen lock, audio). VM root shell: serial socket build/vmtest.serial
 #   --bad-cert  stick configured with a wrong certificate fingerprint: it must show the status screen,
-#               run FreeRDP once (exit 143) and never create a virtual monitor. grd is not stopped.
+#               keep retrying FreeRDP slowly, every attempt exiting 143, and never create a virtual
+#               monitor. grd is not stopped.
 # Warning: the VM serial shell and its log (build/vmtest-serial.log, kept only with --keep) can expose
 # the RDP password (e.g. `ps` output). Screenshots: build/vmtest-<run>-*.png, latest copied to vmtest-*.png.
 #
@@ -83,7 +84,8 @@ if [ "$BADCERT" = 1 ]; then
     vmsh 3 root >/dev/null
     codes=$(vmsh 2 'echo "CODES $(grep -c "freerdp exit" /var/log/messages) $(grep -c "freerdp exit 143" /var/log/messages)"' |
         grep -x 'CODES [0-9]* [0-9]*' || true)
-    check "FreeRDP ran once and exited 143 ($codes)" '[ "$codes" = "CODES 1 1" ]'
+    # Every attempt, however many, must have stopped at the TLS check.
+    check "FreeRDP exited 143 every time ($codes)" '[ -n "$codes" ] && set -- $codes && [ "$2" -ge 1 ] && [ "$2" = "$3" ]'
     echo "Screenshot: $BUILD_DIR/vmtest-$RUN-badcert.png (Host certificate changed)"
     [ "$fails" -eq 0 ]
     exit

@@ -7,9 +7,9 @@
 # to the status file (shown by sd-status under FreeRDP's window) and waits
 # before the next round. The wait depends on the state: short when the host
 # is unreachable, long after a wrong password, exponential backoff for
-# generic disconnections. On a certificate mismatch we stop for good: either
-# the host was set up again, or somebody is impersonating it, and in both
-# cases retrying cannot help.
+# generic disconnections, slow after a certificate mismatch: either the host
+# was set up again, or somebody is impersonating it, and the message stays
+# on screen while we keep trying in case it was the latter.
 #
 # Every external command is behind an SD_* variable, so tests can replace
 # FreeRDP, the resolver and sleep with stubs and drive the loop by hand.
@@ -70,6 +70,5 @@ while more_rounds; do
     [ $(( $(date +%s) - started )) -gt "$HEALTHY_SESSION_SECS" ] && backoff=0
     backoff=$(sd_next_backoff "$backoff")
     delay=$(sd_retry_delay "$state" "$backoff")
-    [ "$delay" = stop ] && idle_forever
     "$SLEEP" "$delay"
 done

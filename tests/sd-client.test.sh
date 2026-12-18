@@ -29,8 +29,11 @@ assert_eq 60 "$(cat "$d/sleeps")" "auth failure waits 60s"
 assert_contains "$(cat "$d/status")" "Wrong RDP password" "auth message shown"
 assert_eq "-t sd-client freerdp exit 134" "$(cat "$d/log")" "raw FreeRDP exit code logged"
 
-echo 143 > "$d/rc"; : > "$d/args"; run 3
-assert_eq 1 "$(wc -l < "$d/args" | tr -d ' ')" "cert mismatch: FreeRDP started once, never retried"
+# A certificate mismatch is retried slowly, not given up: anybody on the LAN
+# can answer mDNS for the host once, and must not park the stick until reboot.
+echo 143 > "$d/rc"; : > "$d/args"; : > "$d/sleeps"; run 3
+assert_eq 3 "$(wc -l < "$d/args" | tr -d ' ')" "cert mismatch: FreeRDP retried every round"
+assert_eq "60 60 60" "$(paste -sd' ' "$d/sleeps")" "cert mismatch retried every 60s"
 assert_contains "$(cat "$d/status")" "certificate changed" "cert message shown"
 
 printf '#!/bin/sh\nexit 0\n' > "$d/resolve"; : > "$d/args"; : > "$d/sleeps"; run 2

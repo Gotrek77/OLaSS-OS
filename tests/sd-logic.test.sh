@@ -17,7 +17,7 @@ assert_eq disconnected "$(sd_classify_exit 137)" "killed/unknown = disconnected"
 assert_eq disconnected "$(sd_classify_exit 147)" "session inhibited (host locked) = disconnected"
 
 assert_eq 60   "$(sd_retry_delay auth 8)"         "auth retries every 60s"
-assert_eq stop "$(sd_retry_delay cert 2)"         "cert stops"
+assert_eq 60 "$(sd_retry_delay cert 2)"           "cert retried slowly"
 assert_eq 3    "$(sd_retry_delay unreachable 8)"  "unreachable 3s"
 assert_eq 8    "$(sd_retry_delay disconnected 8)" "disconnected uses backoff"
 

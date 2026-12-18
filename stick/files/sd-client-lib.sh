@@ -68,13 +68,15 @@ sd_classify_exit() {
     esac
 }
 
-# Seconds to wait before retrying from STATE, given the current BACKOFF, or
-# "stop". A wrong password will not fix itself (it takes a new stick), so it
-# is retried only slowly.
+# Seconds to wait before retrying from STATE, given the current BACKOFF. A
+# wrong password will not fix itself (it takes a new stick), so it
+# is retried only slowly. A wrong certificate is retried slowly too, never
+# given up: it may be somebody on the LAN answering mDNS for the host, and
+# stopping would let one forged answer park the stick until reboot. The pin
+# still holds, so the password is never sent to the impostor.
 sd_retry_delay() {
     case $1 in
-        auth)        echo "$SD_RETRY_AUTH" ;;
-        cert)        echo stop ;;
+        auth|cert)   echo "$SD_RETRY_AUTH" ;;
         unreachable) echo "$SD_RETRY_SHORT" ;;
         *)           echo "$2" ;;
     esac
