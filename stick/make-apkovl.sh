@@ -13,7 +13,7 @@ KEY_PUB=${KEY_PUB:-$ROOT/keys/sd-repo.rsa.pub}
 F=$ROOT/stick/files
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 cp -a "$ROOT/stick/overlay/." "$t/"
-mkdir -p "$t/etc/apk/keys" "$t/etc/greetd" "$t/etc/init.d" "$t/etc/conf.d" "$t/etc/local.d" \
+mkdir -p "$t/etc/apk/keys" "$t/etc/greetd" "$t/etc/init.d" "$t/etc/conf.d" "$t/etc/local.d" "$t/etc/sysctl.d" \
          "$t/usr/bin" "$t/usr/lib/olass/lang"
 cp "$KEY_PUB" "$t/etc/apk/keys/sd-repo.rsa.pub"
 install -m 644 "$F/greetd.toml" "$t/etc/greetd/config.toml"
@@ -23,6 +23,8 @@ install -m 755 "$F/zcip.script" "$F/udhcpc-ll.script" "$t/usr/lib/olass/"
 install -m 644 "$F/sd-client-lib.sh" "$F/sd-net-lib.sh" "$F/sd-toram-lib.sh" "$t/usr/lib/olass/"
 install -m 644 "$ROOT/lang/i18n.sh" "$ROOT"/lang/*.lang "$t/usr/lib/olass/lang/"
 install -m 644 "$ROOT/VERSION" "$t/usr/lib/olass/VERSION"
+# Nothing on a kiosk needs the magic SysRq keys or kernel addresses: off.
+printf 'kernel.sysrq = 0\nkernel.kptr_restrict = 1\n' > "$t/etc/sysctl.d/olass.conf"
 # dropbear (SSH) runs only on the Debug boot, see sd-user.start below; -s
 # turns password logins off, so only a key from write-stick.sh gets in.
 printf 'DROPBEAR_OPTS="-s"\n' > "$t/etc/conf.d/dropbear"
@@ -43,6 +45,10 @@ if grep -qw sd.debug /proc/cmdline; then
     fi
 else
     sed -i '/^tty[1-6]::/d' /etc/inittab
+    # The avahi package advertises SSH over mDNS, which only the Debug
+    # boot runs: on a normal boot the ad would point at a closed port.
+    rm -f /etc/avahi/services/ssh.service /etc/avahi/services/sftp-ssh.service
+    avahi-daemon -r 2>/dev/null
 fi
 kill -HUP 1
 # Move the modloop to RAM in the background, so that the stick can be

@@ -56,15 +56,25 @@ printf '::sysinit:/sbin/openrc sysinit\ntty1::respawn:/sbin/getty 38400 tty1\ntt
 printf '#!/bin/sh\necho "$*" >> "%s/killed"\n' "$it" > "$it/kill"; chmod +x "$it/kill"
 runus() {   # CMDLINE: run sd-user.start with paths pointed at $it
     cp "$it/inittab.orig" "$it/inittab"; echo "$1" > "$it/cmdline"; : > "$it/killed"
-    echo "$us" | sed "s|/proc/cmdline|$it/cmdline|; s|/etc/inittab|$it/inittab|g; s|kill -HUP 1|$it/kill -HUP 1|; s|/usr/bin/sd-toram|true|" | sh
+    mkdir -p "$it/avahi"; : > "$it/avahi/ssh.service"; : > "$it/avahi/sftp-ssh.service"; : > "$it/avahi/other.service"
+    echo "$us" | sed "s|/proc/cmdline|$it/cmdline|; s|/etc/inittab|$it/inittab|g; s|kill -HUP 1|$it/kill -HUP 1|; s|/usr/bin/sd-toram|true|; s|/etc/avahi/services|$it/avahi|g; s|avahi-daemon -r|true|" | sh
 }
 runus "BOOT_IMAGE=vmlinuz quiet"
 assert_eq "::sysinit:/sbin/openrc sysinit
 ttyS0::respawn:/sbin/getty -L 0 ttyS0 vt100" "$(cat "$it/inittab")" "normal boot: only ttyS0 getty left"
 assert_eq "-HUP 1" "$(cat "$it/killed")" "init re-reads inittab"
+# No SSH on a normal boot, so avahi must not advertise it either.
+assert_eq "other.service" "$(ls "$it/avahi")" "normal boot: ssh services not advertised over mDNS"
+assert_contains "$us" "avahi-daemon -r" "avahi reloads its services"
 runus "quiet sd.debug"
+assert_eq "other.service sftp-ssh.service ssh.service" "$(ls "$it/avahi" | paste -sd' ')" "debug boot: ssh still advertised"
 assert_contains "$(cat "$it/inittab")" "tty1::respawn:/bin/login -f root" "debug boot: root on tty1"
 assert_contains "$(cat "$it/inittab")" "tty6::respawn:/sbin/getty" "debug boot: other gettys kept"
+# Kernel hardening that costs nothing on a kiosk: no magic SysRq keys from
+# the keyboard, no kernel addresses for the kiosk user.
+sc=$(tar -xzOf "$d/o.tar.gz" etc/sysctl.d/olass.conf 2>/dev/null)
+assert_contains "$sc" "kernel.sysrq = 0" "SysRq disabled"
+assert_contains "$sc" "kernel.kptr_restrict = 1" "kernel pointers hidden"
 # Releases: VERSION is semver, and the stick carries it for the status screen.
 v=$(cat "$ROOT/VERSION" 2>/dev/null)
 case $v in [0-9]*.[0-9]*.[0-9]*) _t_ok ;; *) _t_ko "VERSION is MAJOR.MINOR.PATCH ([$v])" ;; esac
