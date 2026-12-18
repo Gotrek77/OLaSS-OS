@@ -3,12 +3,31 @@
 #
 # While FreeRDP is connected it covers the whole screen, so sd-status, which
 # also shows the note, is not visible. cage always puts the newest window on
-# top: we wait for the note to appear, then open a foot window of our own
-# with it for a few seconds. When we exit, the window closes and the
-# extended screen is back.
-NOTE=/run/sd-toram/note
+# top: we open a foot window of our own with the note for a few seconds, and
+# when we exit it closes and the extended screen is back.
+#
+# The note often appears before FreeRDP has connected (the copy to RAM can
+# beat the first attempt), and a popup shown then would be covered by
+# FreeRDP's window a moment later and never seen. So we also wait for one
+# FreeRDP process to stay alive STABLE_S seconds, longer than a failed
+# attempt lasts: by then its window is up and ours lands on top of it.
+NOTE=${SD_NOTE_FILE:-/run/sd-toram/note}
+FREERDP_NAME=${SD_FREERDP_NAME:-xfreerdp3}
+SLEEP=${SD_SLEEP:-sleep}
+FOOT=${SD_FOOT:-foot}
 SHOW_S=4
 POLL_S=2
-while [ ! -s "$NOTE" ]; do sleep "$POLL_S"; done
-exec foot -o font=monospace:size=28 sh -c \
+STABLE_S=${SD_STABLE_S:-15}
+
+while [ ! -s "$NOTE" ]; do "$SLEEP" "$POLL_S"; done
+prev="" alive=0
+while [ "$alive" -lt "$STABLE_S" ]; do
+    "$SLEEP" "$POLL_S"
+    pid=$(pgrep -x "$FREERDP_NAME" | head -n 1)
+    if [ -n "$pid" ] && [ "$pid" = "$prev" ]; then alive=$((alive + POLL_S)); else alive=0; fi
+    prev=$pid
+done
+# sd-toram deletes the note when the stick is pulled out: nothing to say then.
+[ -s "$NOTE" ] || exit 0
+exec "$FOOT" -o font=monospace:size=28 sh -c \
     'printf "\033[?25l\033[2J\033[H\n\n\n   OLaSS-OS\n\n   %s\n" "$(cat "$1")"; sleep "$2"' sh "$NOTE" "$SHOW_S"
