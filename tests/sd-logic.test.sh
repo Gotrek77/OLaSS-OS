@@ -38,11 +38,13 @@ case $a in *rdpecam*) _t_ko "no camera without video device" ;; *) _t_ok ;; esac
 assert_contains "$(sd_freerdp_args 192.168.1.x "$d")" "/dvc:rdpecam" "camera when /dev/video* exists"
 # the whole argv, with fake credentials
 FAKEFP=$(printf 'a%.0s' $(seq 64))
-assert_eq "/v:192.168.1.x /u:olass /p:Abcdefghijklmnop /cert:fingerprint:sha256:$FAKEFP /f +gfx /gfx:AVC420 /audio-mode:2 -clipboard /dvc:rdpecam " \
-    "$(sd_freerdp_args 192.168.1.x "$d")" "full argv with a camera"
+# one argument per line, as FreeRDP's /args-from:stdin reads them
+assert_eq "/v:192.168.1.x /u:olass /p:Abcdefghijklmnop /cert:fingerprint:sha256:$FAKEFP /f +gfx /gfx:AVC420 /audio-mode:2 -clipboard /dvc:rdpecam" \
+    "$(sd_freerdp_args 192.168.1.x "$d" | paste -sd' ' -)" "full argv with a camera"
+assert_eq 10 "$(sd_freerdp_args 192.168.1.x "$d" | wc -l | tr -d ' ')" "one argument per line"
 rm "$d/video0"
-assert_eq "/v:192.168.1.x /u:olass /p:Abcdefghijklmnop /cert:fingerprint:sha256:$FAKEFP /f +gfx /gfx:AVC420 /audio-mode:2 -clipboard " \
-    "$(sd_freerdp_args 192.168.1.x "$d")" "full argv without a camera"
+assert_eq "/v:192.168.1.x /u:olass /p:Abcdefghijklmnop /cert:fingerprint:sha256:$FAKEFP /f +gfx /gfx:AVC420 /audio-mode:2 -clipboard" \
+    "$(sd_freerdp_args 192.168.1.x "$d" | paste -sd' ' -)" "full argv without a camera"
 
 # sd_has_ipv4: any IPv4 address outside lo, link-local included (direct cable: no DHCP, no route)
 ipb=$(test_tmpdir)

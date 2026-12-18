@@ -57,8 +57,7 @@ while more_rounds; do
     if [ -z "$addr" ]; then status searching; "$SLEEP" "$SD_RETRY_SHORT"; continue; fi
     status connecting
     started=$(date +%s)
-    # shellcheck disable=SC2046  # args are validated tokens without spaces
-    "$FREERDP" $(sd_freerdp_args "$addr" "$DEV_DIR") </dev/null >/dev/null 2>&1
+    sd_freerdp_args "$addr" "$DEV_DIR" | "$FREERDP" /args-from:stdin >/dev/null 2>&1
     rc=$?
     # The raw exit code goes to the system log, where the Debug console and
     # test-vm.sh can see it: the screen only shows the state.

@@ -92,7 +92,7 @@ sd_message() {
     esac
 }
 
-# Print FreeRDP's arguments, space separated, for host address $1; $2 is
+# Print FreeRDP's arguments, one per line, for host address $1; $2 is
 # where video devices live (/dev on the stick). A webcam, if present, is
 # offered to the host through the rdpecam channel.
 #
@@ -101,12 +101,11 @@ sd_message() {
 # fingerprint during the TLS handshake and quits (exit 143) before it sends
 # the password.
 #
-# shortcut: the password is on FreeRDP's command line, so it is visible in
-# ps. The stick's only users are root and the kiosk user running FreeRDP
-# itself; FreeRDP's /from-stdin would avoid it, if it ever matters.
+# They go to FreeRDP on stdin (/args-from:stdin), never on its command line,
+# where anybody could read the password with ps. Every value was validated
+# by sd_conf_load, so none holds a newline that could split a line in two.
 sd_freerdp_args() {
-    printf '%s ' "/v:$1" "/u:$SD_USER" "/p:$SD_PASS" \
+    printf '%s\n' "/v:$1" "/u:$SD_USER" "/p:$SD_PASS" \
         "/cert:fingerprint:sha256:$SD_CERT_SHA256" /f +gfx /gfx:AVC420 /audio-mode:2 -clipboard
-    for _v in "$2"/video*; do [ -e "$_v" ] && { printf '%s ' /dvc:rdpecam; break; }; done
-    echo
+    for _v in "$2"/video*; do [ -e "$_v" ] && { echo /dvc:rdpecam; break; }; done
 }

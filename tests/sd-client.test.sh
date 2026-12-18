@@ -4,10 +4,10 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 d=$(test_tmpdir)
 FP=$(printf 'b%.0s' $(seq 64))
 printf 'SD_HOST=mydesktop\nSD_USER=u\nSD_PASS=Abcdefghijklmnop\nSD_CERT_SHA256=%s\n' "$FP" > "$d/sd.conf"
-# fake FreeRDP: exits with the code in $d/rc, logs its args
+# fake FreeRDP: exits with the code in $d/rc, logs its args and what it reads on stdin
 cat > "$d/freerdp" <<EOT
 #!/bin/sh
-echo "\$*" >> "$d/args"; exit \$(cat "$d/rc")
+echo "\$*" >> "$d/args"; cat > "$d/stdin"; exit \$(cat "$d/rc")
 EOT
 printf '#!/bin/sh\necho "$1" >> "%s/sleeps"\n' "$d" > "$d/sleep"
 printf '#!/bin/sh\necho 192.0.2.10\n' > "$d/resolve"
@@ -22,7 +22,11 @@ mkdir "$d/dev"
 echo 1 > "$d/rc"; : > "$d/sleeps"; run 3
 assert_eq "2 4 8" "$(paste -sd' ' "$d/sleeps")" "server disconnects back off 2 4 8"
 assert_contains "$(cat "$d/status")" "reconnecting" "status says reconnecting"
-assert_contains "$(cat "$d/args")" "/v:192.0.2.10" "resolved address used"
+assert_contains "$(cat "$d/stdin")" "/v:192.0.2.10" "resolved address used"
+# Everything goes on stdin, the password included: FreeRDP's command line is
+# readable by anybody with ps.
+assert_eq "/args-from:stdin" "$(sed -n 1p "$d/args")" "FreeRDP's command line holds only /args-from:stdin"
+assert_contains "$(cat "$d/stdin")" "/p:Abcdefghijklmnop" "password given on stdin"
 
 echo 134 > "$d/rc"; : > "$d/sleeps"; run 1
 assert_eq 60 "$(cat "$d/sleeps")" "auth failure waits 60s"
@@ -54,7 +58,7 @@ assert_contains "$(cat "$d/status")" "No network" "no network message shown"
 echo SD_HOST_ADDR=192.0.2.10 >> "$d/sd.conf"; : > "$d/args"; run 1
 assert_eq 0 "$(wc -l < "$d/args" | tr -d ' ')" "no network: fixed address not tried either"
 rm "$d/nonet"; echo 1 > "$d/rc"; run 1
-assert_contains "$(cat "$d/args")" "/v:192.0.2.10" "network back: connects"
+assert_contains "$(cat "$d/stdin")" "/v:192.0.2.10" "network back: connects"
 
 echo 'SD_HOST=bad host' > "$d/sd.conf"; run 1
 assert_contains "$(cat "$d/status")" "Invalid stick configuration" "bad config shown, no crash"
