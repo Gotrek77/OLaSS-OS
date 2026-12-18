@@ -104,8 +104,11 @@ sd_message() {
 # They go to FreeRDP on stdin (/args-from:stdin), never on its command line,
 # where anybody could read the password with ps. Every value was validated
 # by sd_conf_load, so none holds a newline that could split a line in two.
+# With stdin a pipe, FreeRDP would wait forever on its "trust this
+# certificate?" question after a mismatch: "deny" makes it refuse and exit
+# 143 at once, as it used to with stdin on /dev/null.
 sd_freerdp_args() {
     printf '%s\n' "/v:$1" "/u:$SD_USER" "/p:$SD_PASS" \
-        "/cert:fingerprint:sha256:$SD_CERT_SHA256" /f +gfx /gfx:AVC420 /audio-mode:2 -clipboard
+        "/cert:deny,fingerprint:sha256:$SD_CERT_SHA256" /f +gfx /gfx:AVC420 /audio-mode:2 -clipboard
     for _v in "$2"/video*; do [ -e "$_v" ] && { echo /dvc:rdpecam; break; }; done
 }

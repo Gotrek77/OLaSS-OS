@@ -30,7 +30,7 @@ d=$(test_tmpdir)
 SD_USER=olass SD_PASS=Abcdefghijklmnop SD_CERT_SHA256=$(printf 'a%.0s' $(seq 64))
 a=$(sd_freerdp_args 192.168.1.x "$d")
 assert_contains "$a" "/v:192.168.1.x" "address"
-assert_contains "$a" "/cert:fingerprint:sha256:aaaa" "pinned fingerprint"
+assert_contains "$a" "/cert:deny,fingerprint:sha256:aaaa" "pinned fingerprint, mismatch refused without asking"
 assert_contains "$a" "/audio-mode:2" "no audio (echo seen with -sound only)"
 assert_contains "$a" "/f" "fullscreen"
 case $a in *rdpecam*) _t_ko "no camera without video device" ;; *) _t_ok ;; esac
@@ -39,11 +39,11 @@ assert_contains "$(sd_freerdp_args 192.168.1.x "$d")" "/dvc:rdpecam" "camera whe
 # the whole argv, with fake credentials
 FAKEFP=$(printf 'a%.0s' $(seq 64))
 # one argument per line, as FreeRDP's /args-from:stdin reads them
-assert_eq "/v:192.168.1.x /u:olass /p:Abcdefghijklmnop /cert:fingerprint:sha256:$FAKEFP /f +gfx /gfx:AVC420 /audio-mode:2 -clipboard /dvc:rdpecam" \
+assert_eq "/v:192.168.1.x /u:olass /p:Abcdefghijklmnop /cert:deny,fingerprint:sha256:$FAKEFP /f +gfx /gfx:AVC420 /audio-mode:2 -clipboard /dvc:rdpecam" \
     "$(sd_freerdp_args 192.168.1.x "$d" | paste -sd' ' -)" "full argv with a camera"
 assert_eq 10 "$(sd_freerdp_args 192.168.1.x "$d" | wc -l | tr -d ' ')" "one argument per line"
 rm "$d/video0"
-assert_eq "/v:192.168.1.x /u:olass /p:Abcdefghijklmnop /cert:fingerprint:sha256:$FAKEFP /f +gfx /gfx:AVC420 /audio-mode:2 -clipboard" \
+assert_eq "/v:192.168.1.x /u:olass /p:Abcdefghijklmnop /cert:deny,fingerprint:sha256:$FAKEFP /f +gfx /gfx:AVC420 /audio-mode:2 -clipboard" \
     "$(sd_freerdp_args 192.168.1.x "$d" | paste -sd' ' -)" "full argv without a camera"
 
 # sd_has_ipv4: any IPv4 address outside lo, link-local included (direct cable: no DHCP, no route)
