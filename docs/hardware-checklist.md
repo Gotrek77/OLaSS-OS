@@ -24,7 +24,7 @@ Added items (not covered by the VM):
 - [ ] wifi on chips without firmware in the modloop (Broadcom b43/wl, Intel ipw2x00): note it if it does not work
 - [ ] the power button switches the laptop off
 - [ ] closing the lid does not suspend the laptop
-- [ ] the status screen shows the name with the version (`OLaSS-OS 0.1.0`), the same as `VERSION`
+- [ ] the status screen shows the name with the version (`OLaSS-OS` followed by the content of `VERSION`)
 
 To be noted along the way (known points):
 

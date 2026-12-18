@@ -123,7 +123,7 @@ Shown in the stick's language; the English text is listed here.
 | Host locked or disconnected — reconnecting… | session dropped, host screen locked, grd stopped, or no answer at all (a LAN that is not allowed is silently dropped by `ufw` → timeout) | unlock the host; if it never connects, is the LAN among those allowed in `host-setup.sh`? Reconnects by itself (waits 2 → 4 → 8 → 15 s) |
 | Host *host* unreachable — retrying… | connection actively refused: usually grd stopped or refusing | is grd running on the host (`systemctl --user status gnome-remote-desktop`)? Retries every 3 s |
 | Wrong RDP password — write the stick again | credentials changed on the host | write the stick again with `write-stick.sh`. Retries every 60 s |
-| Host certificate changed — write the stick again | the host does not have the expected certificate (rotation, or a different host) | **stops**: write the stick again and reboot |
+| Host certificate changed — write the stick again | the host does not have the expected certificate (rotation, a different host, or somebody on the LAN impersonating it) | write the stick again. Retries every 60 s, never sending the password to a host with another certificate |
 | Invalid stick configuration — write it again | `sd.conf` missing or malformed | run `host-setup.sh` again if needed, then write the stick again |
 
 ## Languages
@@ -145,7 +145,7 @@ translate the text after each `=`, then rebuild the image (`./build-stick.sh`) a
 ```sh
 sh tests/run.sh               # unit tests, no dependencies
 sh test-vm.sh [--keep]        # integration: the image in QEMU against the host's real grd
-sh test-vm.sh --bad-cert      # wrong certificate fingerprint: the stick must stop
+sh test-vm.sh --bad-cert      # wrong certificate fingerprint: the stick must never connect
 ```
 
 `test-vm.sh` needs `host-setup.sh` already done and an active GNOME session; it stops and restarts
@@ -182,10 +182,35 @@ watch:
   stick's only users are root and the kiosk user).
 - `host-setup.sh` replaces any RDP credentials and certificate already set in GNOME Remote Desktop.
 - Anyone on the LAN can answer the stick's mDNS lookup. The pinned certificate stops FreeRDP before it
-  sends the password, but the stick then shows "Host certificate changed" and stops retrying until it
-  is rebooted.
+  sends the password; meanwhile the stick shows "Host certificate changed" and tries again every 60 s.
+- **View-only does not cover the clipboard.** Whoever has the stick's credentials (a lost stick) and is
+  on an allowed network can connect with any RDP client and **read and write the host's clipboard**,
+  and hear the host's audio. GNOME Remote Desktop has no setting to turn the clipboard off. The stick
+  itself never asks for the clipboard (`-clipboard`), and the attacker gets a new, empty virtual
+  monitor of its own rather than your main screen: an extra monitor appearing in GNOME's display
+  settings is the sign. A lost stick means `host-setup.sh --rotate`, now.
 
-The pinned certificate, the random 32-character password and view-only mode remain as protection.
+The pinned certificate, the random 32-character password, the firewall and view-only mode (no
+keyboard or mouse) remain as protection.
+
+## Known limits
+
+- **Windows go back to the main screen** whenever the session drops (host locked, network change):
+  every reconnection creates a new virtual monitor, which GNOME does not recognise as the old one.
+  Drag them back.
+- **The host's automatic screen lock** ends the session: with GNOME's default, the second screen goes
+  blank after 5 minutes without keyboard or mouse on the host, even while you are watching it.
+  If that is a problem, raise the delay in GNOME's Power settings, or
+  `gsettings set org.gnome.desktop.session idle-delay 900` (seconds).
+- **Alt+Tab lists the windows of every monitor**, the second screen included: that is GNOME. Click a
+  window to bring it forward on its own screen, or use a GNOME extension that limits the switcher to
+  the current monitor.
+- **The stick talks to one network at a time** (the cable if it has a link, otherwise the wifi). The
+  host's firewall must allow the network of that path: a cable plugged straight into the host's port
+  shared by NetworkManager ("shared", `10.42.0.0/24`) needs that network chosen in `host-setup.sh`,
+  otherwise the stick shows "Host locked or disconnected" forever.
+- On the test laptop (4 GB), FreeRDP grew to about 1.7 GB of memory after a few minutes of full-screen
+  video. A laptop with 2 GB may run out of memory: to be measured.
 
 ## Layout
 

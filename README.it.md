@@ -123,7 +123,7 @@ Mostrati nella lingua della chiavetta; qui il testo italiano.
 | Host bloccato o disconnesso — riconnessione… | sessione caduta, schermo dell'host bloccato, grd fermo, oppure nessuna risposta (una LAN non consentita viene scartata in silenzio da `ufw` → timeout) | sblocca l'host; se non si collega mai, la LAN è tra quelle consentite in `host-setup.sh`? Si ricollega da sola (attese 2 → 4 → 8 → 15 s) |
 | Host *host* non raggiungibile — riprovo… | connessione rifiutata attivamente: di solito grd fermo o che rifiuta | grd attivo sull'host (`systemctl --user status gnome-remote-desktop`)? Riprova ogni 3 s |
 | Password RDP errata — riscrivi la chiavetta | credenziali cambiate sull'host | riscrivi la chiavetta con `write-stick.sh`. Riprova ogni 60 s |
-| Certificato host cambiato — riscrivi la chiavetta | l'host non ha il certificato atteso (rotazione, o un host diverso) | **si ferma**: riscrivi la chiavetta e riavvia |
+| Certificato host cambiato — riscrivi la chiavetta | l'host non ha il certificato atteso (rotazione, un host diverso, o qualcuno sulla LAN che lo impersona) | riscrivi la chiavetta. Riprova ogni 60 s, senza mai mandare la password a un host con un altro certificato |
 | Configurazione della chiavetta non valida — riscrivila | `sd.conf` mancante o malformato | rilancia `host-setup.sh` se serve, poi riscrivi la chiavetta |
 
 ## Lingue
@@ -146,7 +146,7 @@ chiavetta. `sh tests/run.sh` controlla che ogni catalogo abbia le stesse chiavi 
 ```sh
 sh tests/run.sh               # unitari, nessuna dipendenza
 sh test-vm.sh [--keep]        # integrazione: immagine in QEMU contro il grd reale dell'host
-sh test-vm.sh --bad-cert      # impronta del certificato sbagliata: la chiavetta deve fermarsi
+sh test-vm.sh --bad-cert      # impronta del certificato sbagliata: la chiavetta non deve mai collegarsi
 ```
 
 `test-vm.sh` richiede `host-setup.sh` già fatto e una sessione GNOME attiva; ferma e riavvia
@@ -184,11 +184,36 @@ Checklist completa in [docs/hardware-checklist.it.md](docs/hardware-checklist.it
   (FreeRDP; i soli utenti della chiavetta sono root e l'utente del kiosk).
 - `host-setup.sh` sostituisce credenziali RDP e certificato già impostati in GNOME Remote Desktop.
 - Chiunque sia sulla LAN può rispondere alla ricerca mDNS della chiavetta. Il certificato fissato ferma
-  FreeRDP prima che invii la password, ma la chiavetta mostra "Certificato host cambiato" e smette di
-  riprovare finché non viene riavviata.
+  FreeRDP prima che invii la password; intanto la chiavetta mostra "Certificato host cambiato" e
+  riprova ogni 60 s.
+- **View-only non copre gli appunti.** Chi ha le credenziali della chiavetta (una chiavetta persa) ed è
+  su una rete consentita può collegarsi con un client RDP qualsiasi e **leggere e scrivere gli appunti
+  dell'host**, e sentirne l'audio. GNOME Remote Desktop non ha un'impostazione per spegnere gli appunti.
+  La chiavetta non li chiede mai (`-clipboard`), e l'attaccante riceve un monitor virtuale suo, nuovo e
+  vuoto, non lo schermo principale: il segnale è un monitor in più nelle impostazioni schermo di GNOME.
+  Chiavetta persa vuol dire `host-setup.sh --rotate`, subito.
 
-Restano a protezione il certificato fissato, la password casuale di 32 caratteri e la modalità
-view-only.
+Restano a protezione il certificato fissato, la password casuale di 32 caratteri, il firewall e la
+modalità view-only (niente tastiera né mouse).
+
+## Limiti noti
+
+- **Le finestre tornano sullo schermo principale** ogni volta che la sessione cade (host bloccato, cambio
+  di rete): ogni riconnessione crea un monitor virtuale nuovo, che GNOME non riconosce come quello di
+  prima. Vanno ritrascinate.
+- **Il blocco automatico dello schermo dell'host** chiude la sessione: con il valore predefinito di
+  GNOME il secondo schermo si spegne dopo 5 minuti senza tastiera né mouse sull'host, anche se lo stai
+  guardando. Se è un problema, alza il ritardo nelle impostazioni Energia di GNOME,
+  oppure `gsettings set org.gnome.desktop.session idle-delay 900` (secondi).
+- **Alt+Tab elenca le finestre di tutti i monitor**, secondo schermo compreso: è GNOME. Clicca su una
+  finestra per portarla in primo piano sul suo schermo, oppure usa un'estensione GNOME che limita il
+  selettore al monitor corrente.
+- **La chiavetta usa una rete alla volta** (il cavo se ha link, altrimenti il wifi). Il firewall
+  dell'host deve consentire la rete di quella strada: un cavo collegato direttamente a una porta
+  dell'host condivisa da NetworkManager ("shared", `10.42.0.0/24`) richiede di scegliere quella rete in
+  `host-setup.sh`, altrimenti la chiavetta mostra "Host bloccato o disconnesso" per sempre.
+- Sul portatile di prova (4 GB) FreeRDP è arrivato a circa 1,7 GB di memoria dopo qualche minuto di video
+  a schermo intero. Un portatile con 2 GB potrebbe esaurirla: da misurare.
 
 ## Struttura
 
