@@ -12,21 +12,34 @@ KEY_DIR="$ROOT_DIR/keys"
 ALPINE_VERSION=3.25
 ALPINE_MIRROR="${ALPINE_MIRROR:-https://dl-cdn.alpinelinux.org/alpine}"
 ALPINE_ISO="$CACHE_DIR/alpine-standard-3.25.0-x86_64.iso"
+# Alpine's release signing key (Natanael Copa), fingerprint
+# 0482 D840 22F5 2DF1 C4E7 CD43 293A CD09 07D9 495A, as published on
+# https://alpinelinux.org/downloads/ and https://alpinelinux.org/keys/ncopa.asc.
+ALPINE_KEY="$ROOT_DIR/alpine/ncopa.asc"
 log() { echo "==> $*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
 
-# Download the Alpine ISO once into the cache and check it against the
-# published sha256. The checksum comes from the same mirror as the ISO, so
-# it protects against a truncated or corrupted download, not against a
-# hostile mirror.
+# Download the Alpine ISO and its signature once into the cache, and check
+# the signature at every build against Alpine's release key, kept in the
+# repository: a hostile mirror, or anything that touched the cache, can
+# change the ISO but cannot sign it. gpgv runs with a throw-away home, so
+# the caller's own keyring plays no part.
 fetch_iso() {
-    [ -f "$ALPINE_ISO" ] && return 0
     mkdir -p "$CACHE_DIR"
     _u="$ALPINE_MIRROR/v$ALPINE_VERSION/releases/x86_64"
-    curl -fL -o "$ALPINE_ISO.part" "$_u/${ALPINE_ISO##*/}" || die "ISO download failed"
-    _sum=$(curl -fsSL "$_u/${ALPINE_ISO##*/}.sha256" | cut -d' ' -f1)
-    echo "$_sum  $ALPINE_ISO.part" | sha256sum -c --quiet - || { rm -f "$ALPINE_ISO.part"; die "ISO checksum mismatch"; }
-    mv "$ALPINE_ISO.part" "$ALPINE_ISO"
+    if [ ! -f "$ALPINE_ISO" ]; then
+        curl -fL -o "$ALPINE_ISO.part" "$_u/${ALPINE_ISO##*/}" || die "ISO download failed"
+        mv "$ALPINE_ISO.part" "$ALPINE_ISO"
+    fi
+    [ -f "$ALPINE_ISO.asc" ] || curl -fsSL -o "$ALPINE_ISO.asc" "$_u/${ALPINE_ISO##*/}.asc" ||
+        die "ISO signature download failed"
+    _g=$(mktemp -d)
+    gpg --homedir "$_g" -q --dearmor < "$ALPINE_KEY" > "$_g/alpine.gpg" &&
+        gpgv --homedir "$_g" --keyring "$_g/alpine.gpg" "$ALPINE_ISO.asc" "$ALPINE_ISO" 2>/dev/null
+    _rc=$?
+    rm -rf "$_g"
+    # Deleted, so that the next build downloads both again.
+    [ "$_rc" -eq 0 ] || { rm -f "$ALPINE_ISO" "$ALPINE_ISO.asc"; die "ISO signature check failed"; }
 }
 
 # builder_run JOB_FILE OUT_IMG OUT_SIZE [MEM_MB] [TIMEOUT_S]
