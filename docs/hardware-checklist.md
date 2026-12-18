@@ -64,3 +64,7 @@ To be noted along the way (known points):
 | VAAPI hardware decoding active | HP Pavilion dv6700 | 2026-12-18 | n/a | GeForce 8400M GS (G86M) on nouveau: no VP2 firmware, which is not redistributable |
 | wifi on chips without firmware | HP Pavilion dv6700 | 2026-12-18 | n/a | this laptop has an Intel 3945ABG |
 | closing the lid does not suspend | HP Pavilion dv6700 | 2026-12-18 | OK | session not dropped |
+| the power button switches off | HP Pavilion dv6700 | 2026-12-18 | OK | short press, 0.1.1 |
+| the status screen shows the version | HP Pavilion dv6700 | 2026-12-18 | OK | "OLaSS-OS 0.1.1"; `/usr/lib/olass/VERSION` = 0.1.1 |
+| no SSH advertised over mDNS on a normal boot | HP Pavilion dv6700 | 2026-12-18 | OK | 0.1.1: port 22 closed and no `_ssh._tcp`; in Debug `_ssh._tcp` is advertised again |
+| `kernel.sysrq` = 0 and `kernel.kptr_restrict` = 1 | HP Pavilion dv6700 | 2026-12-18 | OK | 0.1.1, read over SSH in Debug |
