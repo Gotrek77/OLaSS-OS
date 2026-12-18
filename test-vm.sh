@@ -64,6 +64,9 @@ vmsh() {   # WAIT CMD
     printf '%s\n' "$2" | socat -t 1 - "UNIX-CONNECT:$SER" >/dev/null
     sleep "$1"; tail -c +$((_n + 1)) "$SLOG" | tr -d '\r'
 }
+# Another client's monitor (a real stick still connected) would pass the
+# checks below before the VM has even booted.
+[ -z "$(monitors)" ] || die "a virtual monitor already exists: close other RDP sessions first"
 # std VGA: with virtio-vga the screendumps show only partly redrawn frames
 (umask 077; exec qemu-system-x86_64 -enable-kvm -cpu host -m 2048 -smp 2 \
     -drive file="$IMG",format=raw,if=none,id=s -device qemu-xhci -device usb-storage,drive=s \
@@ -74,7 +77,6 @@ fails=0; check() { if eval "$2"; then echo "PASS: $1"; else echo "FAIL: $1"; fai
 wait_for() { i=0; while [ $i -lt "$1" ]; do eval "$2" && return 0; sleep 2; i=$((i+2)); done; return 1; }
 
 if [ "$BADCERT" = 1 ]; then
-    [ -z "$(monitors)" ] || die "a virtual monitor already exists: close other RDP sessions first"
     check "status screen shown" 'wait_for 180 "[ \"\$(corner)\" = $STATUS_BG ]"'
     seen=0 i=0   # FreeRDP must give up at the TLS check: watch for a monitor meanwhile
     while [ $i -lt 30 ]; do [ -z "$(monitors)" ] || seen=1; sleep 2; i=$((i+2)); done
@@ -85,7 +87,7 @@ if [ "$BADCERT" = 1 ]; then
     codes=$(vmsh 2 'echo "CODES $(grep -c "freerdp exit" /var/log/messages) $(grep -c "freerdp exit 143" /var/log/messages)"' |
         grep -x 'CODES [0-9]* [0-9]*' || true)
     # Every attempt, however many, must have stopped at the TLS check.
-    check "FreeRDP exited 143 every time ($codes)" '[ -n "$codes" ] && set -- $codes && [ "$2" -ge 1 ] && [ "$2" = "$3" ]'
+    check "FreeRDP exited 143 every time ($codes)" '[ -n "$codes" ] && (set -- $codes; [ "$2" -ge 1 ] && [ "$2" = "$3" ])'
     echo "Screenshot: $BUILD_DIR/vmtest-$RUN-badcert.png (Host certificate changed)"
     [ "$fails" -eq 0 ]
     exit
