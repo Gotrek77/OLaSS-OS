@@ -33,18 +33,23 @@ printf 'DROPBEAR_OPTS="-s"\n' > "$t/etc/conf.d/dropbear"
 printf 'rc_need="sd-config"\nsupervisor=supervise-daemon\nrespawn_delay=2\nrespawn_max=0\n' > "$t/etc/conf.d/greetd"
 cat > "$t/etc/local.d/sd-user.start" <<'EOS'
 #!/bin/sh
-# Decide who gets a console. On a normal boot nobody: no getty on tty1-6.
-# On the Debug boot entry, root is logged in on tty1, and may log in over
-# SSH with the key write-stick.sh put on the boot media, if any. The ttyS0
-# getty stays in both cases, because test-vm.sh drives the VM through it.
+# Decide who gets a console. On a normal boot nobody: no getty at all, the
+# serial one included. On the Debug boot entry, root is logged in on tty1
+# and on the serial port (test-vm.sh drives its VM through it), and may log
+# in over SSH with the key write-stick.sh put on the boot media, if any.
+#
+# Alpine's diskless root has an empty password. Lock it with '*', which no
+# password matches: login -f does not ask for one, and dropbear still takes
+# the key (it refuses only accounts locked with '!').
+sed -i 's/^root:[^:]*:/root:*:/' /etc/shadow
 if grep -qw sd.debug /proc/cmdline; then
-    sed -i 's|^tty1::.*|tty1::respawn:/bin/login -f root|' /etc/inittab
+    sed -i 's|^tty1::.*|tty1::respawn:/bin/login -f root|; s|^ttyS0::.*|ttyS0::respawn:/bin/login -f root|' /etc/inittab
     key=$(ls /media/*/sd-debug.pub 2>/dev/null | head -n 1)
     if [ -n "$key" ]; then
         install -d -m 700 /root/.ssh && install -m 600 "$key" /root/.ssh/authorized_keys && rc-service dropbear start
     fi
 else
-    sed -i '/^tty[1-6]::/d' /etc/inittab
+    sed -i '/^tty[1-6]::/d; /^ttyS0::/d' /etc/inittab
     # The avahi package advertises SSH over mDNS, which only the Debug
     # boot runs: on a normal boot the ad would point at a closed port.
     rm -f /etc/avahi/services/ssh.service /etc/avahi/services/sftp-ssh.service

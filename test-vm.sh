@@ -38,6 +38,12 @@ cp "$BUILD_DIR/olass-os.img" "$IMG"
    [ "$BADCERT" = 0 ] || echo "SD_CERT_SHA256=$(printf '0%.0s' $(seq 64))"; } > "$TCONF")
 mcopy -o -i "$IMG@@1M" "$TCONF" ::sd.conf
 rm -f "$TCONF"   # holds the RDP password
+# Boot the Debug entry: only there does the serial console get the root
+# shell vmsh needs. The kiosk itself runs the same as on a normal boot.
+SCFG="$BUILD_DIR/vmtest.syslinux.cfg"
+mtype -i "$IMG@@1M" ::boot/syslinux/syslinux.cfg | sed 's/^DEFAULT .*/DEFAULT debug/' > "$SCFG"
+mcopy -o -i "$IMG@@1M" "$SCFG" ::boot/syslinux/syslinux.cfg
+rm -f "$SCFG"
 state() { gdbus call --session --dest org.gnome.Mutter.DisplayConfig --object-path /org/gnome/Mutter/DisplayConfig \
     --method org.gnome.Mutter.DisplayConfig.GetCurrentState; }
 monitors() { state | grep -o "'Meta-[0-9]*'" | sort -u; }
@@ -57,7 +63,7 @@ corner() {
 # FreeRDP covers the screen: neither the status window nor an empty (black) screen
 shows_desktop() { _c=$(corner); [ "$_c" != "$STATUS_BG" ] && [ "$_c" != 000000 ]; }
 vm_size() { dump "$PPM" ppm; sed -n 2p "$PPM" | tr ' ' x; }
-# run a command on the VM serial console (getty on ttyS0; root has no password on the diskless stick);
+# run a command on the VM serial console (root shell on ttyS0, Debug boot only);
 # its output is read back from the serial log, after WAIT seconds
 vmsh() {   # WAIT CMD
     _n=$(wc -c < "$SLOG")
@@ -83,7 +89,7 @@ if [ "$BADCERT" = 1 ]; then
     shot badcert
     check "no virtual monitor with a wrong fingerprint" '[ "$seen" = 0 ]'
     check "status screen still shown" '[ "$(corner)" = "$STATUS_BG" ]'
-    vmsh 3 root >/dev/null
+    vmsh 3 '' >/dev/null
     codes=$(vmsh 2 'echo "CODES $(grep -c "freerdp exit" /var/log/messages) $(grep -c "freerdp exit 143" /var/log/messages)"' |
         grep -x 'CODES [0-9]* [0-9]*' || true)
     # Every attempt, however many, must have stopped at the TLS check.
@@ -114,6 +120,6 @@ echo "Screenshots: $BUILD_DIR/vmtest-$RUN-*.png (connected/reconnected = desktop
 if [ "$KEEP" = 1 ]; then
     echo "VM running (PID $QPID, QMP $QMP). Press Enter to print FreeRDP exit codes and stop it."
     read -r _ || true
-    vmsh 3 root >/dev/null; vmsh 2 'grep -h "sd-client" /var/log/messages | tail -n 20'
+    vmsh 3 '' >/dev/null; vmsh 2 'grep -h "sd-client" /var/log/messages | tail -n 20'
 fi
 [ "$fails" -eq 0 ]

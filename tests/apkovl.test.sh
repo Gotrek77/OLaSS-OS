@@ -36,7 +36,7 @@ assert_contains "$ah" "button/power*) poweroff" "power button powers off"
 case $ah in *suspend*) _t_ko "acpi handler never suspends" ;; *) _t_ok ;; esac
 # udevadm settle must not stall the boot for its default 120 s
 assert_contains "$(tar -xzOf "$d/o.tar.gz" etc/conf.d/udev-settle)" "udev_settle_timeout=15" "udev settle capped at 15 s"
-# local console only with the Debug entry; ttyS0 stays for test-vm.sh
+# local console only with the Debug entry; the serial one too (test-vm.sh boots Debug)
 us=$(tar -xzOf "$d/o.tar.gz" etc/local.d/sd-user.start)
 # modloop to RAM: started in the background on every boot; the kiosk shows the note on top of FreeRDP
 assert_contains "$us" "setsid /usr/bin/sd-toram </dev/null >/dev/null 2>&1 &" "sd-toram started in the background"
@@ -54,14 +54,18 @@ assert_contains "$us" "tty1::respawn:/bin/login -f root" "sd.debug autologin on 
 it=$(test_tmpdir)
 printf '::sysinit:/sbin/openrc sysinit\ntty1::respawn:/sbin/getty 38400 tty1\ntty6::respawn:/sbin/getty 38400 tty6\nttyS0::respawn:/sbin/getty -L 0 ttyS0 vt100\n' > "$it/inittab.orig"
 printf '#!/bin/sh\necho "$*" >> "%s/killed"\n' "$it" > "$it/kill"; chmod +x "$it/kill"
+printf 'root::20000:0:::::\ndisplay:!:20000:0:99999:7:::\n' > "$it/shadow.orig"
 runus() {   # CMDLINE: run sd-user.start with paths pointed at $it
-    cp "$it/inittab.orig" "$it/inittab"; echo "$1" > "$it/cmdline"; : > "$it/killed"
+    cp "$it/inittab.orig" "$it/inittab"; cp "$it/shadow.orig" "$it/shadow"; echo "$1" > "$it/cmdline"; : > "$it/killed"
     mkdir -p "$it/avahi"; : > "$it/avahi/ssh.service"; : > "$it/avahi/sftp-ssh.service"; : > "$it/avahi/other.service"
-    echo "$us" | sed "s|/proc/cmdline|$it/cmdline|; s|/etc/inittab|$it/inittab|g; s|kill -HUP 1|$it/kill -HUP 1|; s|/usr/bin/sd-toram|true|; s|/etc/avahi/services|$it/avahi|g; s|avahi-daemon -r|true|" | sh
+    echo "$us" | sed "s|/proc/cmdline|$it/cmdline|; s|/etc/inittab|$it/inittab|g; s|/etc/shadow|$it/shadow|g; s|kill -HUP 1|$it/kill -HUP 1|; s|/usr/bin/sd-toram|true|; s|/etc/avahi/services|$it/avahi|g; s|avahi-daemon -r|true|" | sh
 }
 runus "BOOT_IMAGE=vmlinuz quiet"
-assert_eq "::sysinit:/sbin/openrc sysinit
-ttyS0::respawn:/sbin/getty -L 0 ttyS0 vt100" "$(cat "$it/inittab")" "normal boot: only ttyS0 getty left"
+assert_eq "::sysinit:/sbin/openrc sysinit" "$(cat "$it/inittab")" "normal boot: no getty at all, serial included"
+# Alpine's diskless root has an empty password: locked with '*' on every boot,
+# not '!', which dropbear would read as a locked account and refuse the key.
+assert_eq "root:*:20000:0:::::
+display:!:20000:0:99999:7:::" "$(cat "$it/shadow")" "normal boot: root locked, other users untouched"
 assert_eq "-HUP 1" "$(cat "$it/killed")" "init re-reads inittab"
 # No SSH on a normal boot, so avahi must not advertise it either.
 assert_eq "other.service" "$(ls "$it/avahi")" "normal boot: ssh services not advertised over mDNS"
@@ -70,6 +74,10 @@ runus "quiet sd.debug"
 assert_eq "other.service sftp-ssh.service ssh.service" "$(ls "$it/avahi" | paste -sd' ')" "debug boot: ssh still advertised"
 assert_contains "$(cat "$it/inittab")" "tty1::respawn:/bin/login -f root" "debug boot: root on tty1"
 assert_contains "$(cat "$it/inittab")" "tty6::respawn:/sbin/getty" "debug boot: other gettys kept"
+assert_contains "$(cat "$it/inittab")" "ttyS0::respawn:/bin/login -f root" "debug boot: root on the serial console"
+assert_eq "root:*:20000:0:::::" "$(sed -n 1p "$it/shadow")" "debug boot: root locked too"
+# test-vm.sh needs that serial root shell, so its VM boots the Debug entry.
+assert_contains "$(cat "$ROOT/test-vm.sh")" "DEFAULT debug" "test-vm boots the Debug entry"
 # Kernel hardening that costs nothing on a kiosk: no magic SysRq keys from
 # the keyboard, no kernel addresses for the kiosk user.
 sc=$(tar -xzOf "$d/o.tar.gz" etc/sysctl.d/olass.conf 2>/dev/null)
