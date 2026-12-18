@@ -25,7 +25,7 @@ all'avvio Debug, vedi sotto).
 - Nome host di sole lettere minuscole, cifre e `-` (es. `mydesktop`): la chiavetta lo cerca come
   `<nomehost>.local` via mDNS (avahi), quindi mDNS deve funzionare sulla rete.
 - Per costruire e scrivere: QEMU/KVM (le build girano in una VM Alpine usa-e-getta), `mtools`,
-  `e2fsprogs` (`debugfs`), `curl`, `socat`, `dosfstools`. Per `test-vm.sh`: `qemu`, `socat`, `mtools`;
+  `e2fsprogs` (`debugfs`), `curl`, `gnupg` (`gpgv` controlla la firma dell'ISO di Alpine), `socat`, `dosfstools`. Per `test-vm.sh`: `qemu`, `socat`, `mtools`;
   `edk2-ovmf` facoltativo (solo per provare l'avvio UEFI a mano).
 
 ## 1. Configurare l'host (una volta)
@@ -218,6 +218,7 @@ modalità view-only (niente tastiera né mouse).
 
 ## Struttura
 
+- `alpine/` — chiave di firma delle release di Alpine, per controllare l'ISO da cui partono le build
 - `host/` — configurazione dell'host
 - `lang/` — cataloghi dei messaggi (un file per lingua) e il loro caricatore
 - `stick/` — contenuto della chiavetta (apkovl, `sd-client`, rete, voci di boot)

@@ -25,7 +25,7 @@ boot, see below).
 - A host name made only of lowercase letters, digits and `-` (e.g. `mydesktop`): the stick looks it up
   as `<hostname>.local` via mDNS (avahi), so mDNS must work on the network.
 - To build and write: QEMU/KVM (the builds run in a throw-away Alpine VM), `mtools`,
-  `e2fsprogs` (`debugfs`), `curl`, `socat`, `dosfstools`. For `test-vm.sh`: `qemu`, `socat`, `mtools`;
+  `e2fsprogs` (`debugfs`), `curl`, `gnupg` (`gpgv` checks the Alpine ISO's signature), `socat`, `dosfstools`. For `test-vm.sh`: `qemu`, `socat`, `mtools`;
   `edk2-ovmf` optional (only to try UEFI boot by hand).
 
 ## 1. Set up the host (once)
@@ -215,6 +215,7 @@ keyboard or mouse) remain as protection.
 
 ## Layout
 
+- `alpine/` — Alpine's release signing key, to check the ISO the builds start from
 - `host/` — host setup
 - `lang/` — message catalogs (one file per language) and their loader
 - `stick/` — the stick's content (apkovl, `sd-client`, network, boot entries)
