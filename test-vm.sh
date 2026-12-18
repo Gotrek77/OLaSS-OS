@@ -116,6 +116,9 @@ check "reconnects by itself" 'wait_for 60 "[ -n \"\$(monitors)\" ]"'
 sleep 8
 shot reconnected
 check "desktop shown again after reconnecting" shows_desktop
+vmsh 3 '' >/dev/null
+root_pw=$(vmsh 2 'echo "ROOTPW $(sed -n "s/^root:\([^:]*\):.*/\1/p" /etc/shadow)"' | grep -x 'ROOTPW .*' || true)
+check "root password locked ($root_pw)" '[ "$root_pw" = "ROOTPW *" ]'
 echo "Screenshots: $BUILD_DIR/vmtest-$RUN-*.png (connected/reconnected = desktop, reconnecting = status text)"
 if [ "$KEEP" = 1 ]; then
     echo "VM running (PID $QPID, QMP $QMP). Press Enter to print FreeRDP exit codes and stop it."
