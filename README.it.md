@@ -181,9 +181,6 @@ Checklist completa in [docs/hardware-checklist.it.md](docs/hardware-checklist.it
   root (e SSH con la chiave di `write-stick.sh`), sullo schermo e sulla porta seriale. Nell'avvio normale
   non c'è nessuna console, e la password di root è bloccata, quindi nessun login la apre. La chiavetta
   e il portatile su cui gira sono affidabili quanto chi li tiene in mano.
-- La password RDP compare su una riga di comando, visibile agli altri utenti locali con `ps`: per un
-  istante sull'host (`grdctl`, mentre gira `host-setup.sh`) e sulla chiavetta per tutta la sessione
-  (FreeRDP; i soli utenti della chiavetta sono root e l'utente del kiosk).
 - `host-setup.sh` sostituisce credenziali RDP e certificato già impostati in GNOME Remote Desktop.
 - Chiunque sia sulla LAN può rispondere alla ricerca mDNS della chiavetta. Il certificato fissato ferma
   FreeRDP prima che invii la password; intanto la chiavetta mostra "Certificato host cambiato" e

@@ -180,9 +180,6 @@ watch:
   with the key from `write-stick.sh`), on the screen and on the serial port. On a normal boot there is
   no console at all, and root's password is locked, so no login prompt opens it. The stick and the
   laptop it runs on are as trusted as the person holding them.
-- The RDP password appears on a command line, visible to other local users with `ps`: briefly on the
-  host (`grdctl`, while `host-setup.sh` runs), and on the stick for the whole session (FreeRDP; the
-  stick's only users are root and the kiosk user).
 - `host-setup.sh` replaces any RDP credentials and certificate already set in GNOME Remote Desktop.
 - Anyone on the LAN can answer the stick's mDNS lookup. The pinned certificate stops FreeRDP before it
   sends the password; meanwhile the stick shows "Host certificate changed" and tries again every 60 s.
