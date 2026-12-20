@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OLaSS-OS: old laptop as second screen</title>
+<meta name="description" content="A bootable USB stick that turns an old laptop into a real second screen for GNOME on Wayland. Free software, GPL-3.0-or-later.">
+<meta name="theme-color" content="#ffc72e">
+<meta property="og:type" content="website">
+<meta property="og:title" content="OLaSS-OS: old laptop as second screen">
+<meta property="og:description" content="Boot the old laptop from a USB stick and GNOME gets a new monitor. Free software.">
+<meta property="og:url" content="https://gotrek77.github.io/OLaSS-OS/">
+<meta property="og:image" content="https://gotrek77.github.io/OLaSS-OS/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="hero">
+  <header>
+    <b>OLaSS-OS</b>
+    <a href="#how">How it works</a>
+    <a href="#limits">Limits</a>
+    <a href="#tested">Tested on</a>
+    <a href="#start">Quick start</a>
+    <a href="https://github.com/Gotrek77/OLaSS-OS">GitHub</a>
+  </header>
+  <div class="top">
+    <h1>The old laptop in your drawer is a second screen</h1>
+    <div>
+      <p>Boot it from a USB stick and GNOME gets a new monitor, as if you had plugged in an HDMI cable. Switch it off and your windows come home.</p>
+      <div class="cta"><a class="btn full" href="#start">Build the stick</a><a class="btn" href="https://github.com/Gotrek77/OLaSS-OS">Read the source</a></div>
+    </div>
+  </div>
+
+  <svg class="scene" id="scene" viewBox="0 20 1240 560" role="img" aria-label="A modern laptop and an older, thicker laptop side by side on a workbench. One desktop spans both screens and a video window sits across the two.">
+    <defs>
+      <linearGradient id="sky" x1="0" x2="1"><stop offset="0" stop-color="#6b3fa0"/><stop offset=".55" stop-color="#d4477a"/><stop offset="1" stop-color="#ff8a4c"/></linearGradient>
+      <linearGradient id="deck" y2="1" x2="0"><stop stop-color="#d8d3e0"/><stop offset="1" stop-color="#aaa2b8"/></linearGradient>
+      <linearGradient id="lid" y2="1" x2="0"><stop stop-color="#4a4056"/><stop offset="1" stop-color="#241c2e"/></linearGradient>
+      <linearGradient id="slim" y2="1" x2="0"><stop stop-color="#f0edf6"/><stop offset="1" stop-color="#c3bbd0"/></linearGradient>
+      <clipPath id="cA"><rect x="104" y="134" width="472" height="294" rx="4"/></clipPath>
+      <clipPath id="cB"><rect x="672" y="92" width="426" height="306" rx="2"/></clipPath>
+      <g id="desk">
+        <rect x="100" y="88" width="910" height="345" fill="url(#sky)"/>
+        <circle cx="745" cy="220" r="62" fill="#ffd977"/>
+        <path d="M100 330Q240 240 380 310T660 290T1010 270V440H100z" fill="#8e2f74"/>
+        <path d="M100 385Q260 310 430 372T760 350T1010 345V440H100z" fill="#5a1f5c"/>
+        <g id="win" class="grab" transform="translate(452 0)">
+          <rect x="6" y="198" width="250" height="178" rx="10" fill="#1d0a24" opacity=".35"/>
+          <rect y="190" width="250" height="178" rx="10" fill="#faf8fd"/>
+          <circle cx="232" cy="205" r="6" fill="#d9d2e4"/><text x="125" y="210" text-anchor="middle" font-size="13" font-weight="700" fill="#33133d">Holiday video</text>
+          <rect y="220" width="250" height="120" fill="#8fd3e8"/><circle cx="196" cy="250" r="15" fill="#fff3c4"/>
+          <path d="M0 305L58 250L96 288L140 238L250 320V340H0z" fill="#3f7f95"/><path d="M140 238L160 262L146 260L134 270L122 258z" fill="#fff"/>
+          <path d="M0 322Q70 300 130 322T250 312V340H0z" fill="#2c5f54"/>
+          <path d="M14 347v14l11-7z" fill="#33133d"/><rect x="36" y="352" width="200" height="5" rx="2.5" fill="#d9d2e4"/><rect x="36" y="352" width="86" height="5" rx="2.5" fill="#f4502e"/><circle cx="122" cy="354.500" r="6" fill="#f4502e"/>
+        </g>
+      </g>
+    </defs>
+
+    <path d="M0 500H1240V580H0z" fill="#33133d"/><path d="M0 500H1240V508H0z" fill="#6a3a78"/>
+
+    <!-- main laptop -->
+    <path d="M40 492H650L690 520H70z" fill="#1d0a24" opacity=".55"/>
+    <rect x="92" y="120" width="496" height="334" rx="14" fill="#241c2e"/><circle cx="340" cy="127" r="2.500" fill="#6d6475"/>
+    <g clip-path="url(#cA)"><use href="#desk"/>
+      <rect x="104" y="134" width="472" height="20" fill="#1b1022"/><text x="340" y="148.500" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">Sun 10:24</text><rect x="114" y="141" width="22" height="6" rx="3" fill="#fff"/><circle cx="562" cy="144" r="4" fill="#fff"/></g>
+    <path d="M104 428L250 134H330L170 428z" fill="#fff" opacity=".05"/>
+    <path d="M66 454H614L638 486Q640 496 628 496H52Q40 496 42 486z" fill="url(#slim)"/><path d="M280 454H400L394 463H286z" fill="#a79fb6"/><path d="M42 488H638Q638 496 628 496H52Q42 496 42 488z" fill="#968da6"/>
+
+    <!-- old laptop -->
+    <path d="M590 512H1200L1235 540H620z" fill="#1d0a24" opacity=".55"/>
+    <path d="M656 56H1114Q1134 56 1134 76V430H636V76Q636 56 656 56z" fill="url(#lid)"/><path d="M656 56H1114Q1134 56 1134 76V80Q1134 62 1114 62H656Q636 62 636 80V76Q636 56 656 56z" fill="#7a6d8a"/>
+    <rect x="664" y="84" width="442" height="322" rx="4" fill="#120a17"/><rect x="868" y="64" width="34" height="13" rx="6.500" fill="#120a17"/><circle cx="885" cy="70.500" r="4" fill="#5c7fa8"/>
+    <g clip-path="url(#cB)"><use href="#desk" x="96"/>
+      <g id="off" style="display:none"><rect x="672" y="92" width="426" height="306" fill="#242424"/><g font-family="DejaVu Sans Mono,ui-monospace,monospace" font-size="17" fill="#fff"><text id="offText" x="696" y="172"></text></g></g></g>
+    <path d="M672 398L812 92H900L748 398z" fill="#fff" opacity=".06"/>
+    <path d="M700 420h56v10h-56zM1014 420h56v10h-56z" fill="#120a17"/>
+    <path d="M636 428H1134L1182 512H588z" fill="url(#deck)"/>
+    <path d="M588 512H1182V528Q1182 538 1170 538H600Q588 538 588 528z" fill="#5d536b"/><path d="M588 512H1182V516H588z" fill="#efeaf5"/>
+    <path d="M672 438H1098L1112 466H658z" fill="#2b2233"/>
+    <g stroke="#7d718c" stroke-width="1.500"><path d="M669 445H1101M665 452H1105M661 459H1109"/><path stroke-dasharray="2 22" stroke-width="28" stroke="#4a4056" d="M680 452H1094"/></g>
+    <path d="M826 474H944L950 500H820z" fill="#948ba3"/><path d="M820 500H950L951 506H819z" fill="#7a7089"/>
+    <circle id="led" cx="1126" cy="526" r="4" fill="#ffc72e"/>
+    <g transform="translate(690 490) rotate(-5) skewX(-18)"><rect x="-32" y="-13" width="76" height="27" rx="4" fill="#f4502e"/><text x="6" y="6" text-anchor="middle" font-size="16" font-weight="850" fill="#33133d">2008</text></g>
+    <g transform="translate(1060 488) skewX(22)"><rect x="-62" y="-12" width="112" height="26" rx="13" fill="#ffc72e"/><text x="-6" y="5.500" text-anchor="middle" font-size="14" font-weight="800" fill="#33133d">still works</text></g>
+
+    <!-- usb stick -->
+    <g transform="translate(1182 519)"><rect width="10" height="12" fill="#d8d3e0"/><rect x="8" y="-4" width="42" height="20" rx="4" fill="#f4502e"/><rect x="8" y="-4" width="42" height="6" rx="3" fill="#ff8a6e"/></g>
+  </svg>
+  <div class="bench"><div class="in">
+    <label for="pos">Drag the window <input id="pos" type="range" min="110" max="745" value="452"></label>
+    <button class="btn" id="power" type="button">Switch the old laptop off</button>
+  </div></div>
+</div>
+
+<main id="main">
+<section class="band white" id="how"><div class="in">
+  <h2>One stick, no software on the old laptop</h2>
+  <p class="lead">The stick boots a tiny Alpine Linux that runs from memory and installs nothing on the laptop’s disk. Your main computer uses the remote desktop service GNOME already ships.</p>
+  <ol class="steps">
+    <li>
+      <svg viewBox="0 0 360 220" aria-hidden="true"><path fill="#d9caf7" d="M0 0h360v220H0z"/><rect x="62" y="40" width="236" height="138" rx="10" fill="#33133d"/><rect x="72" y="50" width="216" height="118" rx="4" fill="#4b2358"/><path d="M90 74l14 10-14 10" fill="none" stroke="#ffc72e" stroke-width="5"/><path d="M116 96h60" stroke="#fff" stroke-width="5"/><path d="M228 78l34 12v24q0 26-34 38-34-12-34-38V90z" fill="#f4502e"/><path d="M228 78l34 12v24q0 26-34 38z" fill="#d13c1d"/><path d="M213 114l11 12 20-24" fill="none" stroke="#fff" stroke-width="6"/><path d="M40 178h280l14 14H26z" fill="#1d0a24"/></svg>
+      <h3>Set up your computer, once</h3><p>A script turns on GNOME’s extended-screen mode, makes a certificate and a random password, and opens the firewall only to the networks you pick.</p></li>
+    <li>
+      <svg viewBox="0 0 360 220" aria-hidden="true"><path fill="#ffc72e" d="M0 0h360v220H0z"/><g transform="rotate(-18 180 110)"><path d="M70 132h220l8 12H82z" fill="#efb013"/><rect x="52" y="84" width="50" height="44" fill="#d8d3e0"/><rect x="64" y="94" width="10" height="8" fill="#6d6475"/><rect x="64" y="110" width="10" height="8" fill="#6d6475"/><rect x="98" y="70" width="196" height="72" rx="12" fill="#f4502e"/><path d="M110 70h172q12 0 12 12v6H98v-6q0-12 12-12z" fill="#ff8a6e"/><rect x="126" y="92" width="130" height="36" rx="4" fill="#fff"/><text x="191" y="117" text-anchor="middle" font-size="20" font-weight="850" fill="#33133d">OLaSS-OS</text><circle cx="276" cy="106" r="7" fill="#33133d"/></g></svg>
+      <h3>Build the image and write the stick</h3><p>Everything is built on your machine in a throw-away virtual machine. The writer only accepts USB sticks, and asks before it erases anything.</p></li>
+    <li>
+      <svg viewBox="0 0 360 220" aria-hidden="true"><path fill="#f4502e" d="M0 0h360v220H0z"/><path d="M0 176h360v44H0z" fill="#d13c1d"/><circle cx="180" cy="108" r="76" fill="#33133d"/><circle cx="180" cy="102" r="70" fill="#d8d3e0"/><circle cx="180" cy="102" r="56" fill="#efeaf5"/><path d="M161 84a28 28 0 1 0 38 0" fill="none" stroke="#33133d" stroke-width="9" stroke-linecap="round"/><path d="M180 68v32" stroke="#33133d" stroke-width="9" stroke-linecap="round"/></svg>
+      <h3>Press power</h3><p>The old laptop finds your computer on the network and becomes a monitor at its own resolution. Once it has copied itself to memory, you can take the stick out.</p></li>
+  </ol>
+</div></section>
+
+<section class="band" id="time"><div class="in">
+  <div class="time">
+    <p class="big">51.5<small>s</small></p>
+    <div><h2>From cold power button to second screen</h2><p class="lead">Measured on a 2008-era HP Pavilion dv6700 with a Core 2 Duo, on 18 December 2026.</p></div>
+  </div>
+  <div class="bar" aria-hidden="true"><i style="width:21.4%"></i></div>
+  <div class="keys"><span>11 s to the boot menu</span><span>40.5 s from the menu to the picture</span></div>
+  <ul class="facts">
+    <li><h3>Cable or wifi, it picks</h3><p>Ethernet comes first. Pull the cable and it moved to wifi in 3 seconds; plug it back and it returned after a 1-second drop.</p></li>
+    <li><h3>The webcam comes along</h3><p>If the old laptop has a camera, your computer sees it as a second webcam.</p></li>
+    <li><h3>It reconnects by itself</h3><p>Lock your computer and the old laptop waits. Unlock it and the screen comes back on its own.</p></li>
+  </ul>
+</div></section>
+
+<section class="band lilac" id="limits"><div class="in split">
+  <div><h2>What it will not do</h2><p class="lead">Better to know before you go looking for the charger.</p></div>
+  <ul class="no">
+    <li><h3>Only GNOME on Wayland</h3><p>Tested with GNOME 51.2. Older versions may work, but nobody has tried. Windows, macOS and KDE hosts are not supported.</p></li>
+    <li><h3>It is a screen, not a computer</h3><p>The old laptop’s keyboard and touchpad are ignored, and sound stays on your main machine.</p></li>
+    <li><h3>No ready-made download</h3><p>You build the image yourself, so you need a computer with KVM and some ease with a terminal.</p></li>
+    <li><h3>Windows jump back after a drop</h3><p>Each reconnection is a new monitor to GNOME. After a lock or a network change, drag your windows across again.</p></li>
+    <li><h3>The automatic screen lock ends the session</h3><p>With GNOME’s defaults that is 5 minutes without touching the main computer, even while you watch the second screen. You can raise the delay in Settings.</p></li>
+    <li><h3>Video works an old processor hard</h3><p>Full-screen YouTube was fairly smooth on the dv6700, with its processor at 80 to 90% and FreeRDP using about 1.7 GB of memory. Laptops with 2 GB may run short.</p></li>
+  </ul>
+</div></section>
+
+<section class="band" id="tested"><div class="in">
+  <h2>Tested on real laptops, by name</h2>
+  <div class="labs">
+    <article class="lab"><h3>HP Pavilion dv6700</h3><p>Versions 0.1.0 to 0.1.4, December 2026</p>
+      <dl><div><dt>Processor</dt><dd>Core 2 Duo T8100, 4 GB of memory</dd></div><div><dt>Graphics</dt><dd>GeForce 8400M GS, video decoded by the processor</dd></div><div><dt>Wifi</dt><dd>Works (Intel 3945ABG)</dd></div><div><dt>Cable</dt><dd>Works at 100 Mbit, plugged into the main computer’s shared port</dd></div><div><dt>Webcam</dt><dd>Works</dd></div><div><dt>Not tested</dt><dd>Ethernet through a router, direct cable without DHCP</dd></div></dl></article>
+    <!-- X1C6: replace this card with the measured results before publishing the site -->
+    <article class="lab wait"><h3>Lenovo ThinkPad X1 Carbon Gen 6</h3><p>Test not done yet</p>
+      <dl><div><dt>To measure</dt><dd>Time from power-on to picture</dd></div><div><dt>To check</dt><dd>Hardware video decoding on Intel graphics, which the dv6700 could not show</dd></div><div><dt>To check</dt><dd>Wifi, cable, webcam, lid and power button</dd></div></dl></article>
+  </div>
+  <p class="lead">Got another old laptop? Run the <a href="https://github.com/Gotrek77/OLaSS-OS/blob/main/docs/hardware-checklist.md">hardware checklist</a> and <a href="https://github.com/Gotrek77/OLaSS-OS/issues">open an issue</a> with what you find, failures included.</p>
+</div></section>
+
+<section class="band plum" id="security"><div class="in">
+  <h2>Locked down, with the gaps written out</h2>
+  <div class="sec">
+    <div><h3>What protects you</h3><ul>
+      <li>The stick checks your computer’s certificate before it sends the password, and refuses any other machine.</li>
+      <li>The password is random, 32 characters long, and one command replaces it.</li>
+      <li>The firewall opens only to networks you allow, plus the direct cable.</li>
+      <li>The session is view-only: no keyboard or mouse reaches your computer.</li></ul></div>
+    <div><h3>What you should know</h3><ul>
+      <li>The stick holds the connection and wifi passwords in clear text. If you lose it, run <code>host-setup.sh --rotate</code> and change the wifi password.</li>
+      <li>View-only does not cover the clipboard. Someone with your stick, on an allowed network, could read and write it. A <a href="https://gitlab.gnome.org/GNOME/gnome-remote-desktop/-/merge_requests/483">fix is proposed upstream</a>.</li>
+      <li>Anyone who can touch the old laptop can open its Debug boot entry.</li></ul></div>
+  </div>
+</div></section>
+
+<section class="band white" id="start"><div class="in">
+  <h2>Quick start</h2>
+  <p class="req">You need GNOME 51 or later on Wayland with NetworkManager, <code>ufw</code> active and denying incoming connections, mDNS on your network, QEMU/KVM for the build, and a USB stick you can erase. The <a href="https://github.com/Gotrek77/OLaSS-OS#host-requirements">README</a> has the full list.</p>
+  <ol class="code">
+    <li><div><h3>Get the source</h3></div><div class="cmd"><pre>git clone https://github.com/Gotrek77/OLaSS-OS.git
+cd OLaSS-OS</pre><button type="button">Copy</button></div></li>
+    <li><div><h3>Set up your computer</h3><p>It lists your networks and asks which to allow.</p></div><div class="cmd"><pre>sh host/host-setup.sh</pre><button type="button">Copy</button></div></li>
+    <li><div><h3>Build the image</h3><p>The first command is needed only once.</p></div><div class="cmd"><pre>./build-freerdp.sh
+./build-stick.sh</pre><button type="button">Copy</button></div></li>
+    <li><div><h3>Write the stick</h3><p>Everything on the stick is erased, after you confirm.</p></div><div class="cmd"><pre>sudo ./write-stick.sh</pre><button type="button">Copy</button></div></li>
+    <li><div><h3>Boot the old laptop from it</h3></div><p>If the picture is broken, choose “Safe graphics” in the boot menu.</p></li>
+  </ol>
+</div></section>
+</main>
+
+<div class="band red"><footer class="in">
+  <div><h2>Free software, free of charge</h2><p class="lead">OLaSS-OS is licensed under the GNU GPL, version 3 or later. Use it, study it, change it, pass it on. It comes with no warranty.</p></div>
+  <div><ul><li><a href="https://github.com/Gotrek77/OLaSS-OS">Source code</a></li><li><a href="https://github.com/Gotrek77/OLaSS-OS/blob/main/LICENSE">Licence</a></li><li><a href="https://github.com/Gotrek77/OLaSS-OS/issues">Report a problem</a></li></ul>
+  <p>Built on Alpine Linux, FreeRDP and GNOME Remote Desktop. Not affiliated with them, or with HP or Lenovo.</p><p>© 2026 Giuseppe Patanè</p></div>
+</footer></div>
+<script src="scene.js"></script>
+</body>
+</html>
