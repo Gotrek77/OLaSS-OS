@@ -16,6 +16,7 @@ status_starting=Avvio…
 toram_remove=Adesso puoi rimuovere la chiavetta
 conf_invalid=Configurazione non valida: %s
 conf_missing=Configurazione mancante: %s
+legal_notice=OLaSS-OS, Copyright (C) 2026 Giuseppe Patanè. Software libero sotto GPL-3.0-or-later, SENZA ALCUNA GARANZIA: vedi LICENSE.
 
 # --- host/host-setup.sh -------------------------------------------------------------------------
 yes_letter=s

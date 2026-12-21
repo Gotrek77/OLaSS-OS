@@ -31,6 +31,7 @@ while [ $# -gt 0 ]; do
         *) msg hs_bad_option "$1" >&2; exit 1 ;;
     esac; shift
 done
+msg legal_notice >&2   # GPL-3.0 "Appropriate Legal Notices", on stderr.
 run() { if [ "$DRY" = 1 ]; then echo "DRY: $*"; else "$@"; fi; }
 RDP_USER=olass
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/olass/sd.conf"

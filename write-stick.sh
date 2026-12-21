@@ -146,6 +146,7 @@ die() { printf '%s %s\n' "$(msg ws_error)" "$(msg "$@")" >&2; exit 1; }
 # variables we honour are carried across explicitly.
 [ "$(id -u)" = 0 ] || exec sudo -- env SD_CONF_SRC="${SD_CONF_SRC:-}" SD_DEBUG_KEY="${SD_DEBUG_KEY:-}" SD_LANG="$SD_LANG" \
     "$DIR/${0##*/}" "$@"
+msg legal_notice >&2   # GPL-3.0 "Appropriate Legal Notices", on stderr.
 mounts() { lsblk -nlo MOUNTPOINTS "$1" | sed 's/^ *//; s/ *$//; /^$/d'; }
 
 for tool in lsblk awk dd cmp blockdev flock mcopy mtype mdir umount stty; do

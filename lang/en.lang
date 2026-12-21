@@ -16,6 +16,7 @@ status_starting=Starting…
 toram_remove=You can remove the stick now
 conf_invalid=Invalid configuration: %s
 conf_missing=Missing configuration: %s
+legal_notice=OLaSS-OS, Copyright (C) 2026 Giuseppe Patanè. Free software under GPL-3.0-or-later, with ABSOLUTELY NO WARRANTY: see LICENSE.
 
 # --- host/host-setup.sh -------------------------------------------------------------------------
 yes_letter=y
