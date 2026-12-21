@@ -18,6 +18,8 @@
 # needs no agent inside the VM and no image comparison.
 set -eu
 . "$(dirname "$0")/lib.sh"
+require_tools qemu-system-x86_64 socat mcopy mtype gdbus od
+require_kvm
 KEEP=0 BADCERT=0
 for a; do case $a in --keep) KEEP=1 ;; --bad-cert) BADCERT=1 ;; *) die "usage: $0 [--keep | --bad-cert]" ;; esac; done
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/olass/sd.conf"

@@ -24,9 +24,15 @@ boot, see below).
 - `ufw` active with the `deny (incoming)` policy (`host-setup.sh` stops if it is not).
 - A host name made only of lowercase letters, digits and `-` (e.g. `mydesktop`): the stick looks it up
   as `<hostname>.local` via mDNS (avahi), so mDNS must work on the network.
-- To build and write: QEMU/KVM (the builds run in a throw-away Alpine VM), `mtools`,
-  `e2fsprogs` (`debugfs`), `curl`, `gnupg` (`gpgv` checks the Alpine ISO's signature), `socat`, `dosfstools`. For `test-vm.sh`: `qemu`, `socat`, `mtools`;
+- To build and write: an x86_64 PC with KVM (the builds run in a throw-away Alpine VM), QEMU, `mtools`,
+  `e2fsprogs` (`debugfs`), `curl`, `gnupg` (`gpgv` checks the Alpine ISO's signature), `openssl`,
+  `dosfstools`, GNU `tar`. For `test-vm.sh`: QEMU, `socat`, `mtools`, `gdbus` (GLib);
   `edk2-ovmf` optional (only to try UEFI boot by hand).
+- You do not need to collect these by hand: `build-freerdp.sh`, `build-stick.sh`, `test-vm.sh` and
+  `write-stick.sh` check what they need when they start, and print the install command for your
+  distribution (Debian/Ubuntu, Fedora/RHEL, Arch, openSUSE and their derivatives). Without KVM they say
+  why. The package names are checked on Debian, Ubuntu, Fedora, Arch and openSUSE; the whole build has been run only on an Arch-based
+  distribution (CachyOS).
 
 ## 1. Set up the host (once)
 

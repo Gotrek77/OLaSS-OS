@@ -149,9 +149,14 @@ die() { printf '%s %s\n' "$(msg ws_error)" "$(msg "$@")" >&2; exit 1; }
 msg legal_notice >&2   # GPL-3.0 "Appropriate Legal Notices", on stderr.
 mounts() { lsblk -nlo MOUNTPOINTS "$1" | sed 's/^ *//; s/ *$//; /^$/d'; }
 
-for tool in lsblk awk dd cmp blockdev flock mcopy mtype mdir umount stty; do
-    command -v "$tool" >/dev/null || die ws_missing_tool "$tool"
-done
+. "$DIR/pkg-hint.sh"
+miss=$(missing_tools lsblk awk dd cmp blockdev flock mcopy mtype mdir umount stty | tr '\n' ' ')
+if [ -n "$miss" ]; then
+    printf '%s %s\n' "$(msg ws_error)" "$(msg ws_missing_tool "${miss% }")" >&2
+    if hint=$(pkg_hint "$(pkg_family)" $miss); then msg ws_install_with "$hint" >&2
+    else msg ws_install_pkgs "$hint" >&2; fi
+    exit 1
+fi
 
 # --- The image and the configuration -----------------------------------------
 #

@@ -12,6 +12,8 @@
 # the first run; the stick's package index is signed with the same key.
 set -eu
 . "$(dirname "$0")/lib.sh"
+require_tools $BUILD_TOOLS
+require_kvm
 # The APKBUILD comes from APORTS_COMMIT (lib.sh), a fixed aports commit.
 APORTS="https://gitlab.alpinelinux.org/alpine/aports/-/raw/$APORTS_COMMIT/community/freerdp"
 VM_MEM_MB=12288      # LTO linking with $(nproc) jobs, on a RAM-backed root.

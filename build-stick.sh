@@ -7,6 +7,8 @@
 # plain file, so this script never touches a real disk.
 set -eu
 . "$(dirname "$0")/lib.sh"
+require_tools $BUILD_TOOLS
+require_kvm
 IMG_SIZE=1G
 VM_MEM_MB=4096       # The VM root is in RAM and holds the fetched packages.
 VM_TIMEOUT_S=1200

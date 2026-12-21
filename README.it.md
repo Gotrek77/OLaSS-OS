@@ -24,9 +24,15 @@ all'avvio Debug, vedi sotto).
 - `ufw` attivo con policy `deny (incoming)` (`host-setup.sh` si ferma se non lo è).
 - Nome host di sole lettere minuscole, cifre e `-` (es. `mydesktop`): la chiavetta lo cerca come
   `<nomehost>.local` via mDNS (avahi), quindi mDNS deve funzionare sulla rete.
-- Per costruire e scrivere: QEMU/KVM (le build girano in una VM Alpine usa-e-getta), `mtools`,
-  `e2fsprogs` (`debugfs`), `curl`, `gnupg` (`gpgv` controlla la firma dell'ISO di Alpine), `socat`, `dosfstools`. Per `test-vm.sh`: `qemu`, `socat`, `mtools`;
+- Per costruire e scrivere: un PC x86_64 con KVM (le build girano in una VM Alpine usa-e-getta), QEMU,
+  `mtools`, `e2fsprogs` (`debugfs`), `curl`, `gnupg` (`gpgv` controlla la firma dell'ISO di Alpine),
+  `openssl`, `dosfstools`, `tar` GNU. Per `test-vm.sh`: QEMU, `socat`, `mtools`, `gdbus` (GLib);
   `edk2-ovmf` facoltativo (solo per provare l'avvio UEFI a mano).
+- Non serve raccoglierli a mano: `build-freerdp.sh`, `build-stick.sh`, `test-vm.sh` e `write-stick.sh`
+  controllano all'avvio ciò che serve e stampano il comando di installazione per la tua distribuzione
+  (Debian/Ubuntu, Fedora/RHEL, Arch, openSUSE e derivate). Senza KVM dicono perché. I nomi dei pacchetti
+  sono verificati su Debian, Ubuntu, Fedora, Arch e openSUSE; la build completa è stata eseguita solo su una distribuzione basata
+  su Arch (CachyOS).
 
 ## 1. Configurare l'host (una volta)
 

@@ -31,6 +31,28 @@ ALPINE_KEY="$ROOT_DIR/alpine/ncopa.asc"
 log() { echo "==> $*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
 
+# Stop before doing anything if a program among $@ is missing, and say
+# which packages to install on this distribution.
+require_tools() {
+    . "$ROOT_DIR/pkg-hint.sh"   # here, not at the top: tests source lib.sh with a fake ROOT_DIR
+    _miss=$(missing_tools "$@" | tr '\n' ' '); _miss=${_miss% }
+    [ -z "$_miss" ] && return 0
+    if _h=$(pkg_hint "$(pkg_family)" $_miss); then
+        die "missing: $_miss
+Install them with: $_h"
+    fi
+    die "missing: $_miss
+Packages that usually provide them: $_h"
+}
+
+# The builder and test VMs need KVM: say why it is not usable.
+require_kvm() {
+    [ -e /dev/kvm ] || die "KVM is not available (no /dev/kvm): turn on virtualisation (Intel VT-x or AMD-V) in the BIOS/UEFI settings"
+    [ -r /dev/kvm ] && [ -w /dev/kvm ] || die "no access to /dev/kvm: run 'sudo usermod -aG kvm \$USER', then log out and back in"
+}
+# Programs the two build scripts need on the host.
+BUILD_TOOLS="qemu-system-x86_64 mkfs.vfat mcopy debugfs curl gpg gpgv openssl tar truncate timeout"
+
 # Download the Alpine ISO and its signature once into the cache, and check
 # the signature at every build against Alpine's release key, kept in the
 # repository: a hostile mirror, or anything that touched the cache, can
