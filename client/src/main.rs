@@ -10,6 +10,8 @@ pub const EXIT_USAGE: i32 = 2;
 /// No usable DRM/KMS device: sd-session falls back to FreeRDP for this boot.
 pub const EXIT_NO_KMS: i32 = 3;
 
+mod config;
+
 const VERSION: &str = include_str!("../../VERSION");
 
 fn main() {
