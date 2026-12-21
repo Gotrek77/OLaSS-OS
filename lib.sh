@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Shared settings and helpers for the host-side build scripts (sourced).
 #
 # Everything that needs root or a network on the build side happens inside a

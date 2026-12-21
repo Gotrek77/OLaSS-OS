@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Tiny assertion helpers for tests/*.test.sh (sourced).
 _T_FAIL=0 _T_PASS=0
 # Messages in English whatever the developer's locale; the catalogs from the repo, not /usr/lib.

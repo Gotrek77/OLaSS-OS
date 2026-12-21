@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # The kiosk session, started by greetd as the display user.
 #
 # cage is a Wayland compositor that shows one application full screen,

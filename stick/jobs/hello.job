@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # stick/jobs/hello.job — proves the runner: network + marker on the output disk
 set -eu
 apk add --no-cache jq >/dev/null

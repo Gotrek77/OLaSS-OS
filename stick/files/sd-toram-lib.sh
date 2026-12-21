@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # shellcheck shell=sh
 # The logic of sd-toram, kept apart so that tests can source it.
 

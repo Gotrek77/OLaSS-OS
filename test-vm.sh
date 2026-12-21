@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Boot the stick image in QEMU against this host's grd. Needs host-setup.sh done and a GNOME session.
 # Usage: test-vm.sh [--keep | --bad-cert]
 #   --keep      after the checks leave the VM connected until Enter, then print FreeRDP's exit codes

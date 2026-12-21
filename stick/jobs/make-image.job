@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Builder job (see builder_run in lib.sh): make the bootable stick image.
 # $1 is the output disk. Runs as root in the diskless builder VM, with the
 # job inputs on /mnt/job: repo/ (our FreeRDP), the signing key pair, the

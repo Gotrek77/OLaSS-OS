@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # busybox zcip hook. zcip calls us with $1 = init, config or deconfig, and
 # the interface and chosen address in $interface and $ip. We only ever touch
 # 169.254/16 (scope link) addresses: a DHCP address on the same link belongs

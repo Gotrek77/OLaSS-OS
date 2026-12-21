@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Messaggi di OLaSS-OS, italiano. KEY=formato printf: %s = argomento, %% = % letterale.
 # Stesse chiavi di en.lang (tests/i18n.test.sh lo controlla).
 

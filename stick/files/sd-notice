@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Pop up sd-toram's "you can remove the stick" note, once.
 #
 # While FreeRDP is connected it covers the whole screen, so sd-status, which

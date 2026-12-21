@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # stick/jobs/boot-entries.sh against the Alpine 3.25 ISO's real boot configs (tests/fixtures/iso-boot).
 . "$(dirname "$0")/testlib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)

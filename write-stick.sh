@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Write build/olass-os.img on a USB stick, then add sd.conf (the host
 # configuration made by host-setup.sh, plus wifi and language) to its FAT
 # partition.

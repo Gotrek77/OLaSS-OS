@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # The status screen: a big line of text in a foot terminal, at the bottom of
 # cage's window stack. FreeRDP covers it while connected; whenever FreeRDP
 # is gone, this is what the user sees.

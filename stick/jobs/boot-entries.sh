@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Rewrite the stick boot menus from the ISO originals (*.orig): default entry renamed
 # "OLaSS-OS", plus "Safe graphics" (sd.safe: pixman renderer) and "Debug" (sd.debug); 3 s timeout.
 # Usage: boot-entries.sh STICK_ROOT   (reads/writes boot/syslinux/syslinux.cfg, boot/grub/grub.cfg)

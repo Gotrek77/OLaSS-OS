@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Turn this GNOME desktop into the OLaSS-OS RDP server.
 #
 # Usage: host-setup.sh [--dry-run] [--rotate] [--lan CIDR[@IFACE]]...

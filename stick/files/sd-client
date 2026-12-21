@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # The heart of the stick: keep FreeRDP connected to the host, forever, and
 # tell the user what is going on.
 #

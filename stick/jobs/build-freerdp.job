@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Builder job (see builder_run in lib.sh): build our FreeRDP package.
 # $1 is the output disk. The inputs on /mnt/job are Alpine's freerdp
 # APKBUILD with its local sources, APKBUILD.sed and the signing key pair.

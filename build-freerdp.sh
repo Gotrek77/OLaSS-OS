@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Build our FreeRDP package into build/repo/.
 #
 # Alpine's FreeRDP is compiled without FFmpeg, which we want for H.264

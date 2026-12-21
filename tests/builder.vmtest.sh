@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Slow (~1 min): boots the Alpine ISO in QEMU. Run by hand: sh tests/builder.vmtest.sh
 set -eu
 ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd)

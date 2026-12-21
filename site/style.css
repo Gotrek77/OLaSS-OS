@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/> */
 @font-face{font-family:Archivo;src:url(fonts/archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
 :root{color-scheme:light;--sun:#ffc72e;--sun2:#f6ba1f;--plum:#33133d;--plum2:#4b2358;--red:#f4502e;--lilac:#d9caf7;--white:#fff;--mono:ui-monospace,"DejaVu Sans Mono",Menlo,Consolas,monospace}
 *{box-sizing:border-box;min-width:0}

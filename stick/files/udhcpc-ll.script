@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # udhcpc hook for a wired link that already has zcip's 169.254/16 address.
 #
 # Alpine's default.script flushes every IPv4 address of the interface on

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # The logic of sd-net, kept apart so that tests can source it. Where a
 # function takes a directory, it is the sysfs network directory
 # (/sys/class/net on the stick, a fake tree in the tests).

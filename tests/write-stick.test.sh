@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 . "$(dirname "$0")/testlib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # The guards are tested as functions only: never as root, never against a real disk.

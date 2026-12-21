@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # The logic of sd-client, kept apart so that tests can source it. POSIX sh,
 # it runs under busybox ash on the stick. User-visible text goes through
 # lang/i18n.sh, which the caller sources first.

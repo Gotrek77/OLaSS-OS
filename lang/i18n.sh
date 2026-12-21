@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # User-facing messages. Sourced by every script that talks to a human, both
 # on the host (bash) and on the stick (busybox ash), so it must stay POSIX.
 #
