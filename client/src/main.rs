@@ -17,6 +17,7 @@ mod i18n;
 mod logic;
 mod pin;
 mod present;
+mod session;
 mod status;
 
 use present::Screen;

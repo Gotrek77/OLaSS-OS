@@ -14,6 +14,11 @@ libseat = { version = "0.2", default-features = false }
 rustix = { version = "1", features = ["event"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 fontdue = "0.9"
+# IronRDP pinned to one commit; no TLS backend from it (we drive rustls ourselves with the pin).
+ironrdp = { git = "https://github.com/Devolutions/IronRDP", rev = "a150b28", default-features = false, features = ["core", "connector", "session", "graphics", "dvc", "pdu"] }
+ironrdp-blocking = { git = "https://github.com/Devolutions/IronRDP", rev = "a150b28" }
+ironrdp-egfx = { git = "https://github.com/Devolutions/IronRDP", rev = "a150b28", default-features = false }
+x509-cert = { version = "0.3", default-features = false, features = ["std"] }
 sha2 = "0.10"
 
 [dev-dependencies]

@@ -1,0 +1,254 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
+//! Everything before the active stage: TCP, X.224 negotiation, TLS with the certificate pin,
+//! CredSSP and the rest of the connection sequence. Follows `fn connect` in IronRDP's
+//! `crates/ironrdp/examples/screenshot.rs` at a150b28.
+
+use super::{SessionError, connector_error, egfx, io_error};
+use crate::config::Config;
+use ironrdp::connector::sspi::generator::NetworkRequest;
+use ironrdp::connector::sspi::network_client::NetworkClient;
+use ironrdp::connector::{self, ClientConnector, ConnectionResult, Credentials, sspi};
+use ironrdp::pdu::gcc::{ConnectionType, KeyboardType, RdpVersion};
+use ironrdp::pdu::rdp::capability_sets::{MajorPlatformType, RailSupportLevel};
+use ironrdp::pdu::rdp::client_info::{CompressionType, PerformanceFlags, TimezoneInfo};
+use rustls::pki_types::ServerName;
+use std::io::{self, Read, Write};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
+use std::sync::Arc;
+use std::time::Duration;
+
+pub const RDP_PORT: u16 = 3389;
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+/// Bound on each read and write until the session is active, so that a host that accepts TCP
+/// and then goes silent cannot park the session thread. Cleared for the active phase.
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+const CLIENT_NAME: &str = "olass";
+
+pub type TlsStream = rustls::StreamOwned<rustls::ClientConnection, TcpStream>;
+pub type Framed = ironrdp_blocking::Framed<TlsStream>;
+
+fn dim(v: u32) -> u16 {
+    u16::try_from(v).unwrap_or(u16::MAX)
+}
+
+/// The example's `build_config`, with TLS + CredSSP only, the panel size, the server pointer,
+/// the graphics pipeline and no audio.
+#[expect(deprecated, reason = "a `Config` literal must name every field, including the deprecated one")]
+pub fn build_config(cfg: &Config, size: (u32, u32)) -> connector::Config {
+    connector::Config {
+        credentials: Credentials::UsernamePassword { username: cfg.user.clone(), password: cfg.password.clone() },
+        domain: None,
+        enable_tls: true,
+        enable_credssp: true,
+        enable_standard_rdp_security: false,
+        keyboard_type: KeyboardType::IBM_ENHANCED,
+        keyboard_subtype: 0,
+        keyboard_layout: 0,
+        keyboard_functional_keys_count: 12,
+        connection_type: ConnectionType::Lan,
+        ime_file_name: String::new(),
+        dig_product_id: String::new(),
+        desktop_size: connector::DesktopSize { width: dim(size.0), height: dim(size.1) },
+        monitor_layout: None,
+        bitmap: None,
+        client_build: 0,
+        client_name: CLIENT_NAME.to_owned(),
+        client_dir: "C:\\Windows\\System32\\mstscax.dll".to_owned(),
+        platform: MajorPlatformType::UNIX,
+        enable_server_pointer: true,
+        request_data: None,
+        autologon: false,
+        enable_audio_playback: false,
+        enable_audio_capture: false,
+        redirect_multiple_audio_devices: false,
+        audio_playback_mode: None,
+        compression_type: Some(CompressionType::Rdp61),
+        pointer_software_rendering: false,
+        multitransport_flags: None,
+        support_dyn_vc_gfx_protocol: true,
+        rdp_version: RdpVersion::V5_PLUS,
+        performance_flags: PerformanceFlags::default(),
+        desktop_scale_factor: 0,
+        desktop_physical_size: None,
+        desktop_orientation: None,
+        device_scale_factor: None,
+        monitor_extended_layout: None,
+        relative_mouse_input: false,
+        hardware_id: None,
+        license_cache: None,
+        timezone_info: TimezoneInfo::default(),
+        dynamic_time_zone: None,
+        alternate_shell: String::new(),
+        work_dir: String::new(),
+        remote_application_mode: false,
+        rail_support_level: RailSupportLevel::empty(),
+    }
+}
+
+/// CredSSP only needs the network for Kerberos, which the stick does not use.
+struct NoNetwork;
+
+impl NetworkClient for NoNetwork {
+    fn send(&self, _request: &NetworkRequest) -> sspi::Result<Vec<u8>> {
+        Err(sspi::Error::new(sspi::ErrorKind::NoAuthenticatingAuthority, "no network client: Kerberos is not used"))
+    }
+}
+
+fn tcp(addr: Ipv4Addr) -> io::Result<TcpStream> {
+    let stream = TcpStream::connect_timeout(&SocketAddr::from((addr, RDP_PORT)), CONNECT_TIMEOUT)?;
+    stream.set_read_timeout(Some(HANDSHAKE_TIMEOUT))?;
+    stream.set_write_timeout(Some(HANDSHAKE_TIMEOUT))?;
+    stream.set_nodelay(true)?;
+    Ok(stream)
+}
+
+/// The server's public key from its certificate, which CredSSP binds the credentials to.
+fn server_public_key(conn: &rustls::ClientConnection) -> io::Result<Vec<u8>> {
+    use x509_cert::der::Decode as _;
+    let der = conn.peer_certificates().and_then(|c| c.first()).ok_or_else(|| io::Error::other("server sent no certificate"))?;
+    let cert = x509_cert::Certificate::from_der(der).map_err(io::Error::other)?;
+    let key = cert.tbs_certificate().subject_public_key_info().subject_public_key.as_bytes();
+    key.map(<[u8]>::to_vec).ok_or_else(|| io::Error::other("server public key is not a whole number of bytes"))
+}
+
+/// Run the TLS handshake to the end (the pin verifier rejects any other certificate here) and
+/// return the stream with the server's public key.
+pub fn tls_upgrade<S: Read + Write>(
+    sock: S,
+    addr: Ipv4Addr,
+    tls: Arc<rustls::ClientConfig>,
+) -> io::Result<(rustls::StreamOwned<rustls::ClientConnection, S>, Vec<u8>)> {
+    let name = ServerName::IpAddress(IpAddr::V4(addr).into());
+    let conn = rustls::ClientConnection::new(tls, name).map_err(io::Error::other)?;
+    let mut stream = rustls::StreamOwned::new(conn, sock);
+    while stream.conn.is_handshaking() {
+        stream.conn.complete_io(&mut stream.sock)?;
+    }
+    let key = server_public_key(&stream.conn)?;
+    Ok((stream, key))
+}
+
+/// Connect and authenticate; on success the session is ready for the active stage.
+pub fn connect(
+    cfg: &Config,
+    addr: Ipv4Addr,
+    size: (u32, u32),
+    tls: Arc<rustls::ClientConfig>,
+    completed: &egfx::Completed,
+) -> Result<(ConnectionResult, Framed), SessionError> {
+    let stream = tcp(addr).map_err(|e| io_error("TCP connect", &e))?;
+    let local = stream.local_addr().map_err(|e| io_error("local address", &e))?;
+    let mut framed = ironrdp_blocking::Framed::new(stream);
+    let mut connector =
+        ClientConnector::new(build_config(cfg, size), local).with_static_channel(egfx::channel(completed.clone()));
+    let should_upgrade = ironrdp_blocking::connect_begin(&mut framed, &mut connector)
+        .map_err(|e| connector_error("negotiation", &e))?;
+    let (stream, key) =
+        tls_upgrade(framed.into_inner_no_leftover(), addr, tls).map_err(|e| io_error("TLS handshake", &e))?;
+    let upgraded = ironrdp_blocking::mark_as_upgraded(should_upgrade, &mut connector);
+    let mut framed = ironrdp_blocking::Framed::new(stream);
+    let result = ironrdp_blocking::connect_finalize(
+        upgraded,
+        connector,
+        &mut framed,
+        &mut NoNetwork,
+        addr.to_string().into(),
+        key,
+        None,
+    )
+    .and_then(connector::ConnectionOutcome::into_connected)
+    .map_err(|e| connector_error("connection sequence", &e))?;
+    Ok((result, framed))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::ClientKind;
+    use crate::pin::{PinVerifier, client_config};
+    use sha2::{Digest, Sha256};
+    use std::os::unix::net::UnixStream;
+
+    fn config() -> Config {
+        Config {
+            host: "pc".into(),
+            host_addr: None,
+            user: "alice".into(),
+            password: "0123456789abcdef".into(),
+            cert_sha256: [0; 32],
+            client: ClientKind::Olass,
+            lang: None,
+        }
+    }
+
+    #[test]
+    fn build_config_uses_tls_credssp_and_the_panel() {
+        let c = build_config(&config(), (1920, 1080));
+        assert!(c.enable_tls && c.enable_credssp && !c.enable_standard_rdp_security);
+        assert_eq!((c.desktop_size.width, c.desktop_size.height), (1920, 1080));
+        assert_eq!(c.client_name, "olass");
+        assert!(matches!(c.credentials, Credentials::UsernamePassword { ref username, .. } if username == "alice"));
+    }
+
+    #[test]
+    #[expect(deprecated, reason = "enable_audio_playback is the field the brief names")]
+    fn build_config_enables_gfx_and_server_pointer_without_audio() {
+        let c = build_config(&config(), (800, 600));
+        assert!(c.support_dyn_vc_gfx_protocol);
+        assert!(c.enable_server_pointer && !c.pointer_software_rendering);
+        assert!(!c.enable_audio_playback && !c.enable_audio_capture && c.audio_playback_mode.is_none());
+    }
+
+    #[test]
+    fn build_config_saturates_oversized_panels() {
+        let c = build_config(&config(), (70_000, 600));
+        assert_eq!(c.desktop_size.width, u16::MAX);
+    }
+
+    #[allow(deprecated)] // ring is the client's only provider, see pin.rs
+    fn server(sock: UnixStream, cert: rcgen::CertifiedKey) -> std::thread::JoinHandle<()> {
+        use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+        let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(cert.key_pair.serialize_der()));
+        let config = rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![CertificateDer::from(cert.cert.der().to_vec())], key)
+            .unwrap();
+        std::thread::spawn(move || {
+            let mut conn = rustls::ServerConnection::new(Arc::new(config)).unwrap();
+            let mut sock = sock;
+            while conn.is_handshaking() {
+                if conn.complete_io(&mut sock).is_err() {
+                    return; // the client rejected the certificate
+                }
+            }
+        })
+    }
+
+    fn handshake(pin: impl FnOnce(&[u8]) -> [u8; 32]) -> (io::Result<Vec<u8>>, Arc<PinVerifier>, Vec<u8>) {
+        let cert = rcgen::generate_simple_self_signed(vec!["host".into()]).unwrap();
+        let public_key = cert.key_pair.public_key_raw().to_vec();
+        let verifier = PinVerifier::new(pin(cert.cert.der()));
+        let (client, srv) = UnixStream::pair().unwrap();
+        let server = server(srv, cert);
+        let result = tls_upgrade(client, Ipv4Addr::LOCALHOST, client_config(verifier.clone())).map(|(_, k)| k);
+        server.join().unwrap();
+        (result, verifier, public_key)
+    }
+
+    #[test]
+    fn tls_handshake_with_the_pinned_certificate_yields_its_public_key() {
+        let (result, verifier, public_key) = handshake(|der| Sha256::digest(der).into());
+        assert_eq!(result.unwrap(), public_key);
+        assert!(!verifier.mismatched());
+    }
+
+    #[test]
+    fn tls_handshake_with_another_certificate_fails_as_a_mismatch() {
+        let (result, verifier, _) = handshake(|_| [0xbb; 32]);
+        assert!(result.is_err());
+        assert!(verifier.mismatched());
+    }
+}
