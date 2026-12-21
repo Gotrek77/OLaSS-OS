@@ -17,6 +17,9 @@ use ironrdp::session::{ActiveStage, ActiveStageBuilder, ActiveStageOutput};
 use std::io::ErrorKind;
 use std::sync::mpsc::{SyncSender, sync_channel};
 
+/// Largest desktop side accepted from the server: the image is allocated from its numbers.
+const MAX_DESKTOP_SIDE: u16 = 8192;
+
 /// Frame id for a flip that no EGFX frame asked for (bitmap updates outside the pipeline).
 const NO_FRAME: u32 = u32::MAX;
 
@@ -35,8 +38,8 @@ pub fn run(
     completed: &egfx::Completed,
     frames: &SyncSender<Frame>,
 ) -> Result<(), SessionError> {
-    // ponytail: no read timeout while active, an idle desktop sends nothing; a host that
-    // vanishes without a FIN or RST parks the thread until TCP gives up.
+    // No read timeout while active: an idle desktop sends nothing. A vanished host is caught by
+    // the keepalive and TCP_USER_TIMEOUT set in connect::tcp (about 11 s).
     let sock = &framed.get_inner_mut().0.sock;
     sock.set_read_timeout(None).and_then(|()| sock.set_write_timeout(None)).map_err(|e| io_error("socket", &e))?;
     let size = result.desktop_size;
@@ -51,7 +54,7 @@ pub fn run(
         pointer_software_rendering: result.pointer_software_rendering,
     }
     .build();
-    let image = DecodedImage::new(PixelFormat::RgbA32, size.width, size.height);
+    let image = new_image(size.width, size.height)?;
     let mut session = Session { stage, image, factory: result.activation_factory, completed, frames };
     loop {
         let (action, payload) = match framed.read_pdu() {
@@ -68,6 +71,18 @@ pub fn run(
             return Ok(());
         }
     }
+}
+
+/// The session image, refusing server-chosen sizes that would make a huge allocation.
+fn new_image(width: u16, height: u16) -> Result<DecodedImage, SessionError> {
+    if !fits_desktop(width, height) {
+        return Err(other("desktop size", &format_args!("{width}x{height} exceeds {MAX_DESKTOP_SIDE}x{MAX_DESKTOP_SIDE}")));
+    }
+    Ok(DecodedImage::new(PixelFormat::RgbA32, width, height))
+}
+
+fn fits_desktop(width: u16, height: u16) -> bool {
+    width <= MAX_DESKTOP_SIDE && height <= MAX_DESKTOP_SIDE
 }
 
 fn is_disconnect(kind: ErrorKind) -> bool {
@@ -139,7 +154,7 @@ impl Session<'_> {
                     static_channel_chunk_size,
                     ..
                 } => {
-                    self.image = DecodedImage::new(PixelFormat::RgbA32, desktop_size.width, desktop_size.height);
+                    self.image = new_image(desktop_size.width, desktop_size.height)?;
                     let ok = self.stage.reactivate(
                         seq.io_channel_id(),
                         seq.user_channel_id(),
@@ -175,4 +190,22 @@ fn step(framed: &mut Framed, seq: &mut ConnectionActivationSequence, buf: &mut W
         framed.write_all(&buf[..len]).map_err(|e| io_error("reactivation write", &e))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn desktop_sizes_up_to_8192_are_accepted() {
+        assert!(fits_desktop(1920, 1080));
+        assert!(fits_desktop(MAX_DESKTOP_SIDE, MAX_DESKTOP_SIDE));
+    }
+
+    #[test]
+    fn larger_desktop_sizes_are_refused_without_allocating() {
+        assert!(!fits_desktop(MAX_DESKTOP_SIDE + 1, 1080));
+        assert!(!fits_desktop(1920, u16::MAX));
+        assert!(matches!(new_image(u16::MAX, u16::MAX), Err(SessionError::Other)));
+    }
 }

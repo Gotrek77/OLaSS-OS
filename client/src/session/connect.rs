@@ -24,6 +24,14 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// and then goes silent cannot park the session thread. Cleared for the active phase.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const CLIENT_NAME: &str = "olass";
+// Liveness while active. grd is legitimately silent on an idle desktop and the client writes
+// nothing, so a read timeout would be wrong; TCP keepalive and TCP_USER_TIMEOUT instead detect a
+// vanished host (suspended, Wi-Fi dropped) in about 11 s, like FreeRDP's defaults. The read then
+// fails, the session ends as Other and the client retries.
+const KEEPALIVE_IDLE: Duration = Duration::from_secs(5);
+const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(2);
+const KEEPALIVE_PROBES: u32 = 3;
+const USER_TIMEOUT_MS: u32 = 10_000;
 
 pub type TlsStream = rustls::StreamOwned<rustls::ClientConnection, TcpStream>;
 pub type Framed = ironrdp_blocking::Framed<TlsStream>;
@@ -100,7 +108,18 @@ fn tcp(addr: Ipv4Addr) -> io::Result<TcpStream> {
     stream.set_read_timeout(Some(HANDSHAKE_TIMEOUT))?;
     stream.set_write_timeout(Some(HANDSHAKE_TIMEOUT))?;
     stream.set_nodelay(true)?;
+    set_liveness(&stream)?;
     Ok(stream)
+}
+
+fn set_liveness(stream: &TcpStream) -> io::Result<()> {
+    use rustix::net::sockopt;
+    sockopt::set_socket_keepalive(stream, true)?;
+    sockopt::set_tcp_keepidle(stream, KEEPALIVE_IDLE)?;
+    sockopt::set_tcp_keepintvl(stream, KEEPALIVE_INTERVAL)?;
+    sockopt::set_tcp_keepcnt(stream, KEEPALIVE_PROBES)?;
+    sockopt::set_tcp_user_timeout(stream, USER_TIMEOUT_MS)?;
+    Ok(())
 }
 
 /// The server's public key from its certificate, which CredSSP binds the credentials to.
@@ -204,6 +223,19 @@ mod tests {
     fn build_config_saturates_oversized_panels() {
         let c = build_config(&config(), (70_000, 600));
         assert_eq!(c.desktop_size.width, u16::MAX);
+    }
+
+    #[test]
+    fn liveness_options_are_set_on_the_socket() {
+        use rustix::net::sockopt;
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        set_liveness(&stream).unwrap();
+        assert!(sockopt::socket_keepalive(&stream).unwrap());
+        assert_eq!(sockopt::tcp_keepidle(&stream).unwrap(), KEEPALIVE_IDLE);
+        assert_eq!(sockopt::tcp_keepintvl(&stream).unwrap(), KEEPALIVE_INTERVAL);
+        assert_eq!(sockopt::tcp_keepcnt(&stream).unwrap(), KEEPALIVE_PROBES);
+        assert_eq!(sockopt::tcp_user_timeout(&stream).unwrap(), USER_TIMEOUT_MS);
     }
 
     #[allow(deprecated)] // ring is the client's only provider, see pin.rs

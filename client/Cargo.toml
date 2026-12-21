@@ -11,7 +11,7 @@ publish = false
 bytemuck = "1"
 drm = "0.14"
 libseat = { version = "0.2", default-features = false }
-rustix = { version = "1", features = ["event"] }
+rustix = { version = "1", features = ["event", "net"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 fontdue = "0.9"
 # IronRDP pinned to one commit; no TLS backend from it (we drive rustls ourselves with the pin).

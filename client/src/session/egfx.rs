@@ -112,6 +112,8 @@ mod tests {
 
     #[test]
     fn advertises_no_avc() {
-        assert_eq!(Handler(Completed::default()).capabilities().len(), 1);
+        let caps = Handler(Completed::default()).capabilities();
+        assert_eq!(caps.len(), 1);
+        assert!(matches!(caps[0], CapabilitySet::V8 { .. }));
     }
 }
