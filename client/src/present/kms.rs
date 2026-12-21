@@ -65,6 +65,8 @@ pub struct KmsScreen {
     front: usize,
     w: u32,
     h: u32,
+    /// Pixels per row: the dumb buffer pitch / 4, padded by most real drivers.
+    stride: u32,
     out: Output,
     saved: Option<crtc::Info>,
     card: Card,
@@ -80,10 +82,10 @@ impl KmsScreen {
         let (device, card, out) = pick_card(&mut seat)?;
         // From here on a failure must still give the device back to the seat.
         match Self::setup(&card, &out) {
-            Ok((bufs, maps, fbs, saved)) => {
+            Ok((bufs, maps, fbs, stride, saved)) => {
                 let (w, h) = (u32::from(out.mode.size().0), u32::from(out.mode.size().1));
                 Ok(KmsScreen {
-                    maps, bufs, fbs, front: 0, w, h, out, saved, card,
+                    maps, bufs, fbs, front: 0, w, h, stride, out, saved, card,
                     device: Some(device), active, seat,
                 })
             }
@@ -96,20 +98,23 @@ impl KmsScreen {
 
     #[allow(clippy::type_complexity)]
     fn setup(card: &Card, out: &Output)
-        -> Result<([DumbBuffer; 2], [DumbMapping<'static>; 2], [framebuffer::Handle; 2],
+        -> Result<([DumbBuffer; 2], [DumbMapping<'static>; 2], [framebuffer::Handle; 2], u32,
                    Option<crtc::Info>), KmsError> {
         let (w, h) = (u32::from(out.mode.size().0), u32::from(out.mode.size().1));
         let a = new_buffer(card, w, h)?;
         let b = new_buffer(card, w, h)?;
+        if a.3 != b.3 {
+            return Err(KmsError::Other(format!("buffer strides differ: {} and {}", a.3, b.3)));
+        }
         let saved = card.get_crtc(out.crtc).ok();
         card.set_crtc(out.crtc, Some(a.1), (0, 0), &[out.conn], Some(out.mode))
             .map_err(|e| other("set_crtc", e))?;
-        Ok(([a.0, b.0], [a.2, b.2], [a.1, b.1], saved))
+        Ok(([a.0, b.0], [a.2, b.2], [a.1, b.1], a.3, saved))
     }
 
     /// Show the back buffer and wait until the flip has happened.
     fn page_flip(&mut self) -> io::Result<()> {
-        let _ = self.seat.dispatch(0);
+        self.seat.dispatch(0).map_err(io::Error::from)?;
         if !self.active.load(Ordering::SeqCst) {
             return Err(io::Error::other("seat disabled (VT switched away)"));
         }
@@ -117,12 +122,15 @@ impl KmsScreen {
         self.card.page_flip(self.out.crtc, self.fbs[back], PageFlipFlags::EVENT, None)?;
         loop {
             let mut fds = [PollFd::new(&self.card, PollFlags::IN)];
-            if poll(&mut fds, Some(&FLIP_TIMEOUT))? == 0 {
-                return Err(io::Error::new(io::ErrorKind::TimedOut, "page flip event lost"));
+            match poll(&mut fds, Some(&FLIP_TIMEOUT)) {
+                Ok(0) => return Err(io::Error::new(io::ErrorKind::TimedOut, "page flip event lost")),
+                Ok(_) => {}
+                Err(rustix::io::Errno::INTR) => continue,
+                Err(e) => return Err(e.into()),
             }
             match self.card.receive_events() {
                 Ok(mut ev) => if ev.any(|e| matches!(e, Event::PageFlip(_))) { break },
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
+                Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted) => {}
                 Err(e) => return Err(e),
             }
         }
@@ -182,17 +190,22 @@ fn find_output(card: &Card) -> Option<Output> {
         let modes = info.modes();
         let mode = modes.iter().find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED))
             .or(modes.first()).copied()?;
-        let encoders = info.current_encoder().into_iter().chain(info.encoders().iter().copied());
-        let crtc = encoders
+        let encoders: Vec<_> = info.current_encoder().into_iter()
+            .chain(info.encoders().iter().copied())
             .filter_map(|e| card.get_encoder(e).ok())
-            .find_map(|e| res.filter_crtcs(e.possible_crtcs()).first().copied())?;
+            .collect();
+        // Prefer the CRTC already driving this connector, else the first one it can use.
+        let crtc = encoders.iter().find_map(|e| e.crtc())
+            .or_else(|| encoders.iter()
+                .find_map(|e| res.filter_crtcs(e.possible_crtcs()).first().copied()))?;
         Some(Output { conn, crtc, mode })
     })
 }
 
-/// One dumb buffer, its framebuffer and its mapping, checked to be w*h u32 pixels.
+/// One dumb buffer, its framebuffer, its mapping (checked to hold stride*h u32 pixels) and
+/// its stride in pixels.
 fn new_buffer(card: &Card, w: u32, h: u32)
-    -> Result<(DumbBuffer, framebuffer::Handle, DumbMapping<'static>), KmsError> {
+    -> Result<(DumbBuffer, framebuffer::Handle, DumbMapping<'static>, u32), KmsError> {
     let db = card.create_dumb_buffer((w, h), DrmFourcc::Xrgb8888, 32)
         .map_err(|e| other("create_dumb_buffer", e))?;
     let fb = card.add_framebuffer(&db, 24, 32).map_err(|e| other("add_framebuffer", e))?;
@@ -201,39 +214,42 @@ fn new_buffer(card: &Card, w: u32, h: u32)
     let leaked: &'static mut DumbBuffer = Box::leak(Box::new(db));
     let map = card.map_dumb_buffer(leaked).map_err(|e| other("map_dumb_buffer", e))?;
     let pitch = drm::buffer::Buffer::pitch(&db);
-    // A padded pitch would need row-by-row copies everywhere; 32 bpp dumb buffers are not
-    // padded on the drivers we target, so refuse rather than draw sheared.
-    if pitch != w * BYTES_PER_PIXEL {
-        return Err(KmsError::Other(format!("dumb buffer pitch {pitch} != width {w} * 4")));
+    // Real drivers pad rows (i915: 64 bytes, amdgpu/radeon: 64 px, nouveau: 256 bytes), so
+    // the pitch is usually > w*4: the stride is carried through to every drawing function.
+    // Only a pitch that is not whole pixels, or shorter than a row, is refused.
+    if pitch % BYTES_PER_PIXEL != 0 || pitch / BYTES_PER_PIXEL < w {
+        return Err(KmsError::Other(format!("dumb buffer pitch {pitch} unusable for width {w}")));
     }
-    let need = w as usize * h as usize;
+    let stride = pitch / BYTES_PER_PIXEL;
+    let need = stride as usize * h as usize;
     match bytemuck::try_cast_slice::<u8, u32>(&map) {
-        Ok(px) if px.len() >= need => Ok((db, fb, map)),
+        Ok(px) if px.len() >= need => Ok((db, fb, map, stride)),
         Ok(px) => Err(KmsError::Other(format!("mapping holds {} pixels, need {need}", px.len()))),
         Err(e) => Err(other("mapping is not u32-aligned", e)),
     }
 }
 
-/// The mapping as exactly w*h pixels; empty if it does not fit (checked in open()).
+/// The mapping as exactly stride*h pixels; empty if it does not fit (checked in open()).
 fn pixels<'a>(map: &'a mut DumbMapping<'static>, n: usize) -> &'a mut [u32] {
     bytemuck::try_cast_slice_mut(map).ok().and_then(|p| p.get_mut(..n)).unwrap_or_default()
 }
 
 impl Screen for KmsScreen {
     fn size(&self) -> (u32, u32) { (self.w, self.h) }
+    fn stride(&self) -> u32 { self.stride }
 
     fn back(&mut self) -> &mut [u32] {
-        let n = self.w as usize * self.h as usize;
+        let n = self.stride as usize * self.h as usize;
         pixels(&mut self.maps[1 - self.front], n)
     }
 
     fn flip(&mut self, damage: &[Rect]) -> io::Result<()> {
         self.page_flip()?;
-        let n = self.w as usize * self.h as usize;
+        let n = self.stride as usize * self.h as usize;
         let [a, b] = &mut self.maps;
         let (front, back) = if self.front == 0 { (a, b) } else { (b, a) };
         let (front, back) = (pixels(front, n), pixels(back, n));
-        for &r in damage { copy_rect(front, back, self.w, r); }
+        for &r in damage { copy_rect(front, back, self.w, self.stride, r); }
         Ok(())
     }
 }

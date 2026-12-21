@@ -38,12 +38,12 @@ fn main() {
     std::process::exit(code);
 }
 
-/// Four vertical colour bands, shifted by `shift` bands.
-fn draw_bands(buf: &mut [u32], w: u32, h: u32, shift: usize) {
+/// Four vertical colour bands, shifted by `shift` bands, in a buffer of `stride` px per row.
+fn draw_bands(buf: &mut [u32], w: u32, stride: u32, h: u32, shift: usize) {
     let band_w = w.div_ceil(BANDS.len() as u32);
     for (i, _) in BANDS.iter().enumerate() {
         let r = present::Rect { x: i as u32 * band_w, y: 0, w: band_w, h };
-        present::fill(buf, w, r, BANDS[(i + shift) % BANDS.len()]);
+        present::fill(buf, w, stride, r, BANDS[(i + shift) % BANDS.len()]);
     }
 }
 
@@ -57,11 +57,11 @@ fn test_pattern(secs: u32) -> i32 {
             return match e { present::kms::KmsError::NoDevice(_) => EXIT_NO_KMS, _ => EXIT_ERROR };
         }
     };
-    let (w, h) = screen.size();
-    eprintln!("olass-client: test pattern on {w}x{h} for {secs} s");
+    let ((w, h), stride) = (screen.size(), screen.stride());
+    eprintln!("olass-client: test pattern on {w}x{h} (stride {stride}) for {secs} s");
     let all = present::Rect { x: 0, y: 0, w, h };
     for tick in 0..=secs as usize {
-        draw_bands(screen.back(), w, h, tick);
+        draw_bands(screen.back(), w, stride, h, tick);
         if let Err(e) = screen.flip(&[all]) {
             eprintln!("olass-client: flip: {e}");
             return EXIT_ERROR;
@@ -78,14 +78,20 @@ mod tests {
     #[test] fn bands_cover_the_screen_left_to_right() {
         let (w, h) = (8, 2);
         let mut buf = vec![0; 8 * 2];
-        draw_bands(&mut buf, w, h, 0);
+        draw_bands(&mut buf, w, w, h, 0);
         assert_eq!(buf[..8], [BANDS[0], BANDS[0], BANDS[1], BANDS[1],
                               BANDS[2], BANDS[2], BANDS[3], BANDS[3]]);
         assert_eq!(buf[..8], buf[8..]);
     }
+    #[test] fn bands_leave_row_padding_alone() {
+        let mut buf = vec![0; 5 * 2];
+        draw_bands(&mut buf, 4, 5, 2, 0);
+        assert_eq!(buf[..5], [BANDS[0], BANDS[1], BANDS[2], BANDS[3], 0]);
+        assert_eq!(buf[5..], buf[..5]);
+    }
     #[test] fn bands_shift_rotates_colours() {
         let mut buf = vec![0; 4];
-        draw_bands(&mut buf, 4, 1, 1);
+        draw_bands(&mut buf, 4, 4, 1, 1);
         assert_eq!(buf, [BANDS[1], BANDS[2], BANDS[3], BANDS[0]]);
     }
 }
