@@ -56,7 +56,7 @@ Se cambi il nome host: rilancia `host-setup.sh`, poi riscrivi la chiavetta (la c
 
 ```sh
 ./build-freerdp.sh   # una volta: FreeRDP personalizzato (FFmpeg/VAAPI, webcam) → build/repo/
-./build-stick.sh     # → build/olass-os.img
+./build-stick.sh     # → build/olass-os.img e build/SOURCES.txt
 ```
 
 Entrambi avviano una VM Alpine usa-e-getta in QEMU/KVM; non scrivono mai su un disco reale.
@@ -237,3 +237,17 @@ accanto al nome.
 ## Licenza
 
 [GPL-3.0-or-later](LICENSE) © 2026 [Giuseppe Patanè](https://www.pataneconsulting.com/). Software libero: puoi usarlo, studiarlo, condividerlo e modificarlo secondo la GNU General Public License, versione 3 o (a tua scelta) successiva. Senza alcuna garanzia.
+
+### Dare una chiavetta a qualcun altro
+
+La chiavetta contiene pacchetti di Alpine Linux, alcuni sotto GPL (il kernel Linux, busybox e altri).
+Chi dà a qualcun altro una chiavetta o l'immagine distribuisce quei binari, e deve offrirne il
+sorgente. Ogni immagine lo elenca in `SOURCES.txt`, nella radice della chiavetta e in `build/`:
+versione, licenza e commit di Alpine aports di ogni pacchetto, e come viene ricompilato il nostro
+FreeRDP.
+
+- Consegna `SOURCES.txt` insieme alla chiavetta o all'immagine.
+- Fornisci anche il sorgente: insieme alla chiavetta, oppure con un'offerta scritta, valida almeno
+  tre anni, di fornirlo (GPL-2.0 sezione 3, GPL-3.0 sezione 6).
+- Col tempo Alpine toglie le versioni vecchie dai suoi server: se distribuisci chiavette, tieni una
+  tua copia del sorgente.

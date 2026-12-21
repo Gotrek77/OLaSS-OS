@@ -3,7 +3,8 @@
 # Builder job (see builder_run in lib.sh): make the bootable stick image.
 # $1 is the output disk. Runs as root in the diskless builder VM, with the
 # job inputs on /mnt/job: repo/ (our FreeRDP), the signing key pair, the
-# apk world, olass.apkovl.tar.gz and boot-entries.sh.
+# apk world, olass.apkovl.tar.gz, boot-entries.sh, sources-list.sh and
+# build-info (ALPINE_RELEASE, OLASS_VERSION, APORTS_COMMIT).
 #
 # The result boots on both BIOS (syslinux) and UEFI, and carries its own
 # package repository: the stick installs everything from itself at every
@@ -33,13 +34,19 @@ echo /tmp/sdrepo >> /etc/apk/repositories && apk update
 apk fetch -R -o /tmp/pkgs $(cat /mnt/job/world)
 # Fail loudly if apk picked Alpine's FreeRDP: the stick would boot fine, and
 # then connect without H.264 and without the webcam. Keep the version in
-# step with APORTS_COMMIT in build-freerdp.sh.
+# step with APORTS_COMMIT in lib.sh.
 ls /tmp/pkgs | grep -q 'freerdp-libs-3.33.1-r100' || { echo "custom FreeRDP not selected"; exit 1; }
 cp -n /tmp/pkgs/*.apk /stick/apks/x86_64/
 # Re-index the stick's repository with everything in it, signed with our
 # key. noarch packages live in x86_64/ too, hence --rewrite-arch.
 cd /stick/apks/x86_64 && apk index --allow-untrusted --rewrite-arch x86_64 -o APKINDEX.tar.gz *.apk
 abuild-sign -k /mnt/job/sd-repo.rsa -p sd-repo.rsa.pub APKINDEX.tar.gz
+# SOURCES.txt: where the source of every package on the stick is (GPL).
+. /mnt/job/build-info
+tar -xzOf APKINDEX.tar.gz APKINDEX > /tmp/APKINDEX
+sh /mnt/job/sources-list.sh /tmp/APKINDEX "$ALPINE_RELEASE" "$OLASS_VERSION" "$APORTS_COMMIT" > /stick/SOURCES.txt
+# The syslinux boot code and menu modules come from the builder's own package.
+printf '\nsyslinux boot code and menu modules, from the build machine: %s\n' "$(apk list -I syslinux)" >> /stick/SOURCES.txt
 cd /
 cp /mnt/job/olass.apkovl.tar.gz /stick/
 # Boot menus (syslinux and grub): OLaSS-OS, Safe graphics, Debug. The

@@ -56,7 +56,7 @@ If you change the host name: run `host-setup.sh` again, then write the stick aga
 
 ```sh
 ./build-freerdp.sh   # once: custom FreeRDP (FFmpeg/VAAPI, webcam) → build/repo/
-./build-stick.sh     # → build/olass-os.img
+./build-stick.sh     # → build/olass-os.img and build/SOURCES.txt
 ```
 
 Both start a throw-away Alpine VM in QEMU/KVM; they never write to a real disk.
@@ -233,3 +233,16 @@ MAJOR for changes that need the host set up or the stick written again). Each re
 ## License
 
 [GPL-3.0-or-later](LICENSE) © 2026 [Giuseppe Patanè](https://www.pataneconsulting.com/). Free software: use it, study it, share it and change it under the terms of the GNU General Public License, version 3 or (at your option) any later version. It comes with no warranty.
+
+### Giving a stick to someone else
+
+The stick carries Alpine Linux packages, some under the GPL (the Linux kernel, busybox and more).
+Whoever gives a stick or the image to someone else conveys those binaries, and must offer their
+source. Every image lists it in `SOURCES.txt`, at the root of the stick and in `build/`: the
+version, licence and Alpine aports commit of each package, and how our FreeRDP is rebuilt.
+
+- Give `SOURCES.txt` along with the stick or the image.
+- Provide the source too: with the stick, or with a written offer, valid for at least three years,
+  to provide it (GPL-2.0 section 3, GPL-3.0 section 6).
+- Alpine takes old versions off its servers in time: if you hand out sticks, keep your own copy of
+  the source.

@@ -12,12 +12,7 @@
 # the first run; the stick's package index is signed with the same key.
 set -eu
 . "$(dirname "$0")/lib.sh"
-# The APKBUILD is taken from a fixed aports commit, not from the tip of the
-# 3.25-stable branch: a branch moves, and the next FreeRDP upgrade there
-# would silently change what we build (and break make-image.job, which
-# checks for freerdp-libs-3.33.1-r100). To upgrade, pick the newer commit of
-# community/freerdp on 3.25-stable and update the version in make-image.job.
-APORTS_COMMIT=fc2fffaaa6331da5d2e1336472407c7be825e7ff   # freerdp 3.33.1-r0
+# The APKBUILD comes from APORTS_COMMIT (lib.sh), a fixed aports commit.
 APORTS="https://gitlab.alpinelinux.org/alpine/aports/-/raw/$APORTS_COMMIT/community/freerdp"
 VM_MEM_MB=12288      # LTO linking with $(nproc) jobs, on a RAM-backed root.
 VM_TIMEOUT_S=5400

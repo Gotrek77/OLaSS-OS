@@ -22,8 +22,14 @@ trap 'exit 130' INT TERM
 mkdir -p "$in"
 cp -r "$BUILD_DIR/repo" "$in/"
 cp "$KEY_DIR/sd-repo.rsa" "$KEY_DIR/sd-repo.rsa.pub" "$ROOT_DIR/stick/overlay/etc/apk/world" \
-   "$BUILD_DIR/olass.apkovl.tar.gz" "$ROOT_DIR/stick/jobs/boot-entries.sh" "$in/"
-rm -f "$BUILD_DIR/olass-os.img"
+   "$BUILD_DIR/olass.apkovl.tar.gz" "$ROOT_DIR/stick/jobs/boot-entries.sh" \
+   "$ROOT_DIR/stick/jobs/sources-list.sh" "$in/"
+printf 'ALPINE_RELEASE=%s\nOLASS_VERSION=%s\nAPORTS_COMMIT=%s\n' \
+    "$ALPINE_RELEASE" "$(cat "$ROOT_DIR/VERSION")" "$APORTS_COMMIT" > "$in/build-info"
+rm -f "$BUILD_DIR/olass-os.img" "$BUILD_DIR/SOURCES.txt"
 builder_run "$ROOT_DIR/stick/jobs/make-image.job" "$BUILD_DIR/olass-os.img" "$IMG_SIZE" "$VM_MEM_MB" "$VM_TIMEOUT_S" ||
     die "image build failed, see $BUILD_DIR/make-image.log"
+# A copy next to the image, for whoever hands the image out (GPL).
+mcopy -o -i "$BUILD_DIR/olass-os.img@@1M" ::SOURCES.txt "$BUILD_DIR/SOURCES.txt" ||
+    die "SOURCES.txt missing from the image"
 log "Image: $BUILD_DIR/olass-os.img (OLaSS-OS $(cat "$ROOT_DIR/VERSION"))"

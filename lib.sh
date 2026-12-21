@@ -12,8 +12,18 @@ CACHE_DIR="$ROOT_DIR/cache"
 BUILD_DIR="$ROOT_DIR/build"
 KEY_DIR="$ROOT_DIR/keys"
 ALPINE_VERSION=3.25
+# The aports commit our FreeRDP APKBUILD comes from (freerdp 3.33.1-r0). A
+# fixed commit, not the tip of 3.25-stable: a branch moves, and the next
+# FreeRDP upgrade there would silently change what we build (and break
+# make-image.job, which checks for freerdp-libs-3.33.1-r100). To upgrade,
+# pick the newer commit of community/freerdp on 3.25-stable and update the
+# version in make-image.job. build-stick.sh also writes it in SOURCES.txt.
+APORTS_COMMIT=fc2fffaaa6331da5d2e1336472407c7be825e7ff
 ALPINE_MIRROR="${ALPINE_MIRROR:-https://dl-cdn.alpinelinux.org/alpine}"
-ALPINE_ISO="$CACHE_DIR/alpine-standard-3.25.0-x86_64.iso"
+# The ISO release the builds start from; its boot files (kernel, modloop,
+# initramfs, GRUB) go on the stick as they are.
+ALPINE_RELEASE=3.25.0
+ALPINE_ISO="$CACHE_DIR/alpine-standard-$ALPINE_RELEASE-x86_64.iso"
 # Alpine's release signing key (Natanael Copa), fingerprint
 # 0482 D840 22F5 2DF1 C4E7 CD43 293A CD09 07D9 495A, as published on
 # https://alpinelinux.org/downloads/ and https://alpinelinux.org/keys/ncopa.asc.
