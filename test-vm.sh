@@ -147,6 +147,12 @@ check "connected screen shows the desktop, not the status" shows_desktop
 mm=$(meta_mode) vs=$(vm_size); state > "$BUILD_DIR/vmtest-$RUN-state.txt"
 if [ -n "$mm" ] && [ "$mm" = "$vs" ]; then echo "PASS: virtual monitor mode $mm = VM screen"
 else echo "WARN: virtual monitor mode [$mm], VM screen [$vs] (see $BUILD_DIR/vmtest-$RUN-state.txt)"; fi
+# number of "$END_ALL" lines in the stick's system log, or nothing if the serial shell did not answer
+count_ends() {
+    vmsh 3 '' >/dev/null
+    vmsh 2 "echo \"ENDS \$(grep -c '$END_ALL' /var/log/messages)\"" | sed -n 's/^ENDS \([0-9][0-9]*\)$/\1/p'
+}
+[ "$CLIENT" != olass ] || ends_before=$(count_ends)
 systemctl --user stop gnome-remote-desktop
 check "monitor gone when grd stops" 'wait_for 20 "[ -z \"\$(monitors)\" ]"'
 sleep 4   # let sd-client write the new status
@@ -167,9 +173,10 @@ check "$CLIENT command line without the password ($rdp_cmd)" '[ "$rdp_cmd" = "RD
 if [ "$CLIENT" = olass ]; then
     nofb=$(vmsh 2 'pidof xfreerdp3 >/dev/null && echo "NOFREERDP running" || echo "NOFREERDP none"' | grep -x 'NOFREERDP [a-z]*' || true)
     check "no FreeRDP running ($nofb)" '[ "$nofb" = "NOFREERDP none" ]'
-    # grd was stopped above: that session's end must be in the system log.
-    ends=$(vmsh 2 "echo \"ENDS \$(grep -c '$END_ALL' /var/log/messages)\"" | grep -x 'ENDS [0-9]*' || true)
-    check "session ends logged as '$END_ALL' ($ends)" '[ -n "$ends" ] && [ "${ends#ENDS }" -ge 1 ]'
+    # grd was stopped above: that session's end must have added a line to the system log.
+    ends_after=$(count_ends)
+    check "session end logged as '$END_ALL' when grd stopped ($ends_before -> $ends_after)" \
+        '[ -n "$ends_before" ] && [ -n "$ends_after" ] && [ "$ends_after" -gt "$ends_before" ]'
 fi
 # Runs on the idle desktop, after the checks, so the reconnect noise is over.
 if [ -n "$MEASURE" ]; then

@@ -22,6 +22,10 @@ assert_status 1 "--client without a value refused" -- sh -c '. "$ROOT_DIR/test-v
 assert_status 1 "unknown option refused" -- sh -c '. "$ROOT_DIR/test-vm.sh"; tv_parse_args --nope'
 assert_status 1 "non-numeric --measure refused" -- sh -c '. "$ROOT_DIR/test-vm.sh"; tv_parse_args --measure=x'
 assert_contains "$(parse --client x)" "freerdp or olass" "the error names the valid clients"
+assert_contains "$(parse --client)" "--client needs freerdp or olass" "a bare --client says what it needs"
+assert_contains "$(parse --nope)" "usage: " "an unknown option prints the usage"
+assert_contains "$(parse --nope)" "[--client freerdp|olass]" "the usage names --client"
+assert_contains "$(parse --measure=x)" "--measure needs a number of seconds" "a bad --measure says why"
 
 # Per-client settings used by the checks.
 assert_eq "freerdp exit|freerdp exit 143" "$(tv_parse_args; echo "$END_ALL|$END_BAD")" "FreeRDP attempts are counted by exit code"
