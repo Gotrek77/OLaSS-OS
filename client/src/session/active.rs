@@ -6,6 +6,7 @@
 
 use super::connect::Framed;
 use super::{Frame, SessionError, connector_error, egfx, io_error};
+use crate::present::Rect;
 use ironrdp::connector::connection_activation::{
     ConnectionActivationFactory, ConnectionActivationSequence, ConnectionActivationState,
 };
@@ -30,6 +31,8 @@ struct Session<'a> {
     completed: &'a egfx::Completed,
     pipeline: &'a egfx::Pipeline,
     frames: &'a SyncSender<Frame>,
+    /// A reset cleared the image and nothing was painted since: see `after_reset`.
+    pending_reset: bool,
 }
 
 /// Ok when the server ended the session (Closed); Err for everything else.
@@ -57,7 +60,9 @@ pub fn run(
     }
     .build();
     let image = new_image(size.width, size.height)?;
-    let mut session = Session { stage, image, factory: result.activation_factory, completed, pipeline, frames };
+    let mut session = Session {
+        stage, image, factory: result.activation_factory, completed, pipeline, frames, pending_reset: false,
+    };
     loop {
         let (action, payload) = match framed.read_pdu() {
             Ok(pdu) => pdu,
@@ -87,6 +92,18 @@ fn fits_desktop(width: u16, height: u16) -> bool {
     width <= MAX_DESKTOP_SIDE && height <= MAX_DESKTOP_SIDE
 }
 
+/// The rectangles to show after a composite. A reset clears the image (grd sends one when the
+/// session starts): shown alone it would flash black over the status screen until the first
+/// frame. So it is held back, and the next paint covers the whole image instead.
+fn after_reset(pending: &mut bool, reset: bool, rects: Vec<Rect>, full: Rect) -> Vec<Rect> {
+    *pending |= reset;
+    if !*pending || rects.is_empty() {
+        return rects;
+    }
+    *pending = false;
+    vec![full]
+}
+
 fn is_disconnect(kind: ErrorKind) -> bool {
     matches!(kind, ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted)
 }
@@ -105,8 +122,10 @@ impl Session<'_> {
     /// Send the damaged rectangles (EGFX output from the pipeline, anything else from the
     /// stage); when a frame ended (or anything was painted), wait until the screen flipped it.
     fn present(&mut self) -> Result<(), SessionError> {
-        let mut rects = self.pipeline.composite(&mut self.image).map_err(|e| other("composite", &e))?;
+        let done = self.pipeline.composite(&mut self.image).map_err(|e| other("composite", &e))?;
+        let mut rects = done.regions;
         rects.extend(self.stage.take_damage_regions().iter().map(egfx::rect_of));
+        let rects = after_reset(&mut self.pending_reset, done.reset, rects, egfx::full_rect(&self.image));
         let stride = self.image.stride();
         for &rect in &rects {
             let Some(data) = egfx::copy_rect(self.image.data(), stride, rect) else { continue };
@@ -197,6 +216,38 @@ fn step(framed: &mut Framed, seq: &mut ConnectionActivationSequence, buf: &mut W
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const FULL: Rect = Rect { x: 0, y: 0, w: 4, h: 3 };
+    const R: Rect = Rect { x: 1, y: 1, w: 1, h: 1 };
+
+    #[test]
+    fn a_reset_alone_paints_nothing() {
+        let mut pending = false;
+        assert_eq!(after_reset(&mut pending, true, vec![], FULL), []);
+        assert!(pending);
+    }
+
+    #[test]
+    fn the_paint_after_a_reset_covers_the_whole_image_once() {
+        let mut pending = true;
+        assert_eq!(after_reset(&mut pending, false, vec![], FULL), [], "empty frame: still held");
+        assert_eq!(after_reset(&mut pending, false, vec![R], FULL), [FULL]);
+        assert!(!pending);
+        assert_eq!(after_reset(&mut pending, false, vec![R], FULL), [R]);
+    }
+
+    #[test]
+    fn a_reset_and_a_paint_together_cover_the_whole_image() {
+        let mut pending = false;
+        assert_eq!(after_reset(&mut pending, true, vec![R], FULL), [FULL]);
+        assert!(!pending);
+    }
+
+    #[test]
+    fn without_a_reset_rects_pass_through() {
+        let mut pending = false;
+        assert_eq!(after_reset(&mut pending, false, vec![R, R], FULL), [R, R]);
+    }
 
     #[test]
     fn desktop_sizes_up_to_8192_are_accepted() {

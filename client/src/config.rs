@@ -10,16 +10,12 @@ use std::path::Path;
 /// Minimum RDP password length, as host-setup.sh generates it.
 const MIN_PASSWORD_LEN: usize = 16;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum ClientKind { FreeRdp, Olass }
-
 pub struct Config {
     pub host: String,
     pub host_addr: Option<Ipv4Addr>,
     pub user: String,
     pub password: String,
     pub cert_sha256: [u8; 32],
-    pub client: ClientKind,
     pub lang: Option<String>,
 }
 
@@ -58,6 +54,16 @@ fn fingerprint(text: &str) -> Result<[u8; 32], ConfigError> {
     Ok(out)
 }
 
+/// SD_LANG, if it is two lowercase letters (anything else is ignored, as in i18n.sh).
+fn lang(text: &str) -> Option<String> {
+    get(text, "SD_LANG").filter(|v| v.len() == 2 && v.chars().all(|c| c.is_ascii_lowercase())).map(str::to_owned)
+}
+
+/// SD_LANG alone, for the "invalid configuration" message when the rest does not load.
+pub fn load_lang(path: &Path) -> Option<String> {
+    lang(&std::fs::read_to_string(path).ok()?)
+}
+
 pub fn parse(text: &str) -> Result<Config, ConfigError> {
     let host = required(text, "SD_HOST", |c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')?;
     let host_addr = match get(text, "SD_HOST_ADDR") {
@@ -70,15 +76,12 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
     let password = required(text, "SD_PASS", |c| c.is_ascii_alphanumeric())?;
     if password.len() < MIN_PASSWORD_LEN { return Err(ConfigError { key: "SD_PASS" }); }
     let cert_sha256 = fingerprint(text)?;
-    let client = match get(text, "SD_CLIENT") {
-        None | Some("") | Some("freerdp") => ClientKind::FreeRdp,
-        Some("olass") => ClientKind::Olass,
-        Some(_) => return Err(ConfigError { key: "SD_CLIENT" }),
-    };
-    let lang = get(text, "SD_LANG")
-        .filter(|v| v.len() == 2 && v.chars().all(|c| c.is_ascii_lowercase()))
-        .map(str::to_owned);
-    Ok(Config { host, host_addr, user, password, cert_sha256, client, lang })
+    // Which client runs is sd-session's choice; the value is still checked, as sd_conf_load does.
+    if !matches!(get(text, "SD_CLIENT"), None | Some("" | "freerdp" | "olass")) {
+        return Err(ConfigError { key: "SD_CLIENT" });
+    }
+    let lang = lang(text);
+    Ok(Config { host, host_addr, user, password, cert_sha256, lang })
 }
 
 pub fn load(path: &Path) -> Result<Config, ConfigError> {
@@ -99,7 +102,6 @@ mod tests {
         let c = parse(&good()).unwrap();
         assert_eq!(c.host, "mydesktop");
         assert_eq!(c.cert_sha256, [0xbb; 32]);
-        assert!(matches!(c.client, ClientKind::FreeRdp));
         assert_eq!(c.host_addr, None);
     }
     #[test] fn last_line_wins() {
@@ -134,12 +136,20 @@ mod tests {
         assert_eq!(bad_key(&format!("{}SD_HOST_ADDR=999.1.1.1\n", good())), "SD_HOST_ADDR");
     }
     #[test] fn client_kind() {
-        assert!(matches!(parse(&format!("{}SD_CLIENT=olass\n", good())).unwrap().client, ClientKind::Olass));
+        assert!(parse(&format!("{}SD_CLIENT=olass\n", good())).is_ok());
+        assert!(parse(&format!("{}SD_CLIENT=freerdp\n", good())).is_ok());
         assert_eq!(bad_key(&format!("{}SD_CLIENT=other\n", good())), "SD_CLIENT");
     }
     #[test] fn invalid_lang_is_ignored() {
         assert_eq!(parse(&format!("{}SD_LANG=it\n", good())).unwrap().lang.as_deref(), Some("it"));
         assert_eq!(parse(&format!("{}SD_LANG=ita\n", good())).unwrap().lang, None);
+    }
+    #[test] fn lang_is_read_from_an_otherwise_invalid_file() {
+        let p = std::env::temp_dir().join(format!("olass-config-{}-lang", std::process::id()));
+        std::fs::write(&p, "SD_HOST=bad;host\nSD_LANG=it\n").unwrap();
+        assert_eq!(load_lang(&p).as_deref(), Some("it"));
+        std::fs::remove_file(&p).unwrap();
+        assert_eq!(load_lang(&p), None);
     }
     #[test] fn crlf_line_endings_are_rejected_like_the_shell() {
         // sed keeps the trailing CR, so the shell reader rejects such a value.

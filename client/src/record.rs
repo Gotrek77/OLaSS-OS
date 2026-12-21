@@ -7,7 +7,7 @@
 //! never belongs in the repository.
 
 use crate::present::{MemScreen, Screen, blit_rgba};
-use crate::session::egfx::{Completed, Pipeline, Tap, copy_rect};
+use crate::session::egfx::{Completed, Pipeline, Tap, copy_rect, full_rect};
 use ironrdp::dvc::DvcProcessor as _;
 use ironrdp::graphics::image_processing::PixelFormat;
 use ironrdp::session::image::DecodedImage;
@@ -105,8 +105,10 @@ pub fn replay(payloads: &[Vec<u8>], screen: &mut MemScreen) -> (u32, Duration) {
             eprintln!("olass-client: replay: payload {i}: {e}");
             break;
         }
+        // A reset counts as a change to the whole image.
         let rects = match pipeline.composite(&mut image) {
-            Ok(rects) => rects,
+            Ok(c) if c.reset => vec![full_rect(&image)],
+            Ok(c) => c.regions,
             Err(e) => {
                 eprintln!("olass-client: replay: payload {i}: {e}");
                 break;

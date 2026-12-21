@@ -66,15 +66,25 @@ impl Pipeline {
     }
 
     /// Composite what the pipeline decoded since the last call into `image` (IronRDP's own
-    /// compositor: a reset resizes the image, then each finished frame is painted) and return
-    /// the rectangles that changed. A reset clears the image, so it reports the whole of it.
-    pub fn composite(&self, image: &mut DecodedImage) -> SessionResult<Vec<Rect>> {
+    /// compositor: a reset resizes and clears the image, then each finished frame is painted)
+    /// and say what changed.
+    pub fn composite(&self, image: &mut DecodedImage) -> SessionResult<Composited> {
         let done = composite_graphics_pipeline(&mut self.lock(), image)?;
-        if done.reset {
-            return Ok(vec![Rect { x: 0, y: 0, w: u32::from(image.width()), h: u32::from(image.height()) }]);
-        }
-        Ok(done.regions.iter().map(rect_of).collect())
+        Ok(Composited { reset: done.reset, regions: done.regions.iter().map(rect_of).collect() })
     }
+}
+
+/// What one `Pipeline::composite` changed in the image.
+pub struct Composited {
+    /// The image was reset (resized and cleared): all of it changed, not only `regions`.
+    pub reset: bool,
+    /// The rectangles finished frames painted.
+    pub regions: Vec<Rect>,
+}
+
+/// The whole of `image`, as a rectangle.
+pub fn full_rect(image: &DecodedImage) -> Rect {
+    Rect { x: 0, y: 0, w: u32::from(image.width()), h: u32::from(image.height()) }
 }
 
 /// The DVC processor registered for the graphics channel: records each raw payload (as received,

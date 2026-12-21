@@ -186,7 +186,6 @@ pub fn connect(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::ClientKind;
     use crate::pin::{PinVerifier, client_config};
     use sha2::{Digest, Sha256};
     use std::os::unix::net::UnixStream;
@@ -198,7 +197,6 @@ mod tests {
             user: "alice".into(),
             password: "0123456789abcdef".into(),
             cert_sha256: [0; 32],
-            client: ClientKind::Olass,
             lang: None,
         }
     }

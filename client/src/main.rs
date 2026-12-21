@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! olass-client: the OLaSS-OS stick's RDP client (see LOG_Sviluppo design, 2026-12-21).
-#![allow(dead_code)] // ponytail: modules are wired in Task 13, which removes this
 
 /// Normal end.
 pub const EXIT_OK: i32 = 0;
@@ -12,6 +11,7 @@ pub const EXIT_ERROR: i32 = 1;
 /// No usable DRM/KMS device: sd-session falls back to FreeRDP for this boot.
 pub const EXIT_NO_KMS: i32 = 3;
 
+mod app;
 mod config;
 mod i18n;
 mod logic;
@@ -22,9 +22,13 @@ mod session;
 mod status;
 
 use present::Screen;
+use std::path::PathBuf;
 
 const VERSION: &str = include_str!("../../VERSION");
-const USAGE: &str = "usage: olass-client --version | test-pattern SECONDS | replay FILE WIDTH HEIGHT";
+const USAGE: &str = "usage: olass-client --version | run [--conf PATH] [--record FILE] | test-pattern SECONDS | replay FILE WIDTH HEIGHT
+  --record FILE: record the graphics of the first session only (later reconnects are not recorded)";
+/// Where sd-config copies sd.conf from the boot media.
+const DEFAULT_CONF: &str = "/etc/olass/sd.conf";
 /// Largest screen side `replay` allocates for (the session accepts no more either).
 const MAX_REPLAY_SIDE: u32 = 8192;
 /// Red, green, blue, white.
@@ -34,6 +38,10 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let code = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["--version"] => { println!("olass-client {}", VERSION.trim()); EXIT_OK }
+        ["run", ..] => match run_args(&args[1..]) {
+            Some((conf, record)) => app::run(&conf, record.as_deref()),
+            None => { eprintln!("{USAGE}"); EXIT_USAGE }
+        },
         ["test-pattern", secs] => match secs.parse() {
             Ok(secs) => test_pattern(secs),
             Err(_) => { eprintln!("{USAGE}"); EXIT_USAGE }
@@ -63,11 +71,21 @@ fn replay(file: &std::path::Path, w: u32, h: u32) -> i32 {
 
 /// Split `--record FILE` out of the arguments of the run command: the file to record to, and
 /// the other arguments. `None` when the flag is absent or has no value.
-fn take_record_flag(args: &[String]) -> Option<(Option<std::path::PathBuf>, Vec<String>)> {
+fn take_record_flag(args: &[String]) -> Option<(Option<PathBuf>, Vec<String>)> {
     let Some(i) = args.iter().position(|a| a == "--record") else { return Some((None, args.to_vec())) };
     let file = args.get(i + 1)?;
     let rest = args[..i].iter().chain(&args[i + 2..]).cloned().collect();
     Some((Some(file.into()), rest))
+}
+
+/// The config file and the recording file of `run [--conf PATH] [--record FILE]`.
+fn run_args(args: &[String]) -> Option<(PathBuf, Option<PathBuf>)> {
+    let (record, rest) = take_record_flag(args)?;
+    match &rest[..] {
+        [] => Some((DEFAULT_CONF.into(), record)),
+        [flag, conf] if flag == "--conf" => Some((conf.into(), record)),
+        _ => None,
+    }
 }
 
 /// Four vertical colour bands, shifted by `shift` bands, in a buffer of `stride` px per row.
@@ -126,6 +144,15 @@ mod tests {
         assert_eq!(take_record_flag(&a(&["x", "--record", "f.rec", "y"])), Some((Some("f.rec".into()), a(&["x", "y"]))));
         assert_eq!(take_record_flag(&a(&["x"])), Some((None, a(&["x"]))));
         assert_eq!(take_record_flag(&a(&["x", "--record"])), None);
+    }
+    #[test] fn run_arguments() {
+        let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(run_args(&a(&[])), Some((DEFAULT_CONF.into(), None)));
+        assert_eq!(run_args(&a(&["--conf", "c", "--record", "r"])), Some(("c".into(), Some("r".into()))));
+        assert_eq!(run_args(&a(&["--record", "r"])), Some((DEFAULT_CONF.into(), Some("r".into()))));
+        assert_eq!(run_args(&a(&["--conf"])), None);
+        assert_eq!(run_args(&a(&["--record"])), None);
+        assert_eq!(run_args(&a(&["x"])), None);
     }
     #[test] fn bands_shift_rotates_colours() {
         let mut buf = vec![0; 4];
