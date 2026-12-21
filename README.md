@@ -232,4 +232,4 @@ MAJOR for changes that need the host set up or the stick written again). Each re
 
 ## License
 
-[GPL-3.0-or-later](LICENSE) © 2026 Giuseppe Patanè. Free software: use it, study it, share it and change it under the terms of the GNU General Public License, version 3 or (at your option) any later version. It comes with no warranty.
+[GPL-3.0-or-later](LICENSE) © 2026 [Giuseppe Patanè](https://www.pataneconsulting.com/). Free software: use it, study it, share it and change it under the terms of the GNU General Public License, version 3 or (at your option) any later version. It comes with no warranty.
