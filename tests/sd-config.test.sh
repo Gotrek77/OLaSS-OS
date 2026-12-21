@@ -34,4 +34,11 @@ sd_conf_load "$d/addr"; assert_eq 10.0.2.2 "$SD_HOST_ADDR" "test host addr read"
 assert_status 1 "bad host addr rejected" -- sd_conf_load "$d/addr2"
 err=$(sd_conf_load "$d/pw" 2>&1)
 assert_contains "$err" "SD_PASS" "error names the bad key"
+# SD_CLIENT picks the client in sd-session: FreeRDP unless sd.conf asks for olass.
+sd_conf_load "$d/ok"; assert_eq freerdp "$SD_CLIENT" "client defaults to freerdp"
+{ good; echo 'SD_CLIENT=olass'; } > "$d/olass"
+sd_conf_load "$d/olass"; assert_eq olass "$SD_CLIENT" "olass client accepted"
+{ good; echo 'SD_CLIENT=x'; } > "$d/client"
+assert_status 1 "unknown client rejected" -- sd_conf_load "$d/client"
+assert_contains "$(sd_conf_load "$d/client" 2>&1)" "SD_CLIENT" "error names SD_CLIENT"
 test_done

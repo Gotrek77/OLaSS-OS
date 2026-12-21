@@ -28,8 +28,9 @@ assert_contains "$gc" "respawn_max=0" "greetd respawned without limit"
 # cage's child must never exit, or the stick freezes on the status screen
 ss=$(tar -xzOf "$d/o.tar.gz" usr/bin/sd-session)
 assert_contains "$ss" "while :; do /usr/bin/sd-client" "sd-client restarted inside the cage session"
-assert_contains "$ss" "grep -qw sd.debug /proc/cmdline && vt=-s" "VT switching only on the Debug boot"
-assert_contains "$ss" "exec cage \$vt --" "cage gets the VT switching flag"
+assert_contains "$ss" 'grep -qw sd.debug "$CMDLINE" && vt=-s' "VT switching only on the Debug boot"
+assert_contains "$ss" 'exec "$CAGE" $vt --' "cage gets the VT switching flag"
+assert_contains "$ss" "CMDLINE=\${SD_CMDLINE:-/proc/cmdline}" "the kernel command line is read from /proc"
 case $ss in *"exec /usr/bin/sd-client"*) _t_ko "sd-client must not be cage's last process" ;; *) _t_ok ;; esac
 case $l in *runlevels/sysinit/mdev*) _t_ko "mdev must not coexist with udev" ;; *) _t_ok ;; esac
 # power button = power off, lid does nothing (acpid's default handler suspends on laptops)

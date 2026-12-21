@@ -11,13 +11,14 @@ sd_conf_get() { sed -n "s/^$2=//p" "$1" | tail -n 1; }
 
 _sd_bad() { msg conf_invalid "$1" >&2; return 1; }
 
-# Load sd.conf into SD_HOST, SD_HOST_ADDR, SD_USER, SD_PASS and
-# SD_CERT_SHA256, and fail naming the first invalid key. Every value ends up
+# Load sd.conf into SD_HOST, SD_HOST_ADDR, SD_USER, SD_PASS, SD_CERT_SHA256
+# and SD_CLIENT, and fail naming the first invalid key. Every value ends up
 # on FreeRDP's command line, so each one is checked against the small
 # character set it can legitimately use: no spaces, no quotes, no shell
 # metacharacters can get through. SD_HOST_ADDR is optional and skips mDNS
 # (test-vm.sh uses it). The fingerprint is accepted in the colon-separated
-# upper case form openssl prints, and normalised.
+# upper case form openssl prints, and normalised. SD_CLIENT (freerdp, the
+# default, or olass) is the client sd-session starts.
 sd_conf_load() {
     [ -r "$1" ] || { msg conf_missing "$1" >&2; return 1; }
     SD_HOST=$(sd_conf_get "$1" SD_HOST)
@@ -32,6 +33,8 @@ sd_conf_load() {
     [ "${#SD_PASS}" -ge 16 ] || { _sd_bad SD_PASS; return 1; }
     case $SD_CERT_SHA256 in *[!0-9a-f]*) _sd_bad SD_CERT_SHA256; return 1 ;; esac
     [ "${#SD_CERT_SHA256}" -eq 64 ] || { _sd_bad SD_CERT_SHA256; return 1; }
+    SD_CLIENT=$(sd_conf_get "$1" SD_CLIENT)
+    case ${SD_CLIENT:=freerdp} in freerdp|olass) ;; *) _sd_bad SD_CLIENT; return 1 ;; esac
 }
 
 # Exit codes of xfreerdp3 3.33.1. They were measured against
