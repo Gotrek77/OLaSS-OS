@@ -26,15 +26,19 @@ chown -R builder /home/builder /out
 su builder -c 'cd /out/freerdp && sed -i -f APKBUILD.sed APKBUILD && grep -n "pkgrel=\|options=\|FFMPEG\|SWSCALE\|RDPECAM\|ffmpeg-dev" APKBUILD && SRCDEST=/out/distfiles abuild -r -P /out/repo'
 # olass-client: vendor its crates (network allowed here, cargo checks them
 # against Cargo.lock), then build offline from the vendored copy. The
-# vendor tarball and the crate list go next to the packages: the first is
-# the crates' source for whoever hands sticks out, the second feeds
-# SOURCES.txt. abuild checksum only records the tarballs just made.
+# vendor tarball (with its sha256) and the crate list go next to the
+# packages: the first is the crates' source, published with the release,
+# the second feeds SOURCES.txt. abuild checksum only records the tarballs just made.
 mkdir -p /out/olass-client /out/repo
 cp /mnt/job/olass-client/APKBUILD /mnt/job/olass-client/olass-client-*.tar.gz /out/olass-client/
 chown -R builder /out
 su builder -c 'export CARGO_HOME=/out/cargo-home && sh /mnt/job/olass-client/vendor.sh /out/olass-client /out/repo/olass-client-crates.txt && cd /out/olass-client && abuild checksum && SRCDEST=/out/distfiles abuild -r -P /out/repo'
 cp /out/olass-client/olass-client-vendor.tar.gz /out/repo/
-sha512sum /out/repo/olass-client-vendor.tar.gz /out/olass-client/olass-client-*.tar.gz
+# Its sha256 goes into SOURCES.txt, so the copy published with the release
+# can be checked against the image.
+( cd /out/repo && sha256sum olass-client-vendor.tar.gz > olass-client-vendor.tar.gz.sha256 )
+cat /out/repo/olass-client-vendor.tar.gz.sha256
+sha512sum /out/olass-client/olass-client-*.tar.gz
 wc -l /out/repo/olass-client-crates.txt
 ls -lR /out/repo
 umount /out

@@ -240,6 +240,12 @@ funzioni nuove, MAJOR per i cambi che richiedono di riconfigurare l'host o riscr
 Ogni release è un tag git `v<VERSION>`. La chiavetta mostra la sua versione nella schermata di stato,
 accanto al nome.
 
+Passi di una release: aggiorna `VERSION` e fai commit, esegui `./build-freerdp.sh` e
+`./build-stick.sh`, crea il tag `v<VERSION>` e allega alla release GitHub `build/olass-os.img`,
+`build/SOURCES.txt` e `build/repo/olass-client-vendor.tar.gz`, il sorgente delle crate Rust di
+olass-client. `SOURCES.txt` rimanda a quel file con URL e sha256: va pubblicato esattamente quello
+della stessa build.
+
 ## Licenza
 
 [GPL-3.0-or-later](LICENSE) © 2026 [Giuseppe Patanè](https://www.pataneconsulting.com/). Software libero: puoi usarlo, studiarlo, condividerlo e modificarlo secondo la GNU General Public License, versione 3 o (a tua scelta) successiva. Senza alcuna garanzia.
@@ -249,11 +255,12 @@ accanto al nome.
 La chiavetta contiene pacchetti di Alpine Linux, alcuni sotto GPL (il kernel Linux, busybox e altri).
 Chi dà a qualcun altro una chiavetta o l'immagine distribuisce quei binari, e deve offrirne il
 sorgente. Ogni immagine lo elenca in `SOURCES.txt`, nella radice della chiavetta e in `build/`:
-versione, licenza e commit di Alpine aports di ogni pacchetto, e come viene ricompilato il nostro
-FreeRDP.
+versione, licenza e commit di Alpine aports di ogni pacchetto, come viene ricompilato il nostro
+FreeRDP, e le crate Rust di olass-client, il cui sorgente è il file di release
+`olass-client-vendor.tar.gz` (URL e sha256 in `SOURCES.txt`; `build/repo/` dopo una tua build).
 
 - Consegna `SOURCES.txt` insieme alla chiavetta o all'immagine.
 - Fornisci anche il sorgente: insieme alla chiavetta, oppure con un'offerta scritta, valida almeno
   tre anni, di fornirlo (GPL-2.0 sezione 3, GPL-3.0 sezione 6).
 - Col tempo Alpine toglie le versioni vecchie dai suoi server: se distribuisci chiavette, tieni una
-  tua copia del sorgente.
+  tua copia del sorgente, `olass-client-vendor.tar.gz` compreso.

@@ -6,7 +6,7 @@
 # and the GPL packages among them (kernel, busybox and more) oblige them to
 # offer the corresponding source. This file says where it is.
 #
-# Usage: sources-list.sh APKINDEX ALPINE_RELEASE OLASS_VERSION FREERDP_APORTS_COMMIT [CRATES]
+# Usage: sources-list.sh APKINDEX ALPINE_RELEASE OLASS_VERSION FREERDP_APORTS_COMMIT [CRATES VENDOR_SHA256]
 # ALPINE_RELEASE is the ISO's, e.g. 3.25.0.
 # APKINDEX is the uncompressed index text (tar -xzOf APKINDEX.tar.gz APKINDEX).
 # One row per origin (source package) and version; o: is the origin, c: the
@@ -14,9 +14,11 @@
 # so its row points to the commit build-freerdp.sh fetched it from;
 # olass-client is built from the OLaSS-OS repository itself.
 # CRATES is the list of the Rust crates in olass-client, one per line (name,
-# version, licence, source), as stick/olass-client/vendor.sh writes it.
-{ [ $# -eq 4 ] || { [ $# -eq 5 ] && [ -r "$5" ]; }; } && [ -r "$1" ] ||
-    { echo "usage: $0 APKINDEX ALPINE_RELEASE OLASS_VERSION FREERDP_APORTS_COMMIT [CRATES]" >&2; exit 2; }
+# version, licence, source), as stick/olass-client/vendor.sh writes it, and
+# VENDOR_SHA256 the sha256 of olass-client-vendor.tar.gz, the tarball of
+# their source published with the release.
+{ [ $# -eq 4 ] || { [ $# -eq 6 ] && [ -r "$5" ] && echo "$6" | grep -qx '[0-9a-f]\{64\}'; }; } && [ -r "$1" ] ||
+    { echo "usage: $0 APKINDEX ALPINE_RELEASE OLASS_VERSION FREERDP_APORTS_COMMIT [CRATES VENDOR_SHA256]" >&2; exit 2; }
 BRANCH=${2%.*}
 cat <<EOF
 OLaSS-OS $3 - sources of the software on this stick
@@ -62,14 +64,17 @@ awk -v fr="$4" -v ov="$3" '
     /^L:/ { l = substr($0, 3) } /^c:/ { c = substr($0, 3) }
     END { row() }
 ' "$1" | sort -u
-[ $# -eq 5 ] || exit 0
+[ $# -eq 6 ] || exit 0
 cat <<EOF
 
 olass-client is built from client/ in the OLaSS-OS repository (above) and
 these Rust crates, from crates.io (https://crates.io/crates/NAME/VERSION)
-or from the git repository and commit shown. The build that made this image
-kept an exact copy of all of them, olass-client-vendor.tar.gz, next to
-its packages (build/repo/ of build-freerdp.sh).
+or from the git repository and commit shown. The source of all of them,
+exactly as built into this image, is published with the release:
+  https://github.com/Gotrek77/OLaSS-OS/releases/download/v$3/olass-client-vendor.tar.gz
+  sha256 $6
+Their licence texts are on the stick in
+/usr/share/licenses/olass-client/THIRD-PARTY.txt.
 
 crate  version  licence  source
 EOF

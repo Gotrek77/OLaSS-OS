@@ -236,6 +236,12 @@ The version lives in `VERSION` ([semver](https://semver.org): PATCH for fixes, M
 MAJOR for changes that need the host set up or the stick written again). Each release is a git tag
 `v<VERSION>`. The stick shows its version on the status screen, next to the name.
 
+Release steps: bump `VERSION` and commit, run `./build-freerdp.sh` and `./build-stick.sh`, tag
+`v<VERSION>`, and attach to the GitHub release `build/olass-os.img`, `build/SOURCES.txt` and
+`build/repo/olass-client-vendor.tar.gz`, the source of the Rust crates in olass-client.
+`SOURCES.txt` points to that asset by URL and sha256, so it must be published with exactly the
+bytes of the same build.
+
 ## License
 
 [GPL-3.0-or-later](LICENSE) © 2026 [Giuseppe Patanè](https://www.pataneconsulting.com/). Free software: use it, study it, share it and change it under the terms of the GNU General Public License, version 3 or (at your option) any later version. It comes with no warranty.
@@ -245,10 +251,12 @@ MAJOR for changes that need the host set up or the stick written again). Each re
 The stick carries Alpine Linux packages, some under the GPL (the Linux kernel, busybox and more).
 Whoever gives a stick or the image to someone else conveys those binaries, and must offer their
 source. Every image lists it in `SOURCES.txt`, at the root of the stick and in `build/`: the
-version, licence and Alpine aports commit of each package, and how our FreeRDP is rebuilt.
+version, licence and Alpine aports commit of each package, how our FreeRDP is rebuilt, and the
+Rust crates in olass-client, whose source is the release asset `olass-client-vendor.tar.gz`
+(URL and sha256 in `SOURCES.txt`; `build/repo/` after your own build).
 
 - Give `SOURCES.txt` along with the stick or the image.
 - Provide the source too: with the stick, or with a written offer, valid for at least three years,
   to provide it (GPL-2.0 section 3, GPL-3.0 section 6).
 - Alpine takes old versions off its servers in time: if you hand out sticks, keep your own copy of
-  the source.
+  the source, `olass-client-vendor.tar.gz` included.

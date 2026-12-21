@@ -45,4 +45,25 @@ check() {
 
 package() {
 	install -Dm755 "$builddir/target/release/olass-client" "$pkgdir/usr/bin/olass-client"
+	_third_party > "$srcdir/THIRD-PARTY.txt"
+	install -Dm644 "$srcdir/THIRD-PARTY.txt" "$pkgdir/usr/share/licenses/$pkgname/THIRD-PARTY.txt"
+}
+
+# The licence texts of every vendored crate (the binary links them in
+# statically), in name-version order. A crate that ships no licence file
+# is listed with the licence and authors its Cargo.toml declares.
+_third_party() {
+	echo "olass-client $pkgver: licences of the Rust crates it is built from."
+	local d
+	for d in $(cd "$srcdir/vendor" && ls | LC_ALL=C sort); do
+		printf '\n==== %s ====\n' "$d"
+		find "$srcdir/vendor/$d" -maxdepth 1 -type f \( -iname 'licen[cs]e*' -o -iname 'copying*' \
+			-o -iname 'notice*' -o -iname 'unlicense*' -o -iname 'copyright*' \) | LC_ALL=C sort > "$srcdir/lic.list"
+		if [ -s "$srcdir/lic.list" ]; then
+			while read -r f; do printf -- '---- %s\n' "${f##*/}"; cat "$f"; echo; done < "$srcdir/lic.list"
+		else
+			echo "No licence file in this crate; its Cargo.toml declares:"
+			sed -n '/^license = /p; /^authors = \[.*\]/p; /^authors = \[[^]]*$/,/\]/p' "$srcdir/vendor/$d/Cargo.toml"
+		fi
+	done
 }

@@ -52,12 +52,18 @@ cat > "$d/crates" <<'EOF'
 adler2  2.0.1  0BSD OR MIT OR Apache-2.0  registry+https://github.com/rust-lang/crates.io-index
 ironrdp  0.19.0  MIT OR Apache-2.0  git+https://github.com/Devolutions/IronRDP?rev=a150b28#a150b280e2ff1ec5dd0ea8fe3f3491c29c7cf842
 EOF
-out=$(sh "$GEN" "$d/APKINDEX" 3.25.0 0.1.5 fc2fffaa "$d/crates")
-assert_contains "$out" "olass-client-vendor.tar.gz" "names the vendor tarball"
+SHA=00d11d81a7ac781a1da346a4f96d49562972199d6b0c26ffdcea1888c65fa8a2
+out=$(sh "$GEN" "$d/APKINDEX" 3.25.0 0.1.5 fc2fffaa "$d/crates" "$SHA")
+assert_contains "$out" "https://github.com/Gotrek77/OLaSS-OS/releases/download/v0.1.5/olass-client-vendor.tar.gz" \
+    "crate sources point to the release asset of this version"
+assert_contains "$out" "sha256 $SHA" "with the tarball's sha256"
+assert_eq "" "$(echo "$out" | grep 'build/repo')" "no build-machine path for the crate sources"
 assert_contains "$out" "adler2  2.0.1  0BSD OR MIT OR Apache-2.0  registry+https://github.com/rust-lang/crates.io-index" "crates.io crate listed"
 assert_contains "$out" "ironrdp  0.19.0  MIT OR Apache-2.0  git+https://github.com/Devolutions/IronRDP?rev=a150b28#a150b280" "git crate listed with its commit"
 assert_contains "$out" "busybox  1.38.0-r13" "packages still listed with a crate list"
-assert_status 2 "fails on a missing crate list" -- sh "$GEN" "$d/APKINDEX" 3.25.0 0.1.5 x "$d/none"
+assert_status 2 "fails on a missing crate list" -- sh "$GEN" "$d/APKINDEX" 3.25.0 0.1.5 x "$d/none" "$SHA"
+assert_status 2 "fails on a crate list without its sha256" -- sh "$GEN" "$d/APKINDEX" 3.25.0 0.1.5 x "$d/crates"
+assert_status 2 "fails on a malformed sha256" -- sh "$GEN" "$d/APKINDEX" 3.25.0 0.1.5 x "$d/crates" abc
 assert_status 2 "fails without arguments" -- sh "$GEN"
 assert_status 2 "fails on a missing index" -- sh "$GEN" "$d/none" 3.25.0 0.1.5 x
 test_done

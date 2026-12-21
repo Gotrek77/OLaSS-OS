@@ -5,7 +5,7 @@
 # job inputs on /mnt/job: repo/ (our FreeRDP and olass-client, and
 # olass-client-crates.txt), the signing key pair, the
 # apk world, olass.apkovl.tar.gz, boot-entries.sh, sources-list.sh and
-# build-info (ALPINE_RELEASE, OLASS_VERSION, APORTS_COMMIT).
+# build-info (ALPINE_RELEASE, OLASS_VERSION, APORTS_COMMIT, VENDOR_SHA256).
 #
 # The result boots on both BIOS (syslinux) and UEFI, and carries its own
 # package repository: the stick installs everything from itself at every
@@ -49,7 +49,7 @@ abuild-sign -k /mnt/job/sd-repo.rsa -p sd-repo.rsa.pub APKINDEX.tar.gz
 . /mnt/job/build-info
 tar -xzOf APKINDEX.tar.gz APKINDEX > /tmp/APKINDEX
 sh /mnt/job/sources-list.sh /tmp/APKINDEX "$ALPINE_RELEASE" "$OLASS_VERSION" "$APORTS_COMMIT" \
-    /mnt/job/repo/olass-client-crates.txt > /stick/SOURCES.txt
+    /mnt/job/repo/olass-client-crates.txt "$VENDOR_SHA256" > /stick/SOURCES.txt
 # The syslinux boot code and menu modules come from the builder's own package.
 printf '\nsyslinux boot code and menu modules, from the build machine: %s\n' "$(apk list -I syslinux)" >> /stick/SOURCES.txt
 cd /

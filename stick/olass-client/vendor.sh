@@ -16,6 +16,8 @@ set -eu
 PKGDIR=$1 CRATES=$2
 v=$(sed -n 's/^pkgver=\([^ ]*\).*/\1/p' "$PKGDIR/APKBUILD")
 w=$(mktemp -d "$PKGDIR/vendor-work.XXXXXX")
+trap 'rm -rf "$w"' EXIT
+trap 'exit 130' INT TERM
 tar -xzf "$PKGDIR/olass-client-$v.tar.gz" -C "$w"
 m="olass-client-$v/client/Cargo.toml"
 # --locked: Cargo.lock is the pin; cargo checks every download against it.
@@ -29,4 +31,3 @@ cargo metadata --format-version 1 --locked --offline --manifest-path "$w/$m" |
     jq -r '.packages[] | select(.source != null) | "\(.name)  \(.version)  \(.license // "-")  \(.source)"' |
     sort > "$CRATES"
 [ -s "$CRATES" ] || { echo "vendor.sh: no crates listed" >&2; exit 1; }
-rm -rf "$w"

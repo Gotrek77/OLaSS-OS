@@ -26,11 +26,14 @@ cp -r "$BUILD_DIR/repo" "$in/"
 # The crates' source stays in build/repo: the image needs only their list.
 rm -f "$in/repo/olass-client-vendor.tar.gz"
 [ -s "$in/repo/olass-client-crates.txt" ] || die "no olass-client crate list in $BUILD_DIR/repo: run ./build-freerdp.sh again"
+# The vendor tarball's sha256, for SOURCES.txt (the tarball itself is the release asset).
+vendor_sha=$(cut -d' ' -f1 "$BUILD_DIR/repo/olass-client-vendor.tar.gz.sha256" 2>/dev/null) && [ -n "$vendor_sha" ] ||
+    die "no olass-client-vendor.tar.gz.sha256 in $BUILD_DIR/repo: run ./build-freerdp.sh again"
 cp "$KEY_DIR/sd-repo.rsa" "$KEY_DIR/sd-repo.rsa.pub" "$ROOT_DIR/stick/overlay/etc/apk/world" \
    "$BUILD_DIR/olass.apkovl.tar.gz" "$ROOT_DIR/stick/jobs/boot-entries.sh" \
    "$ROOT_DIR/stick/jobs/sources-list.sh" "$in/"
-printf 'ALPINE_RELEASE=%s\nOLASS_VERSION=%s\nAPORTS_COMMIT=%s\n' \
-    "$ALPINE_RELEASE" "$(cat "$ROOT_DIR/VERSION")" "$APORTS_COMMIT" > "$in/build-info"
+printf 'ALPINE_RELEASE=%s\nOLASS_VERSION=%s\nAPORTS_COMMIT=%s\nVENDOR_SHA256=%s\n' \
+    "$ALPINE_RELEASE" "$(cat "$ROOT_DIR/VERSION")" "$APORTS_COMMIT" "$vendor_sha" > "$in/build-info"
 rm -f "$BUILD_DIR/olass-os.img" "$BUILD_DIR/SOURCES.txt"
 builder_run "$ROOT_DIR/stick/jobs/make-image.job" "$BUILD_DIR/olass-os.img" "$IMG_SIZE" "$VM_MEM_MB" "$VM_TIMEOUT_S" ||
     die "image build failed, see $BUILD_DIR/make-image.log"
@@ -38,3 +41,4 @@ builder_run "$ROOT_DIR/stick/jobs/make-image.job" "$BUILD_DIR/olass-os.img" "$IM
 mcopy -o -i "$BUILD_DIR/olass-os.img@@1M" ::SOURCES.txt "$BUILD_DIR/SOURCES.txt" ||
     die "SOURCES.txt missing from the image"
 log "Image: $BUILD_DIR/olass-os.img (OLaSS-OS $(cat "$ROOT_DIR/VERSION"))"
+log "Release assets: the image, SOURCES.txt and $BUILD_DIR/repo/olass-client-vendor.tar.gz"
