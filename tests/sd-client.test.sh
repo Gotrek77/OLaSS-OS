@@ -12,6 +12,7 @@ cat > "$d/freerdp" <<EOT
 echo "\$*" >> "$d/args"; cat > "$d/stdin"; exit \$(cat "$d/rc")
 EOT
 printf '#!/bin/sh\necho "$1" >> "%s/sleeps"\n' "$d" > "$d/sleep"
+# 192.0.2.0/24 is reserved for documentation (RFC 5737): sd-client accepts only a numeric address.
 printf '#!/bin/sh\necho 192.0.2.10\n' > "$d/resolve"
 printf '#!/bin/sh\necho "$*" > "%s/log"\n' "$d" > "$d/logger"
 printf '#!/bin/sh\n[ ! -e "%s/nonet" ]\n' "$d" > "$d/netcheck"
