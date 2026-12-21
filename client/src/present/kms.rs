@@ -147,7 +147,8 @@ fn open_seat(active: &Arc<AtomicBool>) -> Result<Seat, KmsError> {
         if Instant::now() >= deadline {
             return Err(KmsError::NoDevice("the seat was never enabled".into()));
         }
-        seat.dispatch(SEAT_DISPATCH_MS).map_err(|e| other("seat dispatch", e))?;
+        seat.dispatch(SEAT_DISPATCH_MS)
+            .map_err(|e| KmsError::NoDevice(format!("seat dispatch: {e}")))?;
     }
     Ok(seat)
 }
