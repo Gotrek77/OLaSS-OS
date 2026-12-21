@@ -8,6 +8,10 @@ license = "GPL-3.0-or-later"
 publish = false
 
 [dependencies]
+bytemuck = "1"
+drm = "0.14"
+libseat = { version = "0.2", default-features = false }
+rustix = { version = "1", features = ["event"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 sha2 = "0.10"
 

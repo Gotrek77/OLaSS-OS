@@ -1,3 +1,255 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
-//! DRM/KMS screen: see Task 9.
+//! The real screen: DRM/KMS through libseat (seatd on the stick), two XRGB8888 dumb buffers
+//! and page flips. No runtime value is unwrapped: every DRM or seat failure is an error.
+
+use super::{copy_rect, Rect, Screen};
+use drm::buffer::DrmFourcc;
+use drm::control::dumbbuffer::{DumbBuffer, DumbMapping};
+use drm::control::{
+    connector, crtc, framebuffer, Device as ControlDevice, Event, Mode, ModeTypeFlags,
+    PageFlipFlags,
+};
+use libseat::{Seat, SeatEvent};
+use rustix::event::{poll, PollFd, PollFlags, Timespec};
+use std::io;
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+const DRI_DIR: &str = "/dev/dri";
+/// How long to wait for seatd to hand us the seat.
+const SEAT_ENABLE_TIMEOUT: Duration = Duration::from_secs(5);
+const SEAT_DISPATCH_MS: i32 = 100;
+/// A flip completes within one vblank; this only guards against a lost event.
+const FLIP_TIMEOUT: Timespec = Timespec { tv_sec: 1, tv_nsec: 0 };
+const BYTES_PER_PIXEL: u32 = 4;
+
+#[derive(Debug)]
+pub enum KmsError {
+    /// No seat, or no /dev/dri/card* with a connected connector: the caller exits EXIT_NO_KMS.
+    NoDevice(String),
+    Other(String),
+}
+
+impl std::fmt::Display for KmsError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            KmsError::NoDevice(m) => write!(f, "no usable DRM device: {m}"),
+            KmsError::Other(m) => write!(f, "DRM/KMS error: {m}"),
+        }
+    }
+}
+
+fn other(what: &str, e: impl std::fmt::Display) -> KmsError {
+    KmsError::Other(format!("{what}: {e}"))
+}
+
+/// A DRM device fd handed over by libseat.
+struct Card(OwnedFd);
+impl AsFd for Card {
+    fn as_fd(&self) -> BorrowedFd<'_> { self.0.as_fd() }
+}
+impl drm::Device for Card {}
+impl ControlDevice for Card {}
+
+/// What open() picked on a card: connector, CRTC and mode.
+struct Output { conn: connector::Handle, crtc: crtc::Handle, mode: Mode }
+
+pub struct KmsScreen {
+    // Field order matters for the implicit drops after Drop::drop: mappings, card, seat.
+    maps: [DumbMapping<'static>; 2],
+    bufs: [DumbBuffer; 2],
+    fbs: [framebuffer::Handle; 2],
+    front: usize,
+    w: u32,
+    h: u32,
+    out: Output,
+    saved: Option<crtc::Info>,
+    card: Card,
+    device: Option<libseat::Device>,
+    active: Arc<AtomicBool>,
+    seat: Seat,
+}
+
+impl KmsScreen {
+    pub fn open() -> Result<KmsScreen, KmsError> {
+        let active = Arc::new(AtomicBool::new(false));
+        let mut seat = open_seat(&active)?;
+        let (device, card, out) = pick_card(&mut seat)?;
+        // From here on a failure must still give the device back to the seat.
+        match Self::setup(&card, &out) {
+            Ok((bufs, maps, fbs, saved)) => {
+                let (w, h) = (u32::from(out.mode.size().0), u32::from(out.mode.size().1));
+                Ok(KmsScreen {
+                    maps, bufs, fbs, front: 0, w, h, out, saved, card,
+                    device: Some(device), active, seat,
+                })
+            }
+            Err(e) => {
+                let _ = seat.close_device(device);
+                Err(e)
+            }
+        }
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn setup(card: &Card, out: &Output)
+        -> Result<([DumbBuffer; 2], [DumbMapping<'static>; 2], [framebuffer::Handle; 2],
+                   Option<crtc::Info>), KmsError> {
+        let (w, h) = (u32::from(out.mode.size().0), u32::from(out.mode.size().1));
+        let a = new_buffer(card, w, h)?;
+        let b = new_buffer(card, w, h)?;
+        let saved = card.get_crtc(out.crtc).ok();
+        card.set_crtc(out.crtc, Some(a.1), (0, 0), &[out.conn], Some(out.mode))
+            .map_err(|e| other("set_crtc", e))?;
+        Ok(([a.0, b.0], [a.2, b.2], [a.1, b.1], saved))
+    }
+
+    /// Show the back buffer and wait until the flip has happened.
+    fn page_flip(&mut self) -> io::Result<()> {
+        let _ = self.seat.dispatch(0);
+        if !self.active.load(Ordering::SeqCst) {
+            return Err(io::Error::other("seat disabled (VT switched away)"));
+        }
+        let back = 1 - self.front;
+        self.card.page_flip(self.out.crtc, self.fbs[back], PageFlipFlags::EVENT, None)?;
+        loop {
+            let mut fds = [PollFd::new(&self.card, PollFlags::IN)];
+            if poll(&mut fds, Some(&FLIP_TIMEOUT))? == 0 {
+                return Err(io::Error::new(io::ErrorKind::TimedOut, "page flip event lost"));
+            }
+            match self.card.receive_events() {
+                Ok(mut ev) => if ev.any(|e| matches!(e, Event::PageFlip(_))) { break },
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
+                Err(e) => return Err(e),
+            }
+        }
+        self.front = back;
+        Ok(())
+    }
+}
+
+/// Open the seat and dispatch until seatd enables it.
+fn open_seat(active: &Arc<AtomicBool>) -> Result<Seat, KmsError> {
+    let flag = Arc::clone(active);
+    let mut seat = Seat::open(move |seat, ev| match ev {
+        SeatEvent::Enable => flag.store(true, Ordering::SeqCst),
+        SeatEvent::Disable => {
+            flag.store(false, Ordering::SeqCst);
+            let _ = seat.disable();
+        }
+    })
+    .map_err(|e| KmsError::NoDevice(format!("cannot open a seat: {e}")))?;
+    let deadline = Instant::now() + SEAT_ENABLE_TIMEOUT;
+    while !active.load(Ordering::SeqCst) {
+        if Instant::now() >= deadline {
+            return Err(KmsError::NoDevice("the seat was never enabled".into()));
+        }
+        seat.dispatch(SEAT_DISPATCH_MS).map_err(|e| other("seat dispatch", e))?;
+    }
+    Ok(seat)
+}
+
+/// The first /dev/dri/card* (by name) with a connected connector that has a mode and a CRTC.
+fn pick_card(seat: &mut Seat) -> Result<(libseat::Device, Card, Output), KmsError> {
+    let entries = std::fs::read_dir(DRI_DIR)
+        .map_err(|e| KmsError::NoDevice(format!("{DRI_DIR}: {e}")))?;
+    let mut paths: Vec<String> = entries
+        .filter_map(|e| e.ok()?.path().to_str().map(String::from)) // libseat needs UTF-8
+        .filter(|p| p.rsplit('/').next().is_some_and(|n| n.starts_with("card")))
+        .collect();
+    paths.sort();
+    for path in paths {
+        let Ok(device) = seat.open_device(&path) else { continue };
+        // SAFETY: libseat hands us this fd and never closes it; Card becomes its only owner.
+        let card = Card(unsafe { OwnedFd::from_raw_fd(device.as_fd().as_raw_fd()) });
+        match find_output(&card) {
+            Some(out) => return Ok((device, card, out)),
+            None => { let _ = seat.close_device(device); }
+        }
+    }
+    Err(KmsError::NoDevice(format!("no {DRI_DIR}/card* with a connected display")))
+}
+
+fn find_output(card: &Card) -> Option<Output> {
+    let res = card.resource_handles().ok()?;
+    res.connectors().iter().find_map(|&conn| {
+        let info = card.get_connector(conn, true).ok()?;
+        if info.state() != connector::State::Connected { return None; }
+        let modes = info.modes();
+        let mode = modes.iter().find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED))
+            .or(modes.first()).copied()?;
+        let encoders = info.current_encoder().into_iter().chain(info.encoders().iter().copied());
+        let crtc = encoders
+            .filter_map(|e| card.get_encoder(e).ok())
+            .find_map(|e| res.filter_crtcs(e.possible_crtcs()).first().copied())?;
+        Some(Output { conn, crtc, mode })
+    })
+}
+
+/// One dumb buffer, its framebuffer and its mapping, checked to be w*h u32 pixels.
+fn new_buffer(card: &Card, w: u32, h: u32)
+    -> Result<(DumbBuffer, framebuffer::Handle, DumbMapping<'static>), KmsError> {
+    let db = card.create_dumb_buffer((w, h), DrmFourcc::Xrgb8888, 32)
+        .map_err(|e| other("create_dumb_buffer", e))?;
+    let fb = card.add_framebuffer(&db, 24, 32).map_err(|e| other("add_framebuffer", e))?;
+    // The mapping borrows its DumbBuffer for its whole life: leak one small copy per buffer
+    // (two per open()) so the mapping can live in KmsScreen. `db` (Copy) is kept for destroy.
+    let leaked: &'static mut DumbBuffer = Box::leak(Box::new(db));
+    let map = card.map_dumb_buffer(leaked).map_err(|e| other("map_dumb_buffer", e))?;
+    let pitch = drm::buffer::Buffer::pitch(&db);
+    // A padded pitch would need row-by-row copies everywhere; 32 bpp dumb buffers are not
+    // padded on the drivers we target, so refuse rather than draw sheared.
+    if pitch != w * BYTES_PER_PIXEL {
+        return Err(KmsError::Other(format!("dumb buffer pitch {pitch} != width {w} * 4")));
+    }
+    let need = w as usize * h as usize;
+    match bytemuck::try_cast_slice::<u8, u32>(&map) {
+        Ok(px) if px.len() >= need => Ok((db, fb, map)),
+        Ok(px) => Err(KmsError::Other(format!("mapping holds {} pixels, need {need}", px.len()))),
+        Err(e) => Err(other("mapping is not u32-aligned", e)),
+    }
+}
+
+/// The mapping as exactly w*h pixels; empty if it does not fit (checked in open()).
+fn pixels<'a>(map: &'a mut DumbMapping<'static>, n: usize) -> &'a mut [u32] {
+    bytemuck::try_cast_slice_mut(map).ok().and_then(|p| p.get_mut(..n)).unwrap_or_default()
+}
+
+impl Screen for KmsScreen {
+    fn size(&self) -> (u32, u32) { (self.w, self.h) }
+
+    fn back(&mut self) -> &mut [u32] {
+        let n = self.w as usize * self.h as usize;
+        pixels(&mut self.maps[1 - self.front], n)
+    }
+
+    fn flip(&mut self, damage: &[Rect]) -> io::Result<()> {
+        self.page_flip()?;
+        let n = self.w as usize * self.h as usize;
+        let [a, b] = &mut self.maps;
+        let (front, back) = if self.front == 0 { (a, b) } else { (b, a) };
+        let (front, back) = (pixels(front, n), pixels(back, n));
+        for &r in damage { copy_rect(front, back, self.w, r); }
+        Ok(())
+    }
+}
+
+impl Drop for KmsScreen {
+    fn drop(&mut self) {
+        // Best effort: give the console its old picture back, free buffers, release the card.
+        if let Some(s) = &self.saved {
+            let _ = self.card.set_crtc(self.out.crtc, s.framebuffer(), s.position(),
+                                       &[self.out.conn], s.mode());
+        }
+        for (&fb, &db) in self.fbs.iter().zip(&self.bufs) {
+            let _ = self.card.destroy_framebuffer(fb);
+            let _ = self.card.destroy_dumb_buffer(db);
+        }
+        if let Some(device) = self.device.take() {
+            let _ = self.seat.close_device(device);
+        }
+    }
+}
