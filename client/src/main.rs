@@ -14,6 +14,7 @@ mod config;
 mod i18n;
 mod logic;
 mod pin;
+mod present;
 
 const VERSION: &str = include_str!("../../VERSION");
 
