@@ -11,6 +11,7 @@ pub const EXIT_USAGE: i32 = 2;
 pub const EXIT_NO_KMS: i32 = 3;
 
 mod config;
+mod logic;
 
 const VERSION: &str = include_str!("../../VERSION");
 
