@@ -15,17 +15,31 @@ export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 export XDG_SESSION_TYPE=wayland
 # Every outside path is behind an SD_* variable, so tests can use fakes.
 CMDLINE=${SD_CMDLINE:-/proc/cmdline} CONF=${SD_CONF:-/etc/olass/sd.conf}
-OLASS=${SD_OLASS:-/usr/bin/olass-client} CAGE=${SD_CAGE:-cage} EXIT_NO_KMS=3
+OLASS=${SD_OLASS:-/usr/bin/olass-client} CAGE=${SD_CAGE:-cage}
+# olass-client's "no usable screen" exit: no DRM/KMS, no font, or the first paint failed.
+EXIT_NO_KMS=3
+# Exits sooner than this count as failing at startup; that many in a row and we give up.
+QUICK_EXIT_SECS=10 MAX_QUICK_EXITS=5
 # "Safe graphics" boot entry: render on the CPU (pixman), for GPUs whose
 # driver cannot cope.
 grep -qw sd.safe "$CMDLINE" && export WLR_RENDERER=pixman
 # cage blocks VT switching by default, which is what a kiosk wants. On the
 # Debug boot we allow it, so Ctrl+Alt+F1 reaches the root console on tty1.
 vt=; grep -qw sd.debug "$CMDLINE" && vt=-s
-# olass-client owns the screen itself (no cage): only when sd.conf asks for it and not in safe mode.
-# It is restarted if it dies; "no DRM/KMS" (3) falls back to the FreeRDP session below for this boot.
-if ! grep -qw sd.safe "$CMDLINE" && [ "$(sed -n 's/^SD_CLIENT=//p' "$CONF" 2>/dev/null | tail -n 1)" = olass ]; then
-    while :; do "$OLASS" run --conf "$CONF"; [ $? -eq "$EXIT_NO_KMS" ] && break; sleep 3; done
+# olass-client owns the screen itself (no cage): only when sd.conf asks for it, it is installed,
+# and not in safe mode. It is restarted if it dies. "No usable screen" (3), or failing quickly
+# MAX_QUICK_EXITS times in a row (a crash loop, 126/127), falls back to the FreeRDP session below
+# for this boot.
+if [ -x "$OLASS" ] && ! grep -qw sd.safe "$CMDLINE" &&
+    [ "$(sed -n 's/^SD_CLIENT=//p' "$CONF" 2>/dev/null | tail -n 1)" = olass ]; then
+    quick=0
+    while :; do
+        started=$(date +%s)
+        "$OLASS" run --conf "$CONF"; [ $? -eq "$EXIT_NO_KMS" ] && break
+        if [ $(( $(date +%s) - started )) -lt "$QUICK_EXIT_SECS" ]; then quick=$((quick + 1)); else quick=0; fi
+        [ "$quick" -ge "$MAX_QUICK_EXITS" ] && break
+        sleep 3
+    done
 fi
 # cage quits when its child quits, taking the whole session down with it.
 # So the child is a shell that never exits: sd-client is restarted if it

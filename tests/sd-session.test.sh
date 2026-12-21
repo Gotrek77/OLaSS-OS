@@ -38,6 +38,20 @@ run "quiet sd.safe" SD_CLIENT=olass 3
 assert_eq "" "$(log olass.log)" "sd.safe: olass-client not started"
 assert_contains "$(log cage.log)" "pixman" "sd.safe: cage with the CPU renderer"
 
+# Any other failure that keeps coming back quickly (a crash loop, 126/127)
+# must still reach FreeRDP: after 5 quick exits in a row, cage.
+run quiet SD_CLIENT=olass 1 1 1 1 1 1 1
+assert_eq 5 "$(log olass.log | wc -l | tr -d ' ')" "olass-client given up after 5 quick exits"
+assert_eq 4 "$(log sleeps | wc -l | tr -d ' ')" "3 s between the attempts, none after the last"
+assert_contains "$(log cage.log)" "sd-client" "quick exits fall back to cage"
+
+# No executable olass-client (package not installed): straight to cage.
+printf '%s\n' quiet > "$d/cmdline"; printf 'SD_CLIENT=olass\n' > "$d/sd.conf"; rm -f "$d/cage.log"
+SD_CMDLINE="$d/cmdline" SD_CONF="$d/sd.conf" SD_OLASS="$d/missing" SD_CAGE="$d/cage" XDG_RUNTIME_DIR="$d" \
+    sh "$ROOT/stick/files/sd-session" 2>"$d/err"
+assert_contains "$(log cage.log)" "sd-client" "missing olass-client: cage"
+assert_eq "" "$(cat "$d/err")" "missing olass-client: nothing tried"
+
 run quiet "" 3
 assert_eq "" "$(log olass.log)" "SD_CLIENT absent: olass-client not started"
 assert_contains "$(log cage.log)" "sd-client" "SD_CLIENT absent: cage runs sd-client"

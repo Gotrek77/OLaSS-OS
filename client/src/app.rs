@@ -72,6 +72,7 @@ mod tests {
         addr: Option<Ipv4Addr>,
         /// Session outcomes, one per connect, in order.
         ends: Vec<(SessionEnd, u64)>,
+        resolves: std::cell::Cell<u32>,
         connected: Vec<Ipv4Addr>,
         shown: Vec<State>,
         slept: Vec<u64>,
@@ -79,7 +80,10 @@ mod tests {
 
     impl Env for FakeEnv {
         fn has_ipv4(&self) -> bool { !self.no_net }
-        fn resolve(&self, _host: &str) -> Option<Ipv4Addr> { self.addr }
+        fn resolve(&self, _host: &str) -> Option<Ipv4Addr> {
+            self.resolves.set(self.resolves.get() + 1);
+            self.addr
+        }
         fn connect(&mut self, addr: Ipv4Addr) -> (SessionEnd, Duration) {
             self.connected.push(addr);
             let (end, secs) = self.ends.remove(0);
@@ -108,6 +112,7 @@ mod tests {
         assert_eq!(env.shown, [State::NoNet, State::NoNet]);
         assert_eq!(env.slept, [3, 3]);
         assert!(env.connected.is_empty());
+        assert_eq!(env.resolves.get(), 0, "no network: the resolver is not asked");
     }
 
     #[test] fn unresolved_host_shows_searching_and_waits_3s() {
@@ -130,6 +135,13 @@ mod tests {
         assert_eq!(env.shown, [State::Connecting, State::Auth]);
         assert_eq!(env.slept, [60]);
         assert_eq!(env.connected, [ADDR]);
+    }
+
+    #[test] fn cert_mismatch_is_retried_every_60s() {
+        let mut env = found(&[(SessionEnd::CertMismatch, 0), (SessionEnd::CertMismatch, 0)]);
+        run(&mut env, 2);
+        assert_eq!(env.slept, [60, 60]);
+        assert_eq!(env.shown, [State::Connecting, State::Cert, State::Connecting, State::Cert]);
     }
 
     #[test] fn short_sessions_back_off_2_then_4() {

@@ -62,12 +62,12 @@ fn blend(bg: u32, fg: u32, a: u32) -> u32 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::present::MemScreen;
 
     /// OLASS_TEST_FONT, then the stick's path, then the usual host paths; panics if none exists.
-    fn test_font() -> Vec<u8> {
+    pub(crate) fn test_font() -> Vec<u8> {
         let env = std::env::var("OLASS_TEST_FONT").ok();
         let candidates = env.iter().map(String::as_str).chain([
             FONT_PATH,

@@ -8,7 +8,8 @@ pub const EXIT_OK: i32 = 0;
 pub const EXIT_USAGE: i32 = 2;
 /// Any other failure.
 pub const EXIT_ERROR: i32 = 1;
-/// No usable DRM/KMS device: sd-session falls back to FreeRDP for this boot.
+/// No usable screen (no DRM/KMS, no font, or the first paint failed): sd-session falls back
+/// to FreeRDP for this boot.
 pub const EXIT_NO_KMS: i32 = 3;
 
 mod app;
@@ -26,7 +27,8 @@ use std::path::PathBuf;
 
 const VERSION: &str = include_str!("../../VERSION");
 const USAGE: &str = "usage: olass-client --version | run [--conf PATH] [--record FILE] | test-pattern SECONDS | replay FILE WIDTH HEIGHT
-  --record FILE: record the graphics of the first session only (later reconnects are not recorded)";
+  --record FILE: record the graphics of the first connection attempt only (if it is refused, the
+  file stays empty; later reconnects are not recorded)";
 /// Where sd-config copies sd.conf from the boot media.
 const DEFAULT_CONF: &str = "/etc/olass/sd.conf";
 /// Largest screen side `replay` allocates for (the session accepts no more either).

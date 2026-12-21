@@ -16,7 +16,6 @@ pub struct Config {
     pub user: String,
     pub password: String,
     pub cert_sha256: [u8; 32],
-    pub lang: Option<String>,
 }
 
 impl std::fmt::Debug for Config {
@@ -59,7 +58,7 @@ fn lang(text: &str) -> Option<String> {
     get(text, "SD_LANG").filter(|v| v.len() == 2 && v.chars().all(|c| c.is_ascii_lowercase())).map(str::to_owned)
 }
 
-/// SD_LANG alone, for the "invalid configuration" message when the rest does not load.
+/// SD_LANG alone: it picks the language even when the rest of the file does not load.
 pub fn load_lang(path: &Path) -> Option<String> {
     lang(&std::fs::read_to_string(path).ok()?)
 }
@@ -80,8 +79,7 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
     if !matches!(get(text, "SD_CLIENT"), None | Some("" | "freerdp" | "olass")) {
         return Err(ConfigError { key: "SD_CLIENT" });
     }
-    let lang = lang(text);
-    Ok(Config { host, host_addr, user, password, cert_sha256, lang })
+    Ok(Config { host, host_addr, user, password, cert_sha256 })
 }
 
 pub fn load(path: &Path) -> Result<Config, ConfigError> {
@@ -141,8 +139,9 @@ mod tests {
         assert_eq!(bad_key(&format!("{}SD_CLIENT=other\n", good())), "SD_CLIENT");
     }
     #[test] fn invalid_lang_is_ignored() {
-        assert_eq!(parse(&format!("{}SD_LANG=it\n", good())).unwrap().lang.as_deref(), Some("it"));
-        assert_eq!(parse(&format!("{}SD_LANG=ita\n", good())).unwrap().lang, None);
+        assert_eq!(lang(&format!("{}SD_LANG=it\n", good())).as_deref(), Some("it"));
+        assert_eq!(lang(&format!("{}SD_LANG=ita\n", good())), None);
+        assert!(parse(&format!("{}SD_LANG=ita\n", good())).is_ok(), "an invalid SD_LANG does not invalidate the file");
     }
     #[test] fn lang_is_read_from_an_otherwise_invalid_file() {
         let p = std::env::temp_dir().join(format!("olass-config-{}-lang", std::process::id()));

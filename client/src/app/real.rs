@@ -29,7 +29,8 @@ const LOG_TAG: &str = "sd-client";
 const IDLE_SLEEP_SECS: u64 = 3600;
 
 /// `olass-client run`: own the screen and keep the session going. Returns only on a startup
-/// failure: EXIT_NO_KMS (sd-session falls back to FreeRDP for this boot) or EXIT_ERROR.
+/// failure: EXIT_NO_KMS when there is no usable screen (no DRM/KMS, no font, or the first paint
+/// failed: sd-session falls back to FreeRDP for this boot), EXIT_ERROR otherwise.
 pub fn run(conf: &Path, record: Option<&Path>) -> i32 {
     let mut screen = match KmsScreen::open() {
         Ok(s) => s,
@@ -40,27 +41,37 @@ pub fn run(conf: &Path, record: Option<&Path>) -> i32 {
         Ok(p) => p,
         Err(e) => { log(&format!("olass-client: font {FONT_PATH}: {e}; falling back to FreeRDP")); return EXIT_NO_KMS }
     };
+    // The config may be invalid; its SD_LANG still picks the language, as sd_lang_from_conf.
+    let messages = Messages::load(Path::new(LANG_DIR), config::load_lang(conf).as_deref());
+    if let Err(code) = first_paint(&mut screen, &painter, &messages.get("status_starting", "")) { return code }
     let recorder = match record.map(Recorder::create).transpose() {
         Ok(r) => r,
         Err(e) => { log(&format!("olass-client: cannot record: {e}")); return EXIT_ERROR }
     };
     match config::load(conf) {
         Ok(cfg) => {
-            let messages = Messages::load(Path::new(LANG_DIR), cfg.lang.as_deref());
             let mut env = RealEnv { cfg: &cfg, screen: &mut screen, painter, messages, recorder };
             run_loop(&mut env, &cfg, None);
             EXIT_OK
         }
-        Err(e) => idle_on_bad_config(&mut screen, &painter, conf, e.key),
+        Err(e) => idle_on_bad_config(&mut screen, &painter, &messages, e.key),
     }
+}
+
+/// Show the first status line. A screen that opens but cannot flip would otherwise fail the
+/// same way after every restart: EXIT_NO_KMS sends sd-session to FreeRDP instead.
+fn first_paint(screen: &mut dyn Screen, painter: &StatusPainter, text: &str) -> Result<(), i32> {
+    painter.draw(screen, text).map_err(|e| {
+        log(&format!("olass-client: first paint: {e}; falling back to FreeRDP"));
+        EXIT_NO_KMS
+    })
 }
 
 /// Say the configuration is invalid and stay: exiting would make sd-session start us again
 /// every few seconds, to fail the same way.
-fn idle_on_bad_config(screen: &mut dyn Screen, painter: &StatusPainter, conf: &Path, key: &str) -> ! {
+fn idle_on_bad_config(screen: &mut dyn Screen, painter: &StatusPainter, messages: &Messages, key: &str) -> ! {
     log(&format!("olass-client: invalid sd.conf: {key}"));
-    let messages = Messages::load(Path::new(LANG_DIR), config::load_lang(conf).as_deref());
-    paint(screen, painter, &messages, State::BadConf, "");
+    paint(screen, painter, messages, State::BadConf, "");
     loop { std::thread::sleep(Duration::from_secs(IDLE_SLEEP_SECS)) }
 }
 
@@ -69,7 +80,7 @@ struct RealEnv<'a> {
     screen: &'a mut KmsScreen,
     painter: StatusPainter,
     messages: Messages,
-    /// Only the first session of the process is recorded: `session::run` consumes it.
+    /// Only the first connection attempt of the process is recorded: `session::run` consumes it.
     recorder: Option<Recorder>,
 }
 
@@ -79,8 +90,9 @@ impl Env for RealEnv<'_> {
     }
 
     fn resolve(&self, host: &str) -> Option<Ipv4Addr> {
+        // "--": SD_HOST may start with "-", which avahi-resolve must not read as an option.
         let name = format!("{host}.local");
-        let out = output(Command::new("timeout").args([RESOLVE_TIMEOUT_SECS, "avahi-resolve", "-4", "-n", &name]))?;
+        let out = output(Command::new("timeout").args([RESOLVE_TIMEOUT_SECS, "avahi-resolve", "-4", "-n", "--", &name]))?;
         parse_resolved(&out)
     }
 
@@ -154,6 +166,18 @@ fn parse_resolved(out: &str) -> Option<Ipv4Addr> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use crate::app::screen::tests::BrokenScreen;
+    use crate::present::MemScreen;
+    use crate::status::tests::test_font;
+
+    #[test] fn a_screen_that_cannot_show_the_first_status_falls_back_to_freerdp() {
+        let painter = StatusPainter::new(&test_font()).unwrap();
+        let mut broken = BrokenScreen(MemScreen::new(64, 48), 0);
+        assert_eq!(first_paint(&mut broken, &painter, "Starting…"), Err(EXIT_NO_KMS));
+        assert_eq!(broken.1, 1);
+        assert_eq!(first_paint(&mut MemScreen::new(64, 48), &painter, "Starting…"), Ok(()));
+    }
 
     #[test] fn ipv4_outside_lo_counts() {
         let lo = "1: lo    inet 127.0.0.1/8 scope host lo\\       valid_lft forever\n";

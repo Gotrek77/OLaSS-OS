@@ -197,7 +197,6 @@ mod tests {
             user: "alice".into(),
             password: "0123456789abcdef".into(),
             cert_sha256: [0; 32],
-            lang: None,
         }
     }
 

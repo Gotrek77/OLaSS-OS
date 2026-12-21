@@ -39,12 +39,13 @@ pub fn draw_frames(screen: &mut dyn Screen, frames: Receiver<Frame>) -> io::Resu
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::present::MemScreen;
     use std::sync::mpsc::{sync_channel, SyncSender};
 
-    struct BrokenScreen(MemScreen, u32);
+    /// Flips always fail; counts the attempts.
+    pub(in crate::app) struct BrokenScreen(pub MemScreen, pub u32);
 
     impl Screen for BrokenScreen {
         fn size(&self) -> (u32, u32) { self.0.size() }
