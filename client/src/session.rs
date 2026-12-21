@@ -6,12 +6,13 @@
 
 mod active;
 mod connect;
-mod egfx;
+pub mod egfx;
 
 use crate::config::Config;
 use crate::logic::SessionEnd;
 use crate::pin::{PinVerifier, client_config};
 use crate::present::Rect;
+use crate::record::Recorder;
 use ironrdp::connector::sspi::{self, credssp::NStatusCode};
 use ironrdp::connector::{ConnectorError, ConnectorErrorKind};
 use std::net::Ipv4Addr;
@@ -71,17 +72,25 @@ fn io_error(context: &str, e: &std::io::Error) -> SessionError {
 
 /// Connect to `addr` and run the session until it ends. Returns how it ended and how long the
 /// active phase lasted (zero if it never started), which decides whether the backoff resets.
-pub fn run(cfg: &Config, addr: Ipv4Addr, size: (u32, u32), frames: SyncSender<Frame>) -> (SessionEnd, Duration) {
+/// With a `recorder`, every raw EGFX payload is appended to it (nothing earlier: no credentials).
+pub fn run(
+    cfg: &Config,
+    addr: Ipv4Addr,
+    size: (u32, u32),
+    frames: SyncSender<Frame>,
+    recorder: Option<Recorder>,
+) -> (SessionEnd, Duration) {
     // One verifier and one TLS config per attempt: mismatched() never resets, and a fresh
     // config has no session cache, so no resumed handshake skips the pin check.
     let pin = PinVerifier::new(cfg.cert_sha256);
     let tls = client_config(pin.clone());
     let completed = egfx::Completed::default();
-    let (outcome, active) = match connect::connect(cfg, addr, size, tls, &completed) {
+    let pipeline = egfx::Pipeline::new(completed.clone());
+    let (outcome, active) = match connect::connect(cfg, addr, size, tls, pipeline.clone(), recorder) {
         Err(e) => (Err(e), Duration::ZERO),
         Ok((result, mut framed)) => {
             let started = Instant::now();
-            let outcome = active::run(result, &mut framed, &completed, &frames);
+            let outcome = active::run(result, &mut framed, &completed, &pipeline, &frames);
             (outcome, started.elapsed())
         }
     };

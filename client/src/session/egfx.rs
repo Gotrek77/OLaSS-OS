@@ -10,11 +10,17 @@
 //! which frame ended, so the loop can flip it before the acknowledgement goes out.
 
 use crate::present::Rect;
-use ironrdp::dvc::DrdynvcClient;
+use crate::record::Recorder;
+use ironrdp::core::impl_as_any;
+use ironrdp::dvc::{DrdynvcClient, DvcClientProcessor, DvcMessage, DvcProcessor};
+use ironrdp::pdu::PduResult;
 use ironrdp::pdu::geometry::InclusiveRectangle;
+use ironrdp::session::image::DecodedImage;
+use ironrdp::session::{SessionResult, composite_graphics_pipeline};
+use ironrdp_egfx::CHANNEL_NAME;
 use ironrdp_egfx::client::{GraphicsPipelineClient, GraphicsPipelineHandler};
 use ironrdp_egfx::pdu::{CapabilitiesV8Flags, CapabilitySet};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 /// The id of the last frame the server ended and nobody took yet.
 #[derive(Clone, Default)]
@@ -44,15 +50,82 @@ impl GraphicsPipelineHandler for Handler {
     }
 }
 
-/// The DRDYNVC static channel carrying the graphics pipeline.
-///
-/// Task 12's raw-payload tap goes here: register, in place of the `GraphicsPipelineClient`, a
-/// `DvcProcessor` named `ironrdp_egfx::CHANNEL_NAME` that records each payload and forwards it
-/// to the pipeline. `ActiveStage` finds the pipeline by type, so with a wrapper the loop must
-/// call `ironrdp::session::composite_graphics_pipeline` itself (see its documentation).
-pub fn channel(completed: Completed) -> DrdynvcClient {
-    let gfx = GraphicsPipelineClient::new(Box::new(Handler(completed)), None);
-    DrdynvcClient::new().with_dynamic_channel(gfx)
+/// The graphics pipeline, shared between the DVC wrapper (which feeds it) and whoever composites
+/// its output into an image: the active loop, or the offline replay.
+#[derive(Clone)]
+pub struct Pipeline(Arc<Mutex<GraphicsPipelineClient>>);
+
+impl Pipeline {
+    pub fn new(completed: Completed) -> Pipeline {
+        let gfx = GraphicsPipelineClient::new(Box::new(Handler(completed)), None);
+        Pipeline(Arc::new(Mutex::new(gfx)))
+    }
+
+    fn lock(&self) -> MutexGuard<'_, GraphicsPipelineClient> {
+        self.0.lock().expect("pipeline lock")
+    }
+
+    /// Composite what the pipeline decoded since the last call into `image` (IronRDP's own
+    /// compositor: a reset resizes the image, then each finished frame is painted) and return
+    /// the rectangles that changed. A reset clears the image, so it reports the whole of it.
+    pub fn composite(&self, image: &mut DecodedImage) -> SessionResult<Vec<Rect>> {
+        let done = composite_graphics_pipeline(&mut self.lock(), image)?;
+        if done.reset {
+            return Ok(vec![Rect { x: 0, y: 0, w: u32::from(image.width()), h: u32::from(image.height()) }]);
+        }
+        Ok(done.regions.iter().map(rect_of).collect())
+    }
+}
+
+/// The DVC processor registered for the graphics channel: records each raw payload (as received,
+/// before any processing) when asked to, then hands it to the pipeline. Only what arrives on
+/// this channel is recorded, which is after authentication: no credentials can be in it.
+pub struct Tap {
+    pipeline: Pipeline,
+    recorder: Option<Recorder>,
+}
+
+impl Tap {
+    pub fn new(pipeline: Pipeline, recorder: Option<Recorder>) -> Tap {
+        Tap { pipeline, recorder }
+    }
+
+    fn record(&mut self, payload: &[u8]) {
+        let Some(recorder) = self.recorder.as_mut() else { return };
+        if let Err(e) = recorder.write(payload) {
+            eprintln!("olass-client: recording stopped: {e}");
+            self.recorder = None;
+        }
+    }
+}
+
+impl_as_any!(Tap);
+
+impl DvcProcessor for Tap {
+    fn channel_name(&self) -> &str {
+        CHANNEL_NAME
+    }
+
+    fn start(&mut self, channel_id: u32) -> PduResult<Vec<DvcMessage>> {
+        self.pipeline.lock().start(channel_id)
+    }
+
+    fn process(&mut self, channel_id: u32, payload: &[u8]) -> PduResult<Vec<DvcMessage>> {
+        self.record(payload);
+        self.pipeline.lock().process(channel_id, payload)
+    }
+
+    fn close(&mut self, channel_id: u32) {
+        self.pipeline.lock().close(channel_id);
+    }
+}
+
+impl DvcClientProcessor for Tap {}
+
+/// The DRDYNVC static channel carrying the graphics pipeline. `ActiveStage` finds a pipeline by
+/// type and so does not see the one behind the `Tap`: the active loop composites it itself.
+pub fn channel(pipeline: Pipeline, recorder: Option<Recorder>) -> DrdynvcClient {
+    DrdynvcClient::new().with_dynamic_channel(Tap::new(pipeline, recorder))
 }
 
 pub fn rect_of(r: &InclusiveRectangle) -> Rect {

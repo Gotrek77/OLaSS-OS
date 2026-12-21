@@ -28,6 +28,7 @@ struct Session<'a> {
     image: DecodedImage,
     factory: ConnectionActivationFactory,
     completed: &'a egfx::Completed,
+    pipeline: &'a egfx::Pipeline,
     frames: &'a SyncSender<Frame>,
 }
 
@@ -36,6 +37,7 @@ pub fn run(
     result: ConnectionResult,
     framed: &mut Framed,
     completed: &egfx::Completed,
+    pipeline: &egfx::Pipeline,
     frames: &SyncSender<Frame>,
 ) -> Result<(), SessionError> {
     // No read timeout while active: an idle desktop sends nothing. A vanished host is caught by
@@ -55,7 +57,7 @@ pub fn run(
     }
     .build();
     let image = new_image(size.width, size.height)?;
-    let mut session = Session { stage, image, factory: result.activation_factory, completed, frames };
+    let mut session = Session { stage, image, factory: result.activation_factory, completed, pipeline, frames };
     loop {
         let (action, payload) = match framed.read_pdu() {
             Ok(pdu) => pdu,
@@ -100,19 +102,19 @@ fn screen_gone() -> SessionError {
 }
 
 impl Session<'_> {
-    /// Send the damaged rectangles; when a frame ended (or anything was painted), wait until
-    /// the screen flipped it.
+    /// Send the damaged rectangles (EGFX output from the pipeline, anything else from the
+    /// stage); when a frame ended (or anything was painted), wait until the screen flipped it.
     fn present(&mut self) -> Result<(), SessionError> {
-        let regions = self.stage.take_damage_regions();
+        let mut rects = self.pipeline.composite(&mut self.image).map_err(|e| other("composite", &e))?;
+        rects.extend(self.stage.take_damage_regions().iter().map(egfx::rect_of));
         let stride = self.image.stride();
-        for region in &regions {
-            let rect = egfx::rect_of(region);
+        for &rect in &rects {
             let Some(data) = egfx::copy_rect(self.image.data(), stride, rect) else { continue };
             self.frames.send(Frame::Rgba { rect, data }).map_err(|_| screen_gone())?;
         }
         let frame_id = match self.completed.take() {
             Some(id) => id,
-            None if !regions.is_empty() => NO_FRAME,
+            None if !rects.is_empty() => NO_FRAME,
             None => return Ok(()),
         };
         let (done, flipped) = sync_channel(1);

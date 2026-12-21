@@ -4,6 +4,7 @@
 //! CredSSP and the rest of the connection sequence. Follows `fn connect` in IronRDP's
 //! `crates/ironrdp/examples/screenshot.rs` at a150b28.
 
+use crate::record::Recorder;
 use super::{SessionError, connector_error, egfx, io_error};
 use crate::config::Config;
 use ironrdp::connector::sspi::generator::NetworkRequest;
@@ -154,13 +155,14 @@ pub fn connect(
     addr: Ipv4Addr,
     size: (u32, u32),
     tls: Arc<rustls::ClientConfig>,
-    completed: &egfx::Completed,
+    pipeline: egfx::Pipeline,
+    recorder: Option<Recorder>,
 ) -> Result<(ConnectionResult, Framed), SessionError> {
     let stream = tcp(addr).map_err(|e| io_error("TCP connect", &e))?;
     let local = stream.local_addr().map_err(|e| io_error("local address", &e))?;
     let mut framed = ironrdp_blocking::Framed::new(stream);
     let mut connector =
-        ClientConnector::new(build_config(cfg, size), local).with_static_channel(egfx::channel(completed.clone()));
+        ClientConnector::new(build_config(cfg, size), local).with_static_channel(egfx::channel(pipeline, recorder));
     let should_upgrade = ironrdp_blocking::connect_begin(&mut framed, &mut connector)
         .map_err(|e| connector_error("negotiation", &e))?;
     let (stream, key) =

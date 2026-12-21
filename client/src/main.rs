@@ -16,6 +16,7 @@ mod config;
 mod i18n;
 mod logic;
 mod pin;
+mod record;
 mod present;
 mod session;
 mod status;
@@ -23,7 +24,9 @@ mod status;
 use present::Screen;
 
 const VERSION: &str = include_str!("../../VERSION");
-const USAGE: &str = "usage: olass-client --version | test-pattern SECONDS";
+const USAGE: &str = "usage: olass-client --version | test-pattern SECONDS | replay FILE WIDTH HEIGHT";
+/// Largest screen side `replay` allocates for (the session accepts no more either).
+const MAX_REPLAY_SIDE: u32 = 8192;
 /// Red, green, blue, white.
 const BANDS: [u32; 4] = [0x00ff0000, 0x0000ff00, 0x000000ff, 0x00ffffff];
 
@@ -35,9 +38,36 @@ fn main() {
             Ok(secs) => test_pattern(secs),
             Err(_) => { eprintln!("{USAGE}"); EXIT_USAGE }
         },
+        ["replay", file, w, h] => match (w.parse(), h.parse()) {
+            (Ok(w), Ok(h)) if (1..=MAX_REPLAY_SIDE).contains(&w) && (1..=MAX_REPLAY_SIDE).contains(&h) => {
+                replay(std::path::Path::new(file), w, h)
+            }
+            _ => { eprintln!("{USAGE}"); EXIT_USAGE }
+        },
         _ => { eprintln!("{USAGE}"); EXIT_USAGE }
     };
     std::process::exit(code);
+}
+
+/// Replay a recording into an in-memory screen and print what it shows.
+fn replay(file: &std::path::Path, w: u32, h: u32) -> i32 {
+    let payloads = match record::read_all(file) {
+        Ok(p) => p,
+        Err(e) => { eprintln!("olass-client: {}: {e}", file.display()); return EXIT_ERROR }
+    };
+    let mut screen = present::MemScreen::new(w, h);
+    let (frames, took) = record::replay(&payloads, &mut screen);
+    println!("frames={frames} ms_total={} fnv1a={:016x}", took.as_millis(), record::fnv1a(screen.front()));
+    EXIT_OK
+}
+
+/// Split `--record FILE` out of the arguments of the run command: the file to record to, and
+/// the other arguments. `None` when the flag is absent or has no value.
+fn take_record_flag(args: &[String]) -> Option<(Option<std::path::PathBuf>, Vec<String>)> {
+    let Some(i) = args.iter().position(|a| a == "--record") else { return Some((None, args.to_vec())) };
+    let file = args.get(i + 1)?;
+    let rest = args[..i].iter().chain(&args[i + 2..]).cloned().collect();
+    Some((Some(file.into()), rest))
 }
 
 /// Four vertical colour bands, shifted by `shift` bands, in a buffer of `stride` px per row.
@@ -90,6 +120,12 @@ mod tests {
         draw_bands(&mut buf, 4, 5, 2, 0);
         assert_eq!(buf[..5], [BANDS[0], BANDS[1], BANDS[2], BANDS[3], 0]);
         assert_eq!(buf[5..], buf[..5]);
+    }
+    #[test] fn record_flag_is_split_from_the_arguments() {
+        let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(take_record_flag(&a(&["x", "--record", "f.rec", "y"])), Some((Some("f.rec".into()), a(&["x", "y"]))));
+        assert_eq!(take_record_flag(&a(&["x"])), Some((None, a(&["x"]))));
+        assert_eq!(take_record_flag(&a(&["x", "--record"])), None);
     }
     #[test] fn bands_shift_rotates_colours() {
         let mut buf = vec![0; 4];
