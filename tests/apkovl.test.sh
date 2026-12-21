@@ -7,6 +7,7 @@ d=$(test_tmpdir)
 mkdir -p "$d/keys"; : > "$d/keys/sd-repo.rsa.pub"
 OUT="$d/o.tar.gz" KEY_PUB="$d/keys/sd-repo.rsa.pub" sh "$ROOT/stick/make-apkovl.sh"
 l=$(tar -tzvf "$d/o.tar.gz")
+assert_contains "$l" "usr/bin/sd-measure" "sampler installed"
 for p in etc/apk/world etc/apk/keys/sd-repo.rsa.pub etc/greetd/config.toml usr/bin/sd-client \
          usr/lib/olass/sd-client-lib.sh usr/lib/olass/lang/i18n.sh usr/lib/olass/lang/en.lang usr/lib/olass/lang/it.lang usr/lib/olass/zcip.script usr/lib/olass/udhcpc-ll.script etc/init.d/sd-net etc/init.d/sd-config \
          etc/runlevels/default/greetd etc/runlevels/default/sd-net etc/runlevels/default/avahi-daemon \

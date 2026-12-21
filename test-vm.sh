@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Boot the stick image in QEMU against this host's grd. Needs host-setup.sh done and a GNOME session.
-# Usage: test-vm.sh [--keep | --bad-cert]
+# Usage: test-vm.sh [--keep | --bad-cert | --measure=SECONDS]
 #   --keep      after the checks leave the VM connected until Enter, then print FreeRDP's exit codes
 #               (user-assisted checks: host screen lock, audio). VM root shell: serial socket build/vmtest.serial
+#   --measure=SECONDS  after the checks, sample CPU and RSS of xfreerdp3, Xwayland, cage and foot for
+#               SECONDS on the stick (sd-measure) and print the results as MEASURE lines
 #   --bad-cert  stick configured with a wrong certificate fingerprint: it must show the status screen,
 #               keep retrying FreeRDP slowly, every attempt exiting 143, and never create a virtual
 #               monitor. grd is not stopped.
@@ -20,8 +22,10 @@ set -eu
 . "$(dirname "$0")/lib.sh"
 require_tools qemu-system-x86_64 socat mcopy mtype gdbus od
 require_kvm
-KEEP=0 BADCERT=0
-for a; do case $a in --keep) KEEP=1 ;; --bad-cert) BADCERT=1 ;; *) die "usage: $0 [--keep | --bad-cert]" ;; esac; done
+KEEP=0 BADCERT=0 MEASURE=
+for a; do case $a in --keep) KEEP=1 ;; --bad-cert) BADCERT=1 ;; --measure=*) MEASURE=${a#--measure=} ;;
+    *) die "usage: $0 [--keep | --bad-cert | --measure=SECONDS]" ;; esac; done
+case $MEASURE in *[!0-9]*) die "--measure needs a number of seconds" ;; esac
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/olass/sd.conf"
 [ -s "$CONF" ] || die "run host/host-setup.sh first"
 IMG="$BUILD_DIR/vmtest.img" QMP="$BUILD_DIR/vmtest.qmp" TCONF="$BUILD_DIR/vmtest.conf" SER="$BUILD_DIR/vmtest.serial"
@@ -126,6 +130,11 @@ check "root password locked ($root_pw)" '[ "$root_pw" = "ROOTPW *" ]'
 # The password goes to FreeRDP on stdin: its command line, readable with ps, holds nothing else.
 rdp_cmd=$(vmsh 2 'echo "RDPCMD $(ps -o args | grep "^xfreerdp3" | head -n 1)"' | grep '^RDPCMD ' || true)
 check "FreeRDP command line without the password ($rdp_cmd)" '[ "$rdp_cmd" = "RDPCMD xfreerdp3 /args-from:stdin" ]'
+# Runs on the idle desktop, after the checks, so the reconnect noise is over.
+if [ -n "$MEASURE" ]; then
+    vmsh 3 '' >/dev/null
+    vmsh $((MEASURE + 5)) "sd-measure $MEASURE xfreerdp3 Xwayland cage foot" | grep -E '^[A-Za-z]+ (cpu_pct|absent)' | sed 's/^/MEASURE /' || true
+fi
 echo "Screenshots: $BUILD_DIR/vmtest-$RUN-*.png (connected/reconnected = desktop, reconnecting = status text)"
 if [ "$KEEP" = 1 ]; then
     echo "VM running (PID $QPID, QMP $QMP). Press Enter to print FreeRDP exit codes and stop it."
