@@ -13,6 +13,7 @@ drm = "0.14"
 libseat = { version = "0.2", default-features = false }
 rustix = { version = "1", features = ["event"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+fontdue = "0.9"
 sha2 = "0.10"
 
 [dev-dependencies]
