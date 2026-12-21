@@ -53,6 +53,13 @@
     scene.addEventListener(end, () => { grab = null; scene.classList.remove('drag'); });
   }
 
+  // The old laptop's webcam reaches the main one only while the stick is connected.
+  const camera = has => {
+    for (const id of ['camOn', 'camLink']) $(id).style.display = has ? '' : 'none';
+    $('camOff').style.display = has ? 'none' : '';
+    $('camLed').style.display = has ? '' : 'none';
+  };
+
   // The real messages of the stick's status screen; the wait is shortened.
   const BOOT = ['Starting…', 'Looking for mydesktop.local…', 'Connecting to mydesktop…'];
   power.addEventListener('click', () => {
@@ -61,10 +68,11 @@
     power.textContent = on ? 'Switch the old laptop off' : 'Switch the old laptop on';
     off.style.display = '';
     $('led').setAttribute('fill', on ? '#ffc72e' : '#6d6475');
+    camera(false);
     offText.textContent = '';
     if (!on) return glide(HOME, 700);
     BOOT.forEach((m, i) => timers.push(setTimeout(() => { offText.textContent = m; }, i * 900)));
-    timers.push(setTimeout(() => { off.style.display = 'none'; glide(SPLIT); }, BOOT.length * 900));
+    timers.push(setTimeout(() => { off.style.display = 'none'; camera(true); glide(SPLIT); }, BOOT.length * 900));
   });
 
   if (!still) { put(HOME); setTimeout(() => glide(SPLIT, 1700), 500); }

@@ -38,7 +38,7 @@
     </div>
   </div>
 
-  <svg class="scene" id="scene" viewBox="0 20 1240 560" role="img" aria-label="A modern laptop and an older, thicker laptop side by side on a workbench. One desktop spans both screens and a video window sits across the two.">
+  <svg class="scene" id="scene" viewBox="0 20 1240 560" role="img" aria-label="A modern laptop and an older, thicker laptop side by side on a workbench. One desktop spans both screens and a video window sits across the two. The old laptop's webcam shows up as a camera on the modern one.">
     <defs>
       <linearGradient id="sky" x1="0" x2="1"><stop offset="0" stop-color="#6b3fa0"/><stop offset=".55" stop-color="#d4477a"/><stop offset="1" stop-color="#ff8a4c"/></linearGradient>
       <linearGradient id="deck" y2="1" x2="0"><stop stop-color="#d8d3e0"/><stop offset="1" stop-color="#aaa2b8"/></linearGradient>
@@ -70,7 +70,12 @@
     <rect x="86" y="114" width="508" height="330" rx="16" fill="#cfc9d9"/>
     <rect x="90" y="118" width="500" height="322" rx="13" fill="#15101a"/><circle cx="340" cy="126" r="2.500" fill="#4a4056"/>
     <g clip-path="url(#cA)"><use href="#desk"/>
-      <rect x="104" y="134" width="472" height="20" fill="#1b1022"/><text x="340" y="148.500" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">Sun 10:24</text><rect x="114" y="141" width="22" height="6" rx="3" fill="#fff"/><circle cx="562" cy="144" r="4" fill="#fff"/></g>
+      <rect x="104" y="134" width="472" height="20" fill="#1b1022"/><text x="340" y="148.500" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">Sun 10:24</text><rect x="114" y="141" width="22" height="6" rx="3" fill="#fff"/><circle cx="562" cy="144" r="4" fill="#fff"/>
+      <g id="cam"><rect x="124" y="170" width="134" height="112" rx="8" fill="#1d0a24" opacity=".35" transform="translate(4 6)"/><rect x="124" y="170" width="134" height="112" rx="8" fill="#faf8fd"/>
+        <text x="191" y="186" text-anchor="middle" font-size="11" font-weight="700" fill="#33133d">HP Webcam</text>
+        <rect x="124" y="194" width="134" height="80" fill="#4a2a5c"/>
+        <g id="camOn"><circle cx="191" cy="224" r="15" fill="#f2b38f"/><path d="M191 207q-17 0-17 17q3-9 17-10q14 1 17 10q0-17-17-17z" fill="#33133d"/><path d="M161 274q2-28 30-28t30 28z" fill="#f4502e"/><circle cx="248" cy="203" r="3.500" fill="#ff4d4d"/></g>
+        <text id="camOff" x="191" y="238" text-anchor="middle" font-size="11" font-weight="700" fill="#d9caf7" style="display:none">No camera</text></g></g>
     <path d="M104 428L250 134H330L170 428z" fill="#fff" opacity=".05"/>
     <path d="M150 440H530V446H150z" fill="#2a2430"/>
     <path d="M90 444H590L632 490H48z" fill="url(#slim)"/>
@@ -83,7 +88,7 @@
     <!-- old laptop -->
     <path d="M590 512H1200L1235 540H620z" fill="#1d0a24" opacity=".55"/>
     <path d="M656 56H1114Q1134 56 1134 76V430H636V76Q636 56 656 56z" fill="url(#lid)"/><path d="M656 56H1114Q1134 56 1134 76V80Q1134 62 1114 62H656Q636 62 636 80V76Q636 56 656 56z" fill="#7a6d8a"/>
-    <rect x="664" y="84" width="442" height="322" rx="4" fill="#120a17"/><rect x="868" y="64" width="34" height="13" rx="6.500" fill="#120a17"/><circle cx="885" cy="70.500" r="4" fill="#5c7fa8"/>
+    <rect x="664" y="84" width="442" height="322" rx="4" fill="#120a17"/><rect x="868" y="64" width="34" height="13" rx="6.500" fill="#120a17"/><circle cx="885" cy="70.500" r="4" fill="#5c7fa8"/><circle id="camLed" cx="897" cy="70.500" r="2" fill="#5dff7a"/>
     <g clip-path="url(#cB)"><use href="#desk" x="96"/>
       <g id="off" style="display:none"><rect x="672" y="92" width="426" height="306" fill="#242424"/><g font-family="DejaVu Sans Mono,ui-monospace,monospace" font-size="17" fill="#fff"><text id="offText" x="696" y="172"></text></g></g></g>
     <path d="M672 398L812 92H900L748 398z" fill="#fff" opacity=".06"/>
@@ -96,6 +101,10 @@
     <circle id="led" cx="1126" cy="526" r="4" fill="#ffc72e"/>
     <g transform="translate(690 490) rotate(-5) skewX(-18)"><rect x="-32" y="-13" width="76" height="27" rx="4" fill="#f4502e"/><text x="6" y="6" text-anchor="middle" font-size="16" font-weight="850" fill="#33133d">2008</text></g>
     <g transform="translate(1060 488) skewX(22)"><rect x="-62" y="-12" width="112" height="26" rx="13" fill="#ffc72e"/><text x="-6" y="5.500" text-anchor="middle" font-size="14" font-weight="800" fill="#33133d">still works</text></g>
+
+    <!-- the old webcam, seen by the main laptop -->
+    <g id="camLink"><path class="flow" d="M868 62C760 6 420 10 262 164" fill="none" stroke="#f4502e" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 12"/><path d="M262 164l3-15M262 164l14-6" stroke="#f4502e" stroke-width="4" stroke-linecap="round"/>
+      <g transform="translate(565 34) skewX(-14)"><rect x="-74" y="-14" width="148" height="28" rx="14" fill="#33133d"/><text y="5.500" text-anchor="middle" font-size="14" font-weight="800" fill="#ffc72e">its webcam too</text></g></g>
 
     <!-- usb stick -->
     <g transform="translate(1182 519)"><rect width="10" height="12" fill="#d8d3e0"/><rect x="8" y="-4" width="42" height="20" rx="4" fill="#f4502e"/><rect x="8" y="-4" width="42" height="6" rx="3" fill="#ff8a6e"/></g>
