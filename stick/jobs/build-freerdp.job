@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
-# Builder job (see builder_run in lib.sh): build our FreeRDP package.
-# $1 is the output disk. The inputs on /mnt/job are Alpine's freerdp
-# APKBUILD with its local sources, APKBUILD.sed and the signing key pair.
+# Builder job (see builder_run in lib.sh): build our FreeRDP and
+# olass-client packages. $1 is the output disk. The inputs on /mnt/job are
+# Alpine's freerdp APKBUILD with its local sources, APKBUILD.sed, the
+# signing key pair, and olass-client/ (APKBUILD, source tarball, vendor.sh).
 #
 # The VM's root is in RAM, too small for a FreeRDP build: the sources, the
 # build tree and the resulting repository all live on the output disk,
 # formatted ext4 here. build-freerdp.sh copies the repository out of it.
 set -eux
-apk add --no-progress alpine-sdk sudo e2fsprogs
+apk add --no-progress alpine-sdk sudo e2fsprogs cargo jq tar
 modprobe ext4  # busybox mount cannot autodetect a filesystem not loaded yet
 mkfs.ext4 -q -F "$1" && mkdir -p /out && mount -t ext4 "$1" /out
 # abuild refuses to run as root: build as an unprivileged user that signs
@@ -23,5 +24,17 @@ chown -R builder /home/builder /out
 # The grep prints the patched lines into the build log, as a record of what
 # was actually built.
 su builder -c 'cd /out/freerdp && sed -i -f APKBUILD.sed APKBUILD && grep -n "pkgrel=\|options=\|FFMPEG\|SWSCALE\|RDPECAM\|ffmpeg-dev" APKBUILD && SRCDEST=/out/distfiles abuild -r -P /out/repo'
+# olass-client: vendor its crates (network allowed here, cargo checks them
+# against Cargo.lock), then build offline from the vendored copy. The
+# vendor tarball and the crate list go next to the packages: the first is
+# the crates' source for whoever hands sticks out, the second feeds
+# SOURCES.txt. abuild checksum only records the tarballs just made.
+mkdir -p /out/olass-client /out/repo
+cp /mnt/job/olass-client/APKBUILD /mnt/job/olass-client/olass-client-*.tar.gz /out/olass-client/
+chown -R builder /out
+su builder -c 'export CARGO_HOME=/out/cargo-home && sh /mnt/job/olass-client/vendor.sh /out/olass-client /out/repo/olass-client-crates.txt && cd /out/olass-client && abuild checksum && SRCDEST=/out/distfiles abuild -r -P /out/repo'
+cp /out/olass-client/olass-client-vendor.tar.gz /out/repo/
+sha512sum /out/repo/olass-client-vendor.tar.gz /out/olass-client/olass-client-*.tar.gz
+wc -l /out/repo/olass-client-crates.txt
 ls -lR /out/repo
 umount /out

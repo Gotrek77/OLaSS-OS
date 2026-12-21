@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Build build/olass-os.img, the image write-stick.sh puts on the stick:
-# a diskless Alpine with a local package repository (our FreeRDP included)
-# and the OLaSS-OS apkovl. The image is assembled inside a VM against a
+# a diskless Alpine with a local package repository (our FreeRDP and
+# olass-client included) and the OLaSS-OS apkovl. The image is assembled inside a VM against a
 # plain file, so this script never touches a real disk.
 set -eu
 . "$(dirname "$0")/lib.sh"
@@ -23,6 +23,9 @@ trap 'rm -rf "$in" "$BUILD_DIR/builder"' EXIT
 trap 'exit 130' INT TERM
 mkdir -p "$in"
 cp -r "$BUILD_DIR/repo" "$in/"
+# The crates' source stays in build/repo: the image needs only their list.
+rm -f "$in/repo/olass-client-vendor.tar.gz"
+[ -s "$in/repo/olass-client-crates.txt" ] || die "no olass-client crate list in $BUILD_DIR/repo: run ./build-freerdp.sh again"
 cp "$KEY_DIR/sd-repo.rsa" "$KEY_DIR/sd-repo.rsa.pub" "$ROOT_DIR/stick/overlay/etc/apk/world" \
    "$BUILD_DIR/olass.apkovl.tar.gz" "$ROOT_DIR/stick/jobs/boot-entries.sh" \
    "$ROOT_DIR/stick/jobs/sources-list.sh" "$in/"

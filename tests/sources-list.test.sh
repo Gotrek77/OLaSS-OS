@@ -31,6 +31,11 @@ P:freerdp-libs
 V:3.33.1-r100
 L:Apache-2.0
 o:freerdp
+
+P:olass-client
+V:0.1.5-r0
+L:GPL-3.0-or-later
+o:olass-client
 EOF
 out=$(sh "$GEN" "$d/APKINDEX" 3.25.0 0.1.5 fc2fffaa)
 assert_contains "$out" "OLaSS-OS 0.1.5 - sources" "title carries the version"
@@ -40,6 +45,19 @@ assert_contains "$out" "aports/-/tree/v3.25.0" "boot files point to the ISO's ap
 assert_eq 1 "$(echo "$out" | grep -c '^busybox  1.38.0-r13  GPL-2.0-only  4d62dac8$')" "one row per origin and version"
 assert_contains "$out" "busybox  1.38.0-r9  GPL-2.0-only  670c4c33" "older version listed too"
 assert_contains "$out" "freerdp  3.33.1-r100  Apache-2.0  fc2fffaa (rebuilt)" "our FreeRDP points to our aports commit"
+assert_contains "$out" "olass-client  0.1.5-r0  GPL-3.0-or-later  OLaSS-OS v0.1.5 (client/)" "olass-client points to the repository"
+assert_eq "" "$(echo "$out" | grep 'crates.io-index')" "no crate section without a crate list"
+# The crate list build-freerdp.job writes (vendor.sh): name, version, licence, source.
+cat > "$d/crates" <<'EOF'
+adler2  2.0.1  0BSD OR MIT OR Apache-2.0  registry+https://github.com/rust-lang/crates.io-index
+ironrdp  0.19.0  MIT OR Apache-2.0  git+https://github.com/Devolutions/IronRDP?rev=a150b28#a150b280e2ff1ec5dd0ea8fe3f3491c29c7cf842
+EOF
+out=$(sh "$GEN" "$d/APKINDEX" 3.25.0 0.1.5 fc2fffaa "$d/crates")
+assert_contains "$out" "olass-client-vendor.tar.gz" "names the vendor tarball"
+assert_contains "$out" "adler2  2.0.1  0BSD OR MIT OR Apache-2.0  registry+https://github.com/rust-lang/crates.io-index" "crates.io crate listed"
+assert_contains "$out" "ironrdp  0.19.0  MIT OR Apache-2.0  git+https://github.com/Devolutions/IronRDP?rev=a150b28#a150b280" "git crate listed with its commit"
+assert_contains "$out" "busybox  1.38.0-r13" "packages still listed with a crate list"
+assert_status 2 "fails on a missing crate list" -- sh "$GEN" "$d/APKINDEX" 3.25.0 0.1.5 x "$d/none"
 assert_status 2 "fails without arguments" -- sh "$GEN"
 assert_status 2 "fails on a missing index" -- sh "$GEN" "$d/none" 3.25.0 0.1.5 x
 test_done

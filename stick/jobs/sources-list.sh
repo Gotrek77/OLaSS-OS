@@ -6,13 +6,17 @@
 # and the GPL packages among them (kernel, busybox and more) oblige them to
 # offer the corresponding source. This file says where it is.
 #
-# Usage: sources-list.sh APKINDEX ALPINE_RELEASE OLASS_VERSION FREERDP_APORTS_COMMIT
+# Usage: sources-list.sh APKINDEX ALPINE_RELEASE OLASS_VERSION FREERDP_APORTS_COMMIT [CRATES]
 # ALPINE_RELEASE is the ISO's, e.g. 3.25.0.
 # APKINDEX is the uncompressed index text (tar -xzOf APKINDEX.tar.gz APKINDEX).
 # One row per origin (source package) and version; o: is the origin, c: the
 # aports commit Alpine built it from, L: the licence. Our FreeRDP has no c:,
-# so its row points to the commit build-freerdp.sh fetched it from.
-[ $# -eq 4 ] && [ -r "$1" ] || { echo "usage: $0 APKINDEX ALPINE_RELEASE OLASS_VERSION FREERDP_APORTS_COMMIT" >&2; exit 2; }
+# so its row points to the commit build-freerdp.sh fetched it from;
+# olass-client is built from the OLaSS-OS repository itself.
+# CRATES is the list of the Rust crates in olass-client, one per line (name,
+# version, licence, source), as stick/olass-client/vendor.sh writes it.
+{ [ $# -eq 4 ] || { [ $# -eq 5 ] && [ -r "$5" ]; }; } && [ -r "$1" ] ||
+    { echo "usage: $0 APKINDEX ALPINE_RELEASE OLASS_VERSION FREERDP_APORTS_COMMIT [CRATES]" >&2; exit 2; }
 BRANCH=${2%.*}
 cat <<EOF
 OLaSS-OS $3 - sources of the software on this stick
@@ -45,10 +49,28 @@ sticks, keep your own copy of the source above.
 
 origin  version  licence  aports-commit
 EOF
-awk -v fr="$4" '
-    function row() { if (o != "") print o "  " v "  " l "  " (c != "" ? c : (o == "freerdp" ? fr " (rebuilt)" : "-")) }
+awk -v fr="$4" -v ov="$3" '
+    function src() {
+        if (c != "") return c
+        if (o == "freerdp") return fr " (rebuilt)"
+        if (o == "olass-client") return "OLaSS-OS v" ov " (client/)"
+        return "-"
+    }
+    function row() { if (o != "") print o "  " v "  " l "  " src() }
     /^$/ { row(); o = v = l = c = ""; next }
     /^o:/ { o = substr($0, 3) } /^V:/ { v = substr($0, 3) }
     /^L:/ { l = substr($0, 3) } /^c:/ { c = substr($0, 3) }
     END { row() }
 ' "$1" | sort -u
+[ $# -eq 5 ] || exit 0
+cat <<EOF
+
+olass-client is built from client/ in the OLaSS-OS repository (above) and
+these Rust crates, from crates.io (https://crates.io/crates/NAME/VERSION)
+or from the git repository and commit shown. The build that made this image
+kept an exact copy of all of them, olass-client-vendor.tar.gz, next to
+its packages (build/repo/ of build-freerdp.sh).
+
+crate  version  licence  source
+EOF
+cat "$5"

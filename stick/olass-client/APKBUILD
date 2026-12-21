@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
+# olass-client, the Rust RDP client of OLaSS-OS (client/ in the repository).
+#
+# Built offline: build-freerdp.job vendors every crate Cargo.lock names
+# (crates.io and the pinned IronRDP commit) into olass-client-vendor.tar.gz
+# before abuild runs, and cargo builds with --locked --offline against it.
+# Cargo checks each vendored crate against its .cargo-checksum.json, whose
+# hashes came from the registry checked against Cargo.lock: the lock file
+# in the repository is the pin. The sha512sums below are filled in by
+# `abuild checksum` in the same job; they only guard the copy into srcdir.
+pkgname=olass-client
+pkgver=0  # replaced with the contents of VERSION by build-freerdp.sh
+pkgrel=0
+pkgdesc="OLaSS-OS RDP client drawing on DRM/KMS"
+url="https://github.com/Gotrek77/OLaSS-OS"
+arch="x86_64"
+license="GPL-3.0-or-later"
+depends="font-dejavu seatd"
+makedepends="cargo rust pkgconf libseat-dev linux-headers"
+checkdepends="font-dejavu"
+source="olass-client-$pkgver.tar.gz olass-client-vendor.tar.gz"
+builddir="$srcdir/olass-client-$pkgver"
+
+prepare() {
+	default_prepare
+	# The source replacement cargo vendor printed, pointed at the unpacked
+	# vendor directory. Cargo reads .cargo/config.toml from the directory
+	# it runs in, hence client/.
+	mkdir -p "$builddir/client/.cargo"
+	sed "s|^directory = .*|directory = \"$srcdir/vendor\"|" "$srcdir/vendor-config.toml" \
+		> "$builddir/client/.cargo/config.toml"
+}
+
+build() {
+	cd "$builddir/client"
+	# A fresh CARGO_HOME: nothing but the vendor directory to build from.
+	CARGO_HOME="$srcdir/cargo-home" cargo build --release --locked --offline --target-dir "$builddir/target"
+}
+
+check() {
+	cd "$builddir/client"
+	CARGO_HOME="$srcdir/cargo-home" cargo test --locked --offline --target-dir "$builddir/target"
+}
+
+package() {
+	install -Dm755 "$builddir/target/release/olass-client" "$pkgdir/usr/bin/olass-client"
+}
