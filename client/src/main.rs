@@ -13,6 +13,7 @@ pub const EXIT_NO_KMS: i32 = 3;
 mod config;
 mod i18n;
 mod logic;
+mod pin;
 
 const VERSION: &str = include_str!("../../VERSION");
 
