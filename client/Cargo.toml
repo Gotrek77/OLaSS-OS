@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
+[package]
+name = "olass-client"
+version = "0.0.0" # the user-facing version comes from ../VERSION
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+sha2 = "0.10"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"
