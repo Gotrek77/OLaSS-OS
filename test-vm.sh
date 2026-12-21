@@ -2,14 +2,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Boot the stick image in QEMU against this host's grd. Needs host-setup.sh done and a GNOME session.
-# Usage: test-vm.sh [--keep | --bad-cert | --measure=SECONDS]
-#   --keep      after the checks leave the VM connected until Enter, then print FreeRDP's exit codes
+# Usage: test-vm.sh [--client freerdp|olass] [--keep | --bad-cert | --measure=SECONDS]
+#   --client    the client the stick runs: SD_CLIENT in the test sd.conf (default freerdp). With olass
+#               the checks also make sure olass-client really runs (no fallback to FreeRDP) and logs
+#               the end of each session
+#   --keep      after the checks leave the VM connected until Enter, then print the client's exit lines
 #               (user-assisted checks: host screen lock, audio). VM root shell: serial socket build/vmtest.serial
-#   --measure=SECONDS  after the checks, sample CPU and RSS of xfreerdp3, Xwayland, cage and foot for
-#               SECONDS on the stick (sd-measure) and print the results as MEASURE lines
+#   --measure=SECONDS  after the checks, sample CPU and RSS of xfreerdp3, Xwayland, cage and foot (olass:
+#               olass-client) for SECONDS on the stick (sd-measure) and print the results as MEASURE lines
 #   --bad-cert  stick configured with a wrong certificate fingerprint: it must show the status screen,
-#               keep retrying FreeRDP slowly, every attempt exiting 143, and never create a virtual
-#               monitor. grd is not stopped.
+#               keep retrying slowly, every attempt stopping at the certificate (FreeRDP exit 143, olass
+#               "olass-client end CertMismatch"), and never create a virtual monitor. grd is not stopped.
 # Warning: the VM serial shell and its log (build/vmtest-serial.log, kept only with --keep) can expose
 # the RDP password (e.g. `ps` output). Screenshots: build/vmtest-<run>-*.png, latest copied to vmtest-*.png.
 #
@@ -18,14 +21,37 @@
 # QEMU screendump, where the colour of one corner pixel tells the status
 # window (foot's grey background) from FreeRDP's desktop. Crude, but it
 # needs no agent inside the VM and no image comparison.
+#
+# With TV_LIB=1 the script stops after tv_parse_args is defined, so that tests can source it.
 set -eu
-. "$(dirname "$0")/lib.sh"
+. "${ROOT_DIR:-$(dirname "$0")}/lib.sh"
+# Set CLIENT, KEEP, BADCERT, MEASURE from the arguments, and what the checks need to know about the
+# client: RDP_PROC (its process), RDP_CMD (its full command line on the stick), END_ALL and END_BAD
+# (the log lines of every attempt, and of an attempt stopped at the certificate), MEASURE_PROCS.
+tv_parse_args() {
+    CLIENT=freerdp KEEP=0 BADCERT=0 MEASURE=
+    while [ $# -gt 0 ]; do
+        case $1 in
+            --keep) KEEP=1 ;; --bad-cert) BADCERT=1 ;; --measure=*) MEASURE=${1#--measure=} ;;
+            --client) [ $# -ge 2 ] || die "--client needs freerdp or olass"; CLIENT=$2; shift ;;
+            --client=*) CLIENT=${1#--client=} ;;
+            *) die "usage: $0 [--client freerdp|olass] [--keep | --bad-cert | --measure=SECONDS]" ;;
+        esac
+        shift
+    done
+    case $MEASURE in *[!0-9]*) die "--measure needs a number of seconds" ;; esac
+    case $CLIENT in
+        freerdp) RDP_PROC=xfreerdp3 RDP_CMD="xfreerdp3 /args-from:stdin" END_ALL="freerdp exit"
+            END_BAD="freerdp exit 143" MEASURE_PROCS="xfreerdp3 Xwayland cage foot" ;;
+        olass) RDP_PROC=olass-client RDP_CMD="/usr/bin/olass-client run --conf /etc/olass/sd.conf"
+            END_ALL="olass-client end" END_BAD="olass-client end CertMismatch" MEASURE_PROCS=olass-client ;;
+        *) die "--client must be freerdp or olass" ;;
+    esac
+}
+[ "${TV_LIB:-0}" = 1 ] && return 0
 require_tools qemu-system-x86_64 socat mcopy mtype gdbus od
 require_kvm
-KEEP=0 BADCERT=0 MEASURE=
-for a; do case $a in --keep) KEEP=1 ;; --bad-cert) BADCERT=1 ;; --measure=*) MEASURE=${a#--measure=} ;;
-    *) die "usage: $0 [--keep | --bad-cert | --measure=SECONDS]" ;; esac; done
-case $MEASURE in *[!0-9]*) die "--measure needs a number of seconds" ;; esac
+tv_parse_args "$@"
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/olass/sd.conf"
 [ -s "$CONF" ] || die "run host/host-setup.sh first"
 IMG="$BUILD_DIR/vmtest.img" QMP="$BUILD_DIR/vmtest.qmp" TCONF="$BUILD_DIR/vmtest.conf" SER="$BUILD_DIR/vmtest.serial"
@@ -41,8 +67,9 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 cp "$BUILD_DIR/olass-os.img" "$IMG"
 # test config: same credentials, fixed address (mDNS does not cross QEMU user net)
-# --bad-cert: a second fingerprint line, the last one wins on the stick
-(umask 077; { cat "$CONF"; echo SD_HOST_ADDR=10.0.2.2
+# --bad-cert: a second fingerprint line, the last one wins on the stick; so does SD_CLIENT, always
+# written, so that a client set in the host's sd.conf cannot change which path is tested
+(umask 077; { cat "$CONF"; echo SD_HOST_ADDR=10.0.2.2; echo "SD_CLIENT=$CLIENT"
    [ "$BADCERT" = 0 ] || echo "SD_CERT_SHA256=$(printf '0%.0s' $(seq 64))"; } > "$TCONF")
 mcopy -o -i "$IMG@@1M" "$TCONF" ::sd.conf
 rm -f "$TCONF"   # holds the RDP password
@@ -92,21 +119,27 @@ wait_for() { i=0; while [ $i -lt "$1" ]; do eval "$2" && return 0; sleep 2; i=$(
 
 if [ "$BADCERT" = 1 ]; then
     check "status screen shown" 'wait_for 180 "[ \"\$(corner)\" = $STATUS_BG ]"'
-    seen=0 i=0   # FreeRDP must give up at the TLS check: watch for a monitor meanwhile
+    seen=0 i=0   # the client must give up at the TLS check: watch for a monitor meanwhile
     while [ $i -lt 30 ]; do [ -z "$(monitors)" ] || seen=1; sleep 2; i=$((i+2)); done
     shot badcert
     check "no virtual monitor with a wrong fingerprint" '[ "$seen" = 0 ]'
     check "status screen still shown" '[ "$(corner)" = "$STATUS_BG" ]'
     vmsh 3 '' >/dev/null
-    codes=$(vmsh 2 'echo "CODES $(grep -c "freerdp exit" /var/log/messages) $(grep -c "freerdp exit 143" /var/log/messages)"' |
+    codes=$(vmsh 2 "echo \"CODES \$(grep -c '$END_ALL' /var/log/messages) \$(grep -c '$END_BAD' /var/log/messages)\"" |
         grep -x 'CODES [0-9]* [0-9]*' || true)
     # Every attempt, however many, must have stopped at the TLS check.
-    check "FreeRDP exited 143 every time ($codes)" '[ -n "$codes" ] && (set -- $codes; [ "$2" -ge 1 ] && [ "$2" = "$3" ])'
+    check "every attempt ended with '$END_BAD' ($codes)" '[ -n "$codes" ] && (set -- $codes; [ "$2" -ge 1 ] && [ "$2" = "$3" ])'
     echo "Screenshot: $BUILD_DIR/vmtest-$RUN-badcert.png (Host certificate changed)"
     [ "$fails" -eq 0 ]
     exit
 fi
-check "virtual monitor appears" 'wait_for 180 "[ -n \"\$(monitors)\" ]"'
+# Watch the corner while waiting: the status screen should show before the session starts.
+pre_status=0
+connected_or_status() { [ "$(corner)" != "$STATUS_BG" ] || pre_status=1; [ -n "$(monitors)" ]; }
+check "virtual monitor appears" 'wait_for 180 connected_or_status'
+# not counted as a failure: a fast connection can come before the first screendump
+if [ "$pre_status" = 1 ]; then echo "PASS: status screen ($STATUS_BG) shown before connecting"
+else echo "WARN: status screen ($STATUS_BG) not seen before connecting"; fi
 sleep 8   # let the first frames arrive
 shot connected
 check "connected screen shows the desktop, not the status" shows_desktop
@@ -127,17 +160,25 @@ check "desktop shown again after reconnecting" shows_desktop
 vmsh 3 '' >/dev/null
 root_pw=$(vmsh 2 'echo "ROOTPW $(sed -n "s/^root:\([^:]*\):.*/\1/p" /etc/shadow)"' | grep -x 'ROOTPW .*' || true)
 check "root password locked ($root_pw)" '[ "$root_pw" = "ROOTPW *" ]'
-# The password goes to FreeRDP on stdin: its command line, readable with ps, holds nothing else.
-rdp_cmd=$(vmsh 2 'echo "RDPCMD $(ps -o args | grep "^xfreerdp3" | head -n 1)"' | grep '^RDPCMD ' || true)
-check "FreeRDP command line without the password ($rdp_cmd)" '[ "$rdp_cmd" = "RDPCMD xfreerdp3 /args-from:stdin" ]'
+# The password goes to FreeRDP on stdin, olass-client reads sd.conf: the client's command line,
+# readable with ps, holds nothing else. For olass this also proves it runs, not the FreeRDP fallback.
+rdp_cmd=$(vmsh 2 "echo \"RDPCMD \$(ps -o args | grep -E '^(/usr/bin/)?$RDP_PROC( |\$)' | head -n 1)\"" | grep '^RDPCMD ' || true)
+check "$CLIENT command line without the password ($rdp_cmd)" '[ "$rdp_cmd" = "RDPCMD $RDP_CMD" ]'
+if [ "$CLIENT" = olass ]; then
+    nofb=$(vmsh 2 'pidof xfreerdp3 >/dev/null && echo "NOFREERDP running" || echo "NOFREERDP none"' | grep -x 'NOFREERDP [a-z]*' || true)
+    check "no FreeRDP running ($nofb)" '[ "$nofb" = "NOFREERDP none" ]'
+    # grd was stopped above: that session's end must be in the system log.
+    ends=$(vmsh 2 "echo \"ENDS \$(grep -c '$END_ALL' /var/log/messages)\"" | grep -x 'ENDS [0-9]*' || true)
+    check "session ends logged as '$END_ALL' ($ends)" '[ -n "$ends" ] && [ "${ends#ENDS }" -ge 1 ]'
+fi
 # Runs on the idle desktop, after the checks, so the reconnect noise is over.
 if [ -n "$MEASURE" ]; then
     vmsh 3 '' >/dev/null
-    vmsh $((MEASURE + 5)) "sd-measure $MEASURE xfreerdp3 Xwayland cage foot" | grep -E '^[A-Za-z]+ (cpu_pct|absent)' | sed 's/^/MEASURE /' || true
+    vmsh $((MEASURE + 5)) "sd-measure $MEASURE $MEASURE_PROCS" | grep -E '^[A-Za-z]+ (cpu_pct|absent)' | sed 's/^/MEASURE /' || true
 fi
 echo "Screenshots: $BUILD_DIR/vmtest-$RUN-*.png (connected/reconnected = desktop, reconnecting = status text)"
 if [ "$KEEP" = 1 ]; then
-    echo "VM running (PID $QPID, QMP $QMP). Press Enter to print FreeRDP exit codes and stop it."
+    echo "VM running (PID $QPID, QMP $QMP). Press Enter to print the client's exit lines and stop it."
     read -r _ || true
     vmsh 3 '' >/dev/null; vmsh 2 'grep -h "sd-client" /var/log/messages | tail -n 20'
 fi
