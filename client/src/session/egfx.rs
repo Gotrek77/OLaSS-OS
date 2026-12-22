@@ -8,7 +8,7 @@
 //! then reads the damaged rectangles from that image. This is what `ironrdp-client` does at
 //! a150b28 (an empty handler). `on_bitmap_updated` alone would miss everything that is not a
 //! decoded bitmap and gives surface coordinates, not screen ones. The handler only records
-//! which frame ended, so the loop can flip it before the acknowledgement goes out.
+//! which frame ended, so the loop can queue its flip before the acknowledgement goes out.
 
 use super::Avc;
 use super::h264::{Health, SoftwareDecoder};
@@ -284,7 +284,10 @@ impl TileExecutor for CoreExecutor {
         std::thread::scope(|scope| {
             let mut chunks = jobs.chunks_mut(chunk);
             let mine = chunks.next();
-            for part in chunks { scope.spawn(move || part.iter_mut().for_each(TileJob::run)); }
+            for part in chunks {
+                // A thread that cannot start leaves its jobs unrun: the decoder runs them itself.
+                let _ = std::thread::Builder::new().spawn_scoped(scope, move || part.iter_mut().for_each(TileJob::run));
+            }
             // The calling thread takes a share too instead of only waiting.
             mine.into_iter().flatten().for_each(TileJob::run);
         });
