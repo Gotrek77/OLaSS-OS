@@ -7,6 +7,8 @@
 mod active;
 mod connect;
 pub mod egfx;
+#[allow(dead_code)] // ponytail: wired into the pipeline in the next task, which removes this line
+pub mod h264;
 
 use crate::config::Config;
 use crate::logic::SessionEnd;

@@ -19,6 +19,9 @@ libc = "0.2"
 ironrdp = { git = "https://github.com/Devolutions/IronRDP", rev = "a150b28", default-features = false, features = ["core", "connector", "session", "graphics", "dvc", "pdu"] }
 ironrdp-blocking = { git = "https://github.com/Devolutions/IronRDP", rev = "a150b28" }
 ironrdp-egfx = { git = "https://github.com/Devolutions/IronRDP", rev = "a150b28", default-features = false }
+# H.264 in software: the system's libopenh264 (Alpine package openh264), loaded at run time.
+# No bundled C++ build: default-features = false leaves the "source" feature out.
+openh264 = { version = "0.9", default-features = false, features = ["libloading"] }
 x509-cert = { version = "0.3", default-features = false, features = ["std"] }
 sha2 = "0.10"
 
