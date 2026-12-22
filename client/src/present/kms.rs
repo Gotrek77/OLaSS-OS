@@ -3,8 +3,10 @@
 //! The real screen: DRM/KMS through libseat (seatd on the stick), two XRGB8888 dumb buffers
 //! and page flips. No runtime value is unwrapped: every DRM or seat failure is an error.
 
-use super::{copy_rect, Rect, Screen};
+use super::cursor::Shape;
+use super::{copy_rect, rows, Rect, Screen};
 use drm::buffer::DrmFourcc;
+use drm::{Device as _, DriverCapability};
 use drm::control::dumbbuffer::{DumbBuffer, DumbMapping};
 use drm::control::{
     connector, crtc, framebuffer, Device as ControlDevice, Event, Mode, ModeTypeFlags,
@@ -57,8 +59,17 @@ impl ControlDevice for Card {}
 /// What open() picked on a card: connector, CRTC and mode.
 struct Output { conn: connector::Handle, crtc: crtc::Handle, mode: Mode }
 
+/// Cursor side when the driver does not say (DRM_CAP_CURSOR_WIDTH/HEIGHT): the size every
+/// driver takes.
+const DEFAULT_CURSOR_SIDE: u32 = 64;
+
+/// The buffer of the hardware cursor: ARGB8888, as large as the driver allows.
+struct CursorBuffer { map: DumbMapping<'static>, buf: DumbBuffer }
+
 pub struct KmsScreen {
     // Field order matters for the implicit drops after Drop::drop: mappings, card, seat.
+    cursor: Option<CursorBuffer>,
+    cursor_size: (u32, u32),
     maps: [DumbMapping<'static>; 2],
     bufs: [DumbBuffer; 2],
     fbs: [framebuffer::Handle; 2],
@@ -84,8 +95,12 @@ impl KmsScreen {
         match Self::setup(&card, &out) {
             Ok((bufs, maps, fbs, stride, saved)) => {
                 let (w, h) = (u32::from(out.mode.size().0), u32::from(out.mode.size().1));
+                let side = |cap| {
+                    card.get_driver_capability(cap).ok().and_then(|v| u32::try_from(v).ok()).filter(|v| *v > 0).unwrap_or(DEFAULT_CURSOR_SIDE)
+                };
+                let cursor_size = (side(DriverCapability::CursorWidth), side(DriverCapability::CursorHeight));
                 Ok(KmsScreen {
-                    maps, bufs, fbs, front: 0, w, h, stride, out, saved, card,
+                    cursor: None, cursor_size, maps, bufs, fbs, front: 0, w, h, stride, out, saved, card,
                     device: Some(device), active, seat,
                 })
             }
@@ -229,6 +244,34 @@ fn new_buffer(card: &Card, w: u32, h: u32)
     }
 }
 
+/// The cursor buffer of `w`x`h` pixels, not shown yet.
+fn new_cursor_buffer(card: &Card, (w, h): (u32, u32)) -> io::Result<CursorBuffer> {
+    let buf = card.create_dumb_buffer((w, h), DrmFourcc::Argb8888, 32)?;
+    // As in new_buffer: the mapping borrows a leaked copy, `buf` (Copy) is kept for destroy.
+    let leaked: &'static mut DumbBuffer = Box::leak(Box::new(buf));
+    match card.map_dumb_buffer(leaked) {
+        Ok(map) => Ok(CursorBuffer { map, buf }),
+        Err(e) => {
+            let _ = card.destroy_dumb_buffer(buf);
+            Err(e)
+        }
+    }
+}
+
+/// Writes `shape` into the top left of a cursor buffer of `stride` pixels per row; the rest
+/// is transparent. False when the buffer is too small for the shape.
+fn fill_cursor(pixels: &mut [u32], stride: usize, shape: &Shape) -> bool {
+    let (w, h) = (shape.w as usize, shape.h as usize);
+    if w > stride || shape.argb.len() != w * h || rows(pixels.len(), stride) < h {
+        return false;
+    }
+    pixels.fill(0);
+    for (row, line) in shape.argb.chunks_exact(w).enumerate() {
+        pixels[row * stride..row * stride + w].copy_from_slice(line);
+    }
+    true
+}
+
 /// The mapping as exactly stride*h pixels; empty if it does not fit (checked in open()).
 fn pixels<'a>(map: &'a mut DumbMapping<'static>, n: usize) -> &'a mut [u32] {
     bytemuck::try_cast_slice_mut(map).ok().and_then(|p| p.get_mut(..n)).unwrap_or_default()
@@ -252,6 +295,33 @@ impl Screen for KmsScreen {
         for &r in damage { copy_rect(front, back, self.w, self.stride, r); }
         Ok(())
     }
+
+    fn cursor_size(&self) -> Option<(u32, u32)> { Some(self.cursor_size) }
+
+    // The legacy cursor ioctls: every driver has them (atomic drivers map them to their
+    // cursor plane), and one that has no cursor answers with an error, which the caller
+    // turns into the software cursor. The drm crate marks them deprecated for that reason.
+    #[allow(deprecated)]
+    fn set_cursor(&mut self, shape: Option<&Shape>) -> io::Result<()> {
+        let Some(shape) = shape else {
+            return self.card.set_cursor::<DumbBuffer>(self.out.crtc, None);
+        };
+        if self.cursor.is_none() {
+            self.cursor = Some(new_cursor_buffer(&self.card, self.cursor_size)?);
+        }
+        let Some(cursor) = self.cursor.as_mut() else { return Err(io::ErrorKind::Unsupported.into()) };
+        let stride = (drm::buffer::Buffer::pitch(&cursor.buf) / BYTES_PER_PIXEL) as usize;
+        let pixels: &mut [u32] = bytemuck::try_cast_slice_mut(&mut cursor.map).map_err(|e| io::Error::other(e.to_string()))?;
+        if !fill_cursor(pixels, stride, shape) {
+            return Err(io::Error::other("cursor buffer smaller than the shape"));
+        }
+        self.card.set_cursor(self.out.crtc, Some(&cursor.buf))
+    }
+
+    #[allow(deprecated)]
+    fn move_cursor(&mut self, x: i32, y: i32) -> io::Result<()> {
+        self.card.move_cursor(self.out.crtc, (x, y))
+    }
 }
 
 impl Drop for KmsScreen {
@@ -261,6 +331,12 @@ impl Drop for KmsScreen {
             let _ = self.card.set_crtc(self.out.crtc, s.framebuffer(), s.position(),
                                        &[self.out.conn], s.mode());
         }
+        if let Some(cursor) = self.cursor.take() {
+            #[allow(deprecated)]
+            let _ = self.card.set_cursor::<DumbBuffer>(self.out.crtc, None);
+            drop(cursor.map);
+            let _ = self.card.destroy_dumb_buffer(cursor.buf);
+        }
         for (&fb, &db) in self.fbs.iter().zip(&self.bufs) {
             let _ = self.card.destroy_framebuffer(fb);
             let _ = self.card.destroy_dumb_buffer(db);
@@ -268,5 +344,26 @@ impl Drop for KmsScreen {
         if let Some(device) = self.device.take() {
             let _ = self.seat.close_device(device);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_shape_goes_to_the_top_left_of_a_padded_cursor_buffer_and_the_rest_is_transparent() {
+        let shape = Shape { w: 2, h: 2, hot: (0, 0), argb: vec![1, 2, 3, 4] };
+        let mut pixels = [9u32; 12]; // 4 pixels per row, 3 rows
+        assert!(fill_cursor(&mut pixels, 4, &shape));
+        assert_eq!(pixels, [1, 2, 0, 0, 3, 4, 0, 0, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn a_shape_larger_than_the_cursor_buffer_is_refused() {
+        let shape = Shape { w: 3, h: 1, hot: (0, 0), argb: vec![1, 2, 3] };
+        assert!(!fill_cursor(&mut [0u32; 4], 2, &shape), "wider than a row");
+        let tall = Shape { w: 1, h: 3, hot: (0, 0), argb: vec![1, 2, 3] };
+        assert!(!fill_cursor(&mut [0u32; 4], 2, &tall), "more rows than the buffer");
     }
 }
