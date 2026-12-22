@@ -50,7 +50,7 @@ pub fn run(conf: &Path, record: Option<&Path>) -> i32 {
     };
     match config::load(conf) {
         Ok(cfg) => {
-            let mut env = RealEnv { cfg: &cfg, screen: &mut screen, painter, messages, recorder };
+            let mut env = RealEnv { cfg: &cfg, screen: &mut screen, painter, messages, recorder, options: session::Options { avc: true } };
             run_loop(&mut env, &cfg, None);
             EXIT_OK
         }
@@ -82,6 +82,9 @@ struct RealEnv<'a> {
     messages: Messages,
     /// Only the first connection attempt of the process is recorded: `session::run` consumes it.
     recorder: Option<Recorder>,
+    /// `avc` is cleared for the rest of the process once H.264 decoding fails (spec §6): the
+    /// next sessions use RemoteFX progressive.
+    options: session::Options,
 }
 
 impl Env for RealEnv<'_> {
@@ -99,18 +102,22 @@ impl Env for RealEnv<'_> {
     /// The session runs on its own thread; this one draws its frames (spec §4).
     fn connect(&mut self, addr: Ipv4Addr) -> (SessionEnd, Duration) {
         let (tx, rx) = sync_channel(FRAME_QUEUE);
-        let (cfg, recorder, size) = (self.cfg, self.recorder.take(), self.screen.size());
+        let (cfg, recorder, size, options) = (self.cfg, self.recorder.take(), self.screen.size(), self.options);
         let screen = &mut *self.screen;
         let (joined, drawn) = std::thread::scope(|s| {
-            let session = s.spawn(move || session::run(cfg, addr, size, tx, recorder));
+            let session = s.spawn(move || session::run(cfg, addr, size, tx, recorder, options));
             let drawn = draw_frames(screen, rx);
             (session.join(), drawn)
         });
         // A panic aborts the release build; in a debug build it is just a failed session.
-        let (end, lasted) = joined.unwrap_or((SessionEnd::Other, Duration::ZERO));
-        log(&format!("olass-client end {end:?}"));
+        let outcome = joined.unwrap_or(session::Outcome { end: SessionEnd::Other, active: Duration::ZERO, h264_broken: false });
+        log(&format!("olass-client end {:?}", outcome.end));
+        if outcome.h264_broken {
+            log("olass-client: H.264 decoding failed: the next sessions will not ask for it");
+            self.options.avc = false;
+        }
         if let Err(e) = drawn { screen_failed(&e) }
-        (end, lasted)
+        (outcome.end, outcome.active)
     }
 
     fn show(&mut self, state: State) {

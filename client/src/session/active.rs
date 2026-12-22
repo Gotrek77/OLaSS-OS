@@ -75,6 +75,10 @@ pub fn run(
             .process(&mut session.image, action, &payload, framed.last_read_at())
             .map_err(|e| other("process", &e))?;
         session.present()?;
+        if session.pipeline.h264_broken() {
+            log("olass-client: session: H.264 pictures keep failing to decode");
+            return Err(SessionError::Decoder);
+        }
         if session.reply(framed, outputs)? {
             return Ok(());
         }
@@ -154,7 +158,13 @@ impl Session<'_> {
                     return Ok(true);
                 }
                 ActiveStageOutput::DeactivateAll => self.reactivate(framed)?,
-                // The pointer arrives in M2; nothing else needs an answer from this client.
+                // grd in extend mode paints the pointer into the frames and sends only "hidden";
+                // what arrives is counted for the session summary, nothing is drawn.
+                ActiveStageOutput::PointerBitmap(_) => egfx::count(&self.pipeline.stats().pointer_bitmaps),
+                ActiveStageOutput::PointerPosition { .. } => egfx::count(&self.pipeline.stats().pointer_positions),
+                ActiveStageOutput::PointerHidden | ActiveStageOutput::PointerDefault => {
+                    egfx::count(&self.pipeline.stats().pointer_system);
+                }
                 _ => {}
             }
         }

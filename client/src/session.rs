@@ -7,7 +7,6 @@
 mod active;
 mod connect;
 pub mod egfx;
-#[allow(dead_code)] // ponytail: wired into the pipeline in the next task, which removes this line
 pub mod h264;
 
 use crate::config::Config;
@@ -37,6 +36,8 @@ enum SessionError {
     Io(std::io::ErrorKind),
     /// The host rejected the credentials.
     Logon,
+    /// H.264 pictures keep failing to decode: the next session must not ask for AVC.
+    Decoder,
     Other,
 }
 
@@ -45,7 +46,7 @@ fn end_from(err: &SessionError, pin_mismatch: bool) -> SessionEnd {
         _ if pin_mismatch => SessionEnd::CertMismatch,
         SessionError::Io(std::io::ErrorKind::ConnectionRefused) => SessionEnd::Refused,
         SessionError::Logon => SessionEnd::AuthFailed,
-        SessionError::Io(_) | SessionError::Other => SessionEnd::Other,
+        SessionError::Io(_) | SessionError::Decoder | SessionError::Other => SessionEnd::Other,
     }
 }
 
@@ -73,35 +74,54 @@ fn io_error(context: &str, e: &std::io::Error) -> SessionError {
     SessionError::Io(e.kind())
 }
 
-/// Connect to `addr` and run the session until it ends. Returns how it ended and how long the
-/// active phase lasted (zero if it never started), which decides whether the backoff resets.
-/// With a `recorder`, every raw EGFX payload is appended to it (nothing earlier: no credentials).
+/// What the caller chooses for one session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Options {
+    /// Offer H.264 (AVC420) to the host, if the decoder is there.
+    pub avc: bool,
+}
+
+/// How a session went.
+pub struct Outcome {
+    pub end: SessionEnd,
+    /// How long the active phase lasted (zero if it never started): decides whether the backoff resets.
+    pub active: Duration,
+    /// H.264 decoding failed for good: the caller must run the next session with `avc` false.
+    pub h264_broken: bool,
+}
+
+/// Connect to `addr` and run the session until it ends. With a `recorder`, every raw EGFX payload is
+/// appended to it (nothing earlier: no credentials).
 pub fn run(
     cfg: &Config,
     addr: Ipv4Addr,
     size: (u32, u32),
     frames: SyncSender<Frame>,
     recorder: Option<Recorder>,
-) -> (SessionEnd, Duration) {
+    options: Options,
+) -> Outcome {
     // One verifier and one TLS config per attempt: mismatched() never resets, and a fresh
     // config has no session cache, so no resumed handshake skips the pin check.
     let pin = PinVerifier::new(cfg.cert_sha256);
     let tls = client_config(pin.clone());
     let completed = egfx::Completed::default();
-    let pipeline = egfx::Pipeline::new(completed.clone());
+    let pipeline = egfx::Pipeline::new(completed.clone(), options.avc);
     let (outcome, active) = match connect::connect(cfg, addr, size, tls, pipeline.clone(), recorder) {
         Err(e) => (Err(e), Duration::ZERO),
         Ok((result, mut framed)) => {
             let started = Instant::now();
             let outcome = active::run(result, &mut framed, &completed, &pipeline, &frames);
+            // Only for a session that became active: a failed attempt has nothing to report,
+            // and test-vm.sh reads the last of these lines to tell H.264 from RemoteFX.
+            log(&format!("olass-client: session: {}", pipeline.summary()));
             (outcome, started.elapsed())
         }
     };
-    let end = match outcome {
+    let end = match &outcome {
         Ok(()) => SessionEnd::Closed,
-        Err(e) => end_from(&e, pin.mismatched()),
+        Err(e) => end_from(e, pin.mismatched()),
     };
-    (end, active)
+    Outcome { end, active, h264_broken: outcome == Err(SessionError::Decoder) }
 }
 
 #[cfg(test)]
@@ -114,6 +134,7 @@ mod tests {
         assert_eq!(end_from(&SessionError::Io(std::io::ErrorKind::ConnectionRefused), false), SessionEnd::Refused);
         assert_eq!(end_from(&SessionError::Logon, false), SessionEnd::AuthFailed);
         assert_eq!(end_from(&SessionError::Other, false), SessionEnd::Other);
+        assert_eq!(end_from(&SessionError::Decoder, false), SessionEnd::Other);
     }
 
     #[test]

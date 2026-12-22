@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
-//! The EGFX graphics pipeline channel, without H.264.
+//! The EGFX graphics pipeline channel: RemoteFX progressive, and H.264 (AVC420) when the
+//! session asks for it and the decoder is there.
 //!
 //! IronRDP's own compositor (ironrdp-egfx) keeps the surfaces and paints each finished frame
 //! into the session image, solid fills, surface copies and cache blits included; the active loop
@@ -9,6 +10,7 @@
 //! decoded bitmap and gives surface coordinates, not screen ones. The handler only records
 //! which frame ended, so the loop can flip it before the acknowledgement goes out.
 
+use super::h264::{Health, SoftwareDecoder};
 use crate::present::Rect;
 use crate::record::Recorder;
 use ironrdp::core::impl_as_any;
@@ -18,8 +20,9 @@ use ironrdp::pdu::geometry::InclusiveRectangle;
 use ironrdp::session::image::DecodedImage;
 use ironrdp::session::{SessionResult, composite_graphics_pipeline};
 use ironrdp_egfx::CHANNEL_NAME;
-use ironrdp_egfx::client::{GraphicsPipelineClient, GraphicsPipelineHandler};
-use ironrdp_egfx::pdu::{CapabilitiesV8Flags, CapabilitySet};
+use ironrdp_egfx::client::{BitmapUpdate, GraphicsPipelineClient, GraphicsPipelineHandler};
+use ironrdp_egfx::pdu::{CapabilitiesV8Flags, CapabilitiesV81Flags, CapabilitySet, Codec1Type, WireToSurface2Pdu};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 /// The id of the last frame the server ended and nobody took yet.
@@ -36,33 +39,100 @@ impl Completed {
     }
 }
 
-struct Handler(Completed);
+/// What a session received, for the summary line in the system log.
+#[derive(Default)]
+pub struct Stats {
+    /// Painted H.264 rectangles.
+    pub avc420: AtomicU64,
+    /// RemoteFX progressive updates.
+    pub progressive: AtomicU64,
+    pub pointer_bitmaps: AtomicU64,
+    pub pointer_positions: AtomicU64,
+    /// "Hidden" and "default" pointer updates.
+    pub pointer_system: AtomicU64,
+}
+
+pub fn count(counter: &AtomicU64) {
+    counter.fetch_add(1, Ordering::Relaxed);
+}
+
+struct Handler {
+    completed: Completed,
+    stats: Arc<Stats>,
+    avc: bool,
+}
 
 impl GraphicsPipelineHandler for Handler {
-    /// Version 8 without AVC: there is no H.264 decoder on the stick, and Phase 0 showed that
-    /// grd accepts it. (IronRDP would also filter the AVC sets out of its default list.)
+    /// Version 8.1 with AVC420 first when the session wants H.264, then version 8 without.
+    /// Not version 10: there grd picks AVC444v2, two H.264 pictures per frame, twice the
+    /// decoding work. FreeRDP on the stick negotiates 8.1 too. IronRDP drops the 8.1 set by
+    /// itself when it has no decoder.
     fn capabilities(&self) -> Vec<CapabilitySet> {
-        vec![CapabilitySet::V8 { flags: CapabilitiesV8Flags::SMALL_CACHE }]
+        let v8 = CapabilitySet::V8 { flags: CapabilitiesV8Flags::SMALL_CACHE };
+        if !self.avc {
+            return vec![v8];
+        }
+        vec![CapabilitySet::V8_1 { flags: CapabilitiesV81Flags::AVC420_ENABLED | CapabilitiesV81Flags::SMALL_CACHE }, v8]
+    }
+
+    fn on_bitmap_updated(&mut self, update: &BitmapUpdate) {
+        if update.codec_id == Codec1Type::Avc420 {
+            count(&self.stats.avc420);
+        }
+    }
+
+    fn on_wire_to_surface2(&mut self, _pdu: &WireToSurface2Pdu) {
+        count(&self.stats.progressive);
     }
 
     fn on_frame_complete(&mut self, frame_id: u32) {
-        self.0.set(frame_id);
+        self.completed.set(frame_id);
     }
 }
 
 /// The graphics pipeline, shared between the DVC wrapper (which feeds it) and whoever composites
 /// its output into an image: the active loop, or the offline replay.
 #[derive(Clone)]
-pub struct Pipeline(Arc<Mutex<GraphicsPipelineClient>>);
+pub struct Pipeline {
+    gfx: Arc<Mutex<GraphicsPipelineClient>>,
+    stats: Arc<Stats>,
+    health: Health,
+}
 
 impl Pipeline {
-    pub fn new(completed: Completed) -> Pipeline {
-        let gfx = GraphicsPipelineClient::new(Box::new(Handler(completed)), None);
-        Pipeline(Arc::new(Mutex::new(gfx)))
+    /// With `avc`, H.264 is offered to the host if the system decoder loads; without it, or
+    /// without the decoder, the session is RemoteFX progressive only.
+    pub fn new(completed: Completed, avc: bool) -> Pipeline {
+        let (stats, health) = (Arc::new(Stats::default()), Health::default());
+        let decoder = if avc { SoftwareDecoder::open(health.clone()) } else { None };
+        let handler = Handler { completed, stats: Arc::clone(&stats), avc };
+        let gfx = GraphicsPipelineClient::new(Box::new(handler), decoder);
+        Pipeline { gfx: Arc::new(Mutex::new(gfx)), stats, health }
     }
 
     fn lock(&self) -> MutexGuard<'_, GraphicsPipelineClient> {
-        self.0.lock().expect("pipeline lock")
+        self.gfx.lock().expect("pipeline lock")
+    }
+
+    pub fn stats(&self) -> &Stats {
+        &self.stats
+    }
+
+    /// True once H.264 decoding has failed too often in a row: the session must end and the
+    /// next one must not ask for AVC.
+    pub fn h264_broken(&self) -> bool {
+        self.health.is_broken()
+    }
+
+    /// One line for the system log: what this session received.
+    pub fn summary(&self) -> String {
+        let n = |c: &AtomicU64| c.load(Ordering::Relaxed);
+        let s = &self.stats;
+        format!(
+            "updates avc420={} progressive={} h264_failures={} pointer bitmap={} position={} system={}",
+            n(&s.avc420), n(&s.progressive), self.health.failures(),
+            n(&s.pointer_bitmaps), n(&s.pointer_positions), n(&s.pointer_system),
+        )
     }
 
     /// Composite what the pipeline decoded since the last call into `image` (IronRDP's own
@@ -193,10 +263,138 @@ mod tests {
         assert_eq!(c.take(), None);
     }
 
+    fn handler(avc: bool) -> Handler {
+        Handler { completed: Completed::default(), stats: Arc::default(), avc }
+    }
+
     #[test]
-    fn advertises_no_avc() {
-        let caps = Handler(Completed::default()).capabilities();
+    fn without_avc_only_version_8_is_advertised() {
+        let caps = handler(false).capabilities();
         assert_eq!(caps.len(), 1);
         assert!(matches!(caps[0], CapabilitySet::V8 { .. }));
+    }
+
+    #[test]
+    fn with_avc_version_8_1_with_avc420_comes_first_and_never_version_10() {
+        let caps = handler(true).capabilities();
+        assert!(matches!(caps[0], CapabilitySet::V8_1 { flags } if flags.contains(CapabilitiesV81Flags::AVC420_ENABLED)));
+        assert!(matches!(caps[1], CapabilitySet::V8 { .. }));
+        assert_eq!(caps.len(), 2);
+    }
+
+    #[test]
+    fn the_summary_names_every_counter() {
+        let p = Pipeline::new(Completed::default(), false);
+        count(&p.stats().progressive);
+        count(&p.stats().pointer_system);
+        assert_eq!(p.summary(), "updates avc420=0 progressive=1 h264_failures=0 pointer bitmap=0 position=0 system=1");
+        assert!(!p.h264_broken());
+    }
+
+    use crate::session::h264::MAX_DECODE_FAILURES;
+    use crate::session::h264::tests::{GREY, grey_key_frame};
+    use ironrdp::core::encode_vec;
+    use ironrdp::graphics::image_processing::PixelFormat as ImageFormat;
+    use ironrdp::graphics::zgfx::wrap_uncompressed;
+    use ironrdp::pdu::geometry::ExclusiveRectangle;
+    use ironrdp_egfx::pdu::{
+        Avc420BitmapStream, CapabilitiesConfirmPdu, CreateSurfacePdu, EndFramePdu, GfxPdu, MapSurfaceToOutputPdu,
+        PixelFormat, QuantQuality, ResetGraphicsPdu, StartFramePdu, Timestamp, WireToSurface1Pdu,
+    };
+
+    const W: u16 = 64;
+    const H: u16 = 48;
+
+    fn payload(pdu: &GfxPdu) -> Vec<u8> {
+        wrap_uncompressed(&encode_vec(pdu).expect("encode PDU"))
+    }
+
+    /// What grd sends for one H.264 frame: `h264` as an AVC420 stream covering the surface.
+    fn avc420_frame(frame_id: u32, h264: &[u8]) -> Vec<Vec<u8>> {
+        let whole = ExclusiveRectangle { left: 0, top: 0, right: W, bottom: H };
+        let stream = Avc420BitmapStream {
+            rectangles: vec![whole.clone()],
+            quant_qual_vals: vec![QuantQuality { quantization_parameter: 22, progressive: false, quality: 100 }],
+            data: h264,
+        };
+        let t0 = Timestamp { milliseconds: 0, seconds: 0, minutes: 0, hours: 0 };
+        [
+            GfxPdu::StartFrame(StartFramePdu { timestamp: t0, frame_id }),
+            GfxPdu::WireToSurface1(WireToSurface1Pdu {
+                surface_id: 1,
+                codec_id: Codec1Type::Avc420,
+                pixel_format: PixelFormat::XRgb,
+                destination_rectangle: whole,
+                bitmap_data: encode_vec(&stream).expect("encode AVC420 stream"),
+            }),
+            GfxPdu::EndFrame(EndFramePdu { frame_id }),
+        ]
+        .iter()
+        .map(payload)
+        .collect()
+    }
+
+    /// Negotiation as grd answers it for version 8.1, and one surface mapped to the output.
+    fn avc_session_start() -> Vec<Vec<u8>> {
+        let confirm =
+            CapabilitySet::V8_1 { flags: CapabilitiesV81Flags::AVC420_ENABLED | CapabilitiesV81Flags::SMALL_CACHE };
+        [
+            GfxPdu::CapabilitiesConfirm(CapabilitiesConfirmPdu::from_typed(&confirm)),
+            GfxPdu::ResetGraphics(ResetGraphicsPdu { width: u32::from(W), height: u32::from(H), monitors: Vec::new() }),
+            GfxPdu::CreateSurface(CreateSurfacePdu { surface_id: 1, width: W, height: H, pixel_format: PixelFormat::XRgb }),
+            GfxPdu::MapSurfaceToOutput(MapSurfaceToOutputPdu { surface_id: 1, output_origin_x: 0, output_origin_y: 0 }),
+        ]
+        .iter()
+        .map(payload)
+        .collect()
+    }
+
+    /// Feed `payloads` through the DVC wrapper of an AVC pipeline and composite the result.
+    fn run_avc(payloads: &[Vec<u8>]) -> (Pipeline, DecodedImage, Completed) {
+        let completed = Completed::default();
+        let pipeline = Pipeline::new(completed.clone(), true);
+        let mut tap = Tap::new(pipeline.clone(), None);
+        tap.start(0).expect("start");
+        let mut image = DecodedImage::new(ImageFormat::RgbA32, W, H);
+        for p in payloads {
+            tap.process(0, p).expect("process");
+            pipeline.composite(&mut image).expect("composite");
+        }
+        (pipeline, image, completed)
+    }
+
+    #[test]
+    fn an_avc420_frame_is_decoded_painted_and_counted() {
+        let mut payloads = avc_session_start();
+        payloads.extend(avc420_frame(1, &grey_key_frame(usize::from(W), usize::from(H))));
+        let (pipeline, image, completed) = run_avc(&payloads);
+        assert_eq!(completed.take(), Some(1));
+        let pixels = image.data().as_chunks::<4>().0;
+        assert_eq!(pixels.len(), usize::from(W) * usize::from(H));
+        for (i, px) in pixels.iter().enumerate() {
+            assert!(px[..3].iter().all(|&c| c.abs_diff(GREY) <= 3), "pixel {i} is {px:?}");
+        }
+        assert!(pipeline.summary().starts_with("updates avc420=1 progressive=0 h264_failures=0 "), "{}", pipeline.summary());
+        assert!(!pipeline.h264_broken());
+    }
+
+    #[test]
+    fn undecodable_avc420_frames_keep_the_session_alive_and_then_break_h264() {
+        let mut payloads = avc_session_start();
+        for id in 1..=MAX_DECODE_FAILURES {
+            payloads.extend(avc420_frame(id, &[0, 0, 0, 1, 0x65, 0xff, 0xff]));
+        }
+        // No panic and no channel error: IronRDP drops each update; only the health reports it.
+        let (pipeline, image, completed) = run_avc(&payloads);
+        assert_eq!(completed.take(), Some(MAX_DECODE_FAILURES), "frames still end and get acknowledged");
+        assert!(image.data().iter().all(|&b| b == 0 || b == 0xff), "nothing painted");
+        assert!(pipeline.h264_broken());
+        assert!(pipeline.summary().contains("avc420=0 "), "{}", pipeline.summary());
+    }
+
+    #[test]
+    fn a_session_without_avc_never_reports_h264_broken() {
+        let p = Pipeline::new(Completed::default(), false);
+        assert!(!p.h264_broken());
     }
 }
