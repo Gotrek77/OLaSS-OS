@@ -1675,6 +1675,7 @@ dependencies = [
  "ironrdp",
  "ironrdp-blocking",
  "ironrdp-egfx",
+ "libc",
  "libseat",
  "rcgen",
  "rustix 1.1.6",

@@ -11,9 +11,9 @@ use crate::session::egfx::{Completed, Pipeline, Tap, copy_rect, full_rect};
 use ironrdp::dvc::DvcProcessor as _;
 use ironrdp::graphics::image_processing::PixelFormat;
 use ironrdp::session::image::DecodedImage;
-use std::fs::File;
+use std::fs::{File, Permissions};
 use std::io::{self, BufReader, ErrorKind, Read, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -29,8 +29,17 @@ const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 pub struct Recorder(File);
 
 impl Recorder {
+    /// A symlink at `path` is refused (O_NOFOLLOW), and an existing file is made owner-only
+    /// before anything is written to it.
     pub fn create(path: &Path) -> io::Result<Recorder> {
-        let mut f = File::options().write(true).create(true).truncate(true).mode(RECORD_MODE).open(path)?;
+        let mut f = File::options()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(RECORD_MODE)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(path)?;
+        f.set_permissions(Permissions::from_mode(RECORD_MODE))?;
         f.write_all(HEADER)?;
         Ok(Recorder(f))
     }
@@ -170,6 +179,25 @@ mod tests {
         r.write(b"").unwrap();
         drop(r);
         assert_eq!(read_all(&p.0).unwrap(), vec![b"abc".to_vec(), vec![]]);
+    }
+
+    #[test]
+    fn refuses_a_symlink_and_leaves_its_target_alone() {
+        let (target, link) = (Tmp::new("symlink-target"), Tmp::new("symlink"));
+        std::fs::write(&target.0, b"keep").unwrap();
+        std::os::unix::fs::symlink(&target.0, &link.0).unwrap();
+        assert!(Recorder::create(&link.0).is_err());
+        assert_eq!(std::fs::read(&target.0).unwrap(), b"keep");
+    }
+
+    #[test]
+    fn an_existing_file_becomes_owner_only() {
+        let p = Tmp::new("existing-mode");
+        std::fs::write(&p.0, b"old").unwrap();
+        std::fs::set_permissions(&p.0, Permissions::from_mode(0o644)).unwrap();
+        drop(Recorder::create(&p.0).unwrap());
+        assert_eq!(std::fs::metadata(&p.0).unwrap().permissions().mode() & 0o777, RECORD_MODE);
+        assert_eq!(read_all(&p.0).unwrap(), Vec::<Vec<u8>>::new());
     }
 
     #[test]
