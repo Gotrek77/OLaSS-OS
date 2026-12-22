@@ -8,7 +8,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 d=$(test_tmpdir)
 v="$d/vendor"
 mkdir -p "$v/ironrdp-core-0.3.1" "$v/ironrdp-str-0.2.2" "$v/drm-fourcc-2.2.0" "$v/winscard-0.5.0" \
-    "$v/with-file-1.0.0" "$v/gpl-only-1.0.0"
+    "$v/with-file-1.0.0" "$v/gpl-only-1.0.0" "$v/mit-and-zlib-1.0.0"
 echo "MIT TEXT" > "$v/ironrdp-core-0.3.1/LICENSE-MIT"
 echo "APACHE TEXT" > "$v/ironrdp-core-0.3.1/LICENSE-APACHE"
 printf '[package]\nname = "ironrdp-str"\nauthors = [\n    "Devolutions Inc. <infos@devolutions.net>",\n]\nlicense = "MIT OR Apache-2.0"\n' \
@@ -18,6 +18,7 @@ printf 'authors = ["Devolutions Inc. <infos@devolutions.net>"]\nlicense = "MIT/A
 printf 'license = "MIT"\n' > "$v/with-file-1.0.0/Cargo.toml"
 echo "OWN LICENCE" > "$v/with-file-1.0.0/LICENSE"
 printf 'license = "GPL-2.0-only"\n' > "$v/gpl-only-1.0.0/Cargo.toml"
+printf 'license = "MIT AND Zlib"\n' > "$v/mit-and-zlib-1.0.0/Cargo.toml"
 
 # third CRATE...: _third_party on those crates, then "rc=N" with its status; die as in abuild.
 third() {
@@ -56,6 +57,9 @@ case $out in *"MIT TEXT"*) _t_ko "no standard text when the crate ships its own"
 out=$(third ironrdp-str-0.2.2 gpl-only-1.0.0)
 assert_contains "$out" "DIE: crate gpl-only-1.0.0 ships no licence file and declares 'GPL-2.0-only'" "unknown licence stops"
 assert_contains "$out" "rc=1" "unknown licence: failure status"
+out=$(third mit-and-zlib-1.0.0)
+assert_contains "$out" "DIE: crate mit-and-zlib-1.0.0 ships no licence file and declares 'MIT AND Zlib'" \
+    "MIT with another licence stops: the MIT text alone would not do"
 out=$(third missing-0.1.0)
 assert_contains "$out" "DIE: linked crate missing-0.1.0 not in vendor/" "missing crate stops"
 assert_contains "$out" "rc=1" "missing crate: failure status"

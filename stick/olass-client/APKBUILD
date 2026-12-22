@@ -94,22 +94,27 @@ _third_party() {
 	done
 }
 
-# The standard text of each licence crate $1 declares (MIT, Apache-2.0),
-# taken from ironrdp-core: every IronRDP crate ships the same two files, and
-# its MIT text names no copyright holder, so it holds for any MIT crate
-# (whose authors the header lists). Any other licence stops the build.
+# The standard text of each licence crate $1 declares, taken from
+# ironrdp-core: every IronRDP crate ships the same two files, and its MIT
+# text names no copyright holder, so it holds for any MIT crate (whose
+# authors the header lists). Only MIT, Apache-2.0 or a choice between the
+# two are known: any other expression (an AND, a third licence) stops the
+# build, so that no licence text goes missing.
 _licence_text() {
-	local lic ref found=
+	local lic ref texts f name
 	lic=$(sed -n 's/^license = "\(.*\)"$/\1/p' "$srcdir/vendor/$1/Cargo.toml")
+	case $lic in
+		MIT) texts=MIT ;;
+		Apache-2.0) texts=APACHE ;;
+		"MIT OR Apache-2.0"|"Apache-2.0 OR MIT"|MIT/Apache-2.0|Apache-2.0/MIT) texts="MIT APACHE" ;;
+		*) die "crate $1 ships no licence file and declares '$lic': add its text" ;;
+	esac
 	ref=$(find "$srcdir/vendor" -maxdepth 1 -type d -name 'ironrdp-core-*' | LC_ALL=C sort | head -n 1)
 	[ -n "$ref" ] || die "no ironrdp-core in vendor/ to take the licence texts from"
-	case $lic in *MIT*)
-		printf -- '---- MIT licence text (from %s/LICENSE-MIT)\n' "${ref##*/}"
-		cat "$ref/LICENSE-MIT" || die "cannot read $ref/LICENSE-MIT"; echo; found=1 ;;
-	esac
-	case $lic in *Apache-2.0*)
-		printf -- '---- Apache-2.0 licence text (from %s/LICENSE-APACHE)\n' "${ref##*/}"
-		cat "$ref/LICENSE-APACHE" || die "cannot read $ref/LICENSE-APACHE"; echo; found=1 ;;
-	esac
-	[ -n "$found" ] || die "crate $1 ships no licence file and declares '$lic': add its text"
+	for f in $texts; do
+		name=MIT; [ "$f" = APACHE ] && name=Apache-2.0
+		printf -- '---- %s licence text (from %s/LICENSE-%s)\n' "$name" "${ref##*/}" "$f"
+		cat "$ref/LICENSE-$f" || die "cannot read $ref/LICENSE-$f"
+		echo
+	done
 }
