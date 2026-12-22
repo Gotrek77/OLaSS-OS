@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Boot the stick image in QEMU against this host's grd. Needs host-setup.sh done and a GNOME session.
-# Usage: test-vm.sh [--client freerdp|olass] [--keep | --bad-cert | --measure=SECONDS]
+# Usage: test-vm.sh [--client freerdp|olass] [--expect-avc] [--keep | --bad-cert | --measure=SECONDS]
 #   --client    the client the stick runs: SD_CLIENT in the test sd.conf (default freerdp). With olass
 #               the checks also make sure olass-client really runs (no fallback to FreeRDP) and logs
 #               the end of each session
@@ -29,17 +29,21 @@ set -eu
 # client: RDP_PROC (its process), RDP_CMD (its full command line on the stick), END_ALL and END_BAD
 # (the log lines of every attempt, and of an attempt stopped at the certificate), MEASURE_PROCS.
 tv_parse_args() {
-    CLIENT=freerdp KEEP=0 BADCERT=0 MEASURE=
+    CLIENT=freerdp KEEP=0 BADCERT=0 MEASURE= EXPECT_AVC=0
     while [ $# -gt 0 ]; do
         case $1 in
-            --keep) KEEP=1 ;; --bad-cert) BADCERT=1 ;; --measure=*) MEASURE=${1#--measure=} ;;
+            --keep) KEEP=1 ;; --bad-cert) BADCERT=1 ;; --expect-avc) EXPECT_AVC=1 ;;
+            --measure=*) MEASURE=${1#--measure=}; [ -n "$MEASURE" ] || die "--measure needs a number of seconds" ;;
             --client) [ $# -ge 2 ] || die "--client needs freerdp or olass"; CLIENT=$2; shift ;;
             --client=*) CLIENT=${1#--client=} ;;
-            *) die "usage: $0 [--client freerdp|olass] [--keep | --bad-cert | --measure=SECONDS]" ;;
+            *) die "usage: $0 [--client freerdp|olass] [--expect-avc] [--keep | --bad-cert | --measure=SECONDS]" ;;
         esac
         shift
     done
     case $MEASURE in *[!0-9]*) die "--measure needs a number of seconds" ;; esac
+    # sd-measure divides by the seconds.
+    [ -z "$MEASURE" ] || [ "$MEASURE" -gt 0 ] || die "--measure needs a number of seconds"
+    [ "$EXPECT_AVC" = 0 ] || [ "$CLIENT" = olass ] || die "--expect-avc needs --client olass"
     case $CLIENT in
         freerdp) RDP_PROC=xfreerdp3 RDP_CMD="xfreerdp3 /args-from:stdin" END_ALL="freerdp exit"
             END_BAD="freerdp exit 143" MEASURE_PROCS="xfreerdp3 Xwayland cage foot" ;;
@@ -48,6 +52,9 @@ tv_parse_args() {
         *) die "--client must be freerdp or olass" ;;
     esac
 }
+# The H.264 update count in olass-client's last session summary on stdin ("... session: updates
+# avc420=N progressive=N ..."), or nothing if there is no summary.
+avc_updates() { sed -n 's/.*updates avc420=\([0-9][0-9]*\) .*/\1/p' | tail -n 1; }
 # The result lines of sd-measure in the serial output on stdin, as MEASURE lines: names may hold
 # digits and dashes (xfreerdp3, olass-client). The echoed command and the prompt do not match.
 measure_lines() { grep -E '^[A-Za-z0-9_-]+ (cpu_pct=|absent$)' | sed 's/^/MEASURE /' || true; }
@@ -183,6 +190,19 @@ if [ "$CLIENT" = olass ]; then
     ends_after=$(count_ends)
     check "session end logged as '$END_ALL' when grd stopped ($ends_before -> $ends_after)" \
         '[ -n "$ends_before" ] && [ -n "$ends_after" ] && [ "$ends_after" -gt "$ends_before" ]'
+    # The summary of the session that ended when grd stopped: which codec the host really sent.
+    # (Only sessions that became active log one, so the retries while grd was down add none.
+    # The CODEC marker tells the answer from the echo of the command on the serial console.)
+    # (avc420=0 together with progressive=0 means IronRDP dropped a malformed AVC420 stream without
+    # counting it: a broken stream, not a decoder failure.)
+    summary=$(vmsh 2 "echo \"CODEC \$(grep -h 'session: updates' /var/log/messages | tail -n 1 | sed 's/.*session: //')\"" |
+        sed -n 's/^CODEC \(updates .*\)$/\1/p' | tail -n 1)
+    echo "CODEC $summary"
+    check "session summary logged" '[ -n "$summary" ]'
+    if [ "$EXPECT_AVC" = 1 ]; then
+        avc=$(printf '%s\n' "$summary" | avc_updates)
+        check "H.264 updates received and decoded (avc420=$avc)" '[ "${avc:-0}" -gt 0 ]'
+    fi
 fi
 # Runs on the idle desktop, after the checks, so the reconnect noise is over.
 if [ -n "$MEASURE" ]; then
