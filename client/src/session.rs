@@ -8,6 +8,8 @@ mod active;
 mod connect;
 pub mod egfx;
 pub mod h264;
+#[allow(dead_code)] // wired into the pipeline by the next task
+pub mod vaapi;
 
 use crate::config::Config;
 use crate::logic::SessionEnd;

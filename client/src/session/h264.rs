@@ -27,13 +27,18 @@ pub const MAX_DECODE_FAILURES: u32 = 3;
 pub struct Health(Arc<AtomicU32>);
 
 impl Health {
-    fn record(&self, ok: bool) {
+    pub(super) fn record(&self, ok: bool) {
         if ok {
             self.0.store(0, Ordering::Relaxed);
         } else {
             // Saturating: a long broken session must not wrap back to "healthy".
             let _ = self.0.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| Some(n.saturating_add(1)));
         }
+    }
+
+    /// Gives the decoder up at once: for a failure that the next pictures cannot recover from.
+    pub(super) fn fail(&self) {
+        self.0.store(MAX_DECODE_FAILURES, Ordering::Relaxed);
     }
 
     pub fn failures(&self) -> u32 {

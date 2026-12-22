@@ -419,6 +419,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "790eea4361631c5e7d22598ecd5723ff611904e3344ce8720784c93e3d83d40b"
 
 [[package]]
+name = "cros-codecs"
+version = "0.0.5"
+source = "git+https://github.com/chromeos/cros-codecs?rev=a050c6cde530e563197ee9e3e72ab01f48a0c41f#a050c6cde530e563197ee9e3e72ab01f48a0c41f"
+dependencies = [
+ "log",
+]
+
+[[package]]
 name = "crypto-bigint"
 version = "0.7.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1670,6 +1678,7 @@ name = "olass-client"
 version = "0.0.0"
 dependencies = [
  "bytemuck",
+ "cros-codecs",
  "drm",
  "fontdue",
  "ironrdp",

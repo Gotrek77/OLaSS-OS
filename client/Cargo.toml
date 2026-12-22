@@ -22,6 +22,9 @@ ironrdp-egfx = { git = "https://github.com/Devolutions/IronRDP", rev = "a150b28"
 # H.264 in software: the system's libopenh264 (Alpine package openh264), loaded at run time.
 # No bundled C++ build: default-features = false leaves the "source" feature out.
 openh264 = { version = "0.9", default-features = false, features = ["libloading"] }
+# The H.264 parser of ChromeOS, for decoding on the GPU. Pinned to one commit, like IronRDP;
+# no features, so none of its backends is compiled and its only dependency is `log`.
+cros-codecs = { git = "https://github.com/chromeos/cros-codecs", rev = "a050c6cde530e563197ee9e3e72ab01f48a0c41f" }
 x509-cert = { version = "0.3", default-features = false, features = ["std"] }
 sha2 = "0.10"
 
