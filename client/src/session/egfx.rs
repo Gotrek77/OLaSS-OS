@@ -19,6 +19,7 @@ use crate::record::Recorder;
 use crate::syslog::log;
 use ironrdp_egfx::decode::H264Decoder;
 use ironrdp::core::impl_as_any;
+use ironrdp::graphics::progressive::{TileExecutor, TileJob};
 use ironrdp::dvc::{DrdynvcClient, DvcClientProcessor, DvcMessage, DvcProcessor};
 use ironrdp::pdu::PduResult;
 use ironrdp::pdu::geometry::InclusiveRectangle;
@@ -130,7 +131,8 @@ impl Pipeline {
         let (stats, health) = (Arc::new(Stats::default()), Health::default());
         let (decoder, boxed) = open_decoder(avc, &health);
         let handler = Handler { completed, stats: Arc::clone(&stats), avc: decoder != Avc::Off };
-        let gfx = GraphicsPipelineClient::new(Box::new(handler), boxed);
+        let gfx = GraphicsPipelineClient::new(Box::new(handler), boxed)
+            .with_progressive_tile_executor(Box::new(CoreExecutor::new()));
         Pipeline { gfx: Arc::new(Mutex::new(gfx)), stats, health, decoder }
     }
 
@@ -257,6 +259,36 @@ pub fn copy_rect(image: &[u8], stride: usize, r: Rect) -> Option<Vec<u8>> {
         out.extend_from_slice(image.get(start..start + w)?);
     }
     Some(out)
+}
+
+/// Most threads one REGION's tiles are split across: beyond this, spawning costs more than it saves.
+const MAX_TILE_THREADS: usize = 4;
+
+/// Decodes the tiles of a progressive REGION on every core (up to [`MAX_TILE_THREADS`]): on a
+/// two-core laptop the single-threaded decoder leaves one core idle while frames queue up.
+struct CoreExecutor { threads: usize }
+
+impl CoreExecutor {
+    fn new() -> CoreExecutor {
+        let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+        CoreExecutor { threads: cores.min(MAX_TILE_THREADS) }
+    }
+}
+
+impl TileExecutor for CoreExecutor {
+    fn run(&self, jobs: &mut [TileJob<'_>]) {
+        if self.threads < 2 || jobs.len() < 2 {
+            return jobs.iter_mut().for_each(TileJob::run);
+        }
+        let chunk = jobs.len().div_ceil(self.threads);
+        std::thread::scope(|scope| {
+            let mut chunks = jobs.chunks_mut(chunk);
+            let mine = chunks.next();
+            for part in chunks { scope.spawn(move || part.iter_mut().for_each(TileJob::run)); }
+            // The calling thread takes a share too instead of only waiting.
+            mine.into_iter().flatten().for_each(TileJob::run);
+        });
+    }
 }
 
 #[cfg(test)]
