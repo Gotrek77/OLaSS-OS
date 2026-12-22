@@ -13,6 +13,7 @@
 //! next one uses the software decoder.
 
 pub mod stream;
+pub mod va;
 
 use super::h264::Health;
 use crate::syslog::log;
@@ -22,9 +23,14 @@ use stream::{Picture, Stream};
 
 /// Decodes one picture into its surface (`picture.current.slot`) and copies it out.
 ///
-/// A backend must not keep any `Rc` it finds in the `Picture` (the parameter sets) after
-/// `decode` returns: `HardwareDecoder` is `Send` on that condition.
-pub trait Backend {
+/// # Safety
+///
+/// `HardwareDecoder` is `Send` whatever the backend, so an implementer must not let any
+/// non-`Send` handle escape the decoder: it must not keep an `Rc` it finds in the `Picture`
+/// (the parameter sets) after `decode` returns, and any `Rc` (or other non-`Send` value) of
+/// its own, such as libva's display and surfaces, must be owned by the backend alone and never
+/// handed out, so that moving the decoder moves every clone together.
+pub unsafe trait Backend {
     fn decode(&mut self, picture: &Picture<'_>, out: &mut Yuv420Frame) -> Result<(), String>;
 }
 
@@ -40,7 +46,8 @@ pub struct HardwareDecoder<B> {
 // SAFETY: IronRDP wants a decoder that can move to another thread. The parser and libva's
 // wrappers share their objects with `Rc`, but every clone lives inside this value: the
 // `Picture` borrowed during a call is dropped before the call returns, a `Backend` must not
-// keep an `Rc` from it (see the trait), and no method hands an `Rc` out. Moving the decoder
+// keep an `Rc` from it nor hand one of its own out (the `unsafe` contract of the trait), and
+// no method of the decoder hands an `Rc` out. Moving the decoder
 // therefore moves all the clones together, and it is only ever used through `&mut self`, by
 // one thread at a time. libva itself is thread-safe.
 unsafe impl<B: Backend> Send for HardwareDecoder<B> {}
@@ -134,7 +141,8 @@ mod tests {
         fail_at: Option<usize>,
     }
 
-    impl Backend for Fake {
+    // SAFETY: `Fake` holds only plain data and keeps nothing from the `Picture`.
+    unsafe impl Backend for Fake {
         fn decode(&mut self, picture: &Picture<'_>, out: &mut Yuv420Frame) -> Result<(), String> {
             if self.fail_at == Some(self.slots.len()) {
                 return Err("the GPU said no".into());

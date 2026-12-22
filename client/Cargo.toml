@@ -25,6 +25,10 @@ openh264 = { version = "0.9", default-features = false, features = ["libloading"
 # The H.264 parser of ChromeOS, for decoding on the GPU. Pinned to one commit, like IronRDP;
 # no features, so none of its backends is compiled and its only dependency is `log`.
 cros-codecs = { git = "https://github.com/chromeos/cros-codecs", rev = "a050c6cde530e563197ee9e3e72ab01f48a0c41f" }
+# Safe bindings of libva, from ChromeOS too. Pinned to one commit: release 0.0.13 on crates.io
+# does not build with libva 2.24 (Alpine 3.25). Its build generates the bindings from the
+# libva headers with bindgen (needs libva-dev and libclang).
+cros-libva = { git = "https://github.com/chromeos/cros-libva", rev = "e5d3c84716e8822af628f07f8508027b30bbea41" }
 x509-cert = { version = "0.3", default-features = false, features = ["std"] }
 sha2 = "0.10"
 
