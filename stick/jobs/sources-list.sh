@@ -73,8 +73,8 @@ or from the git repository and commit shown. The source of all of them,
 exactly as built into this image, is published with the release:
   https://github.com/Gotrek77/OLaSS-OS/releases/download/v$3/olass-client-vendor.tar.gz
   sha256 $6
-Their licence texts are on the stick in
-/usr/share/licenses/olass-client/THIRD-PARTY.txt.
+The licence texts of those linked into it are on the stick in
+/usr/share/licenses/olass-client/THIRD-PARTY.txt.gz.
 
 crate  version  licence  source
 EOF

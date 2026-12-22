@@ -57,6 +57,7 @@ out=$(sh "$GEN" "$d/APKINDEX" 3.25.0 0.1.5 fc2fffaa "$d/crates" "$SHA")
 assert_contains "$out" "https://github.com/Gotrek77/OLaSS-OS/releases/download/v0.1.5/olass-client-vendor.tar.gz" \
     "crate sources point to the release asset of this version"
 assert_contains "$out" "sha256 $SHA" "with the tarball's sha256"
+assert_contains "$out" "/usr/share/licenses/olass-client/THIRD-PARTY.txt.gz" "names the licence file on the stick"
 assert_eq "" "$(echo "$out" | grep 'build/repo')" "no build-machine path for the crate sources"
 assert_contains "$out" "adler2  2.0.1  0BSD OR MIT OR Apache-2.0  registry+https://github.com/rust-lang/crates.io-index" "crates.io crate listed"
 assert_contains "$out" "ironrdp  0.19.0  MIT OR Apache-2.0  git+https://github.com/Devolutions/IronRDP?rev=a150b28#a150b280" "git crate listed with its commit"

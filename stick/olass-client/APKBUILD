@@ -45,17 +45,35 @@ check() {
 
 package() {
 	install -Dm755 "$builddir/target/release/olass-client" "$pkgdir/usr/bin/olass-client"
-	_third_party > "$srcdir/THIRD-PARTY.txt"
-	install -Dm644 "$srcdir/THIRD-PARTY.txt" "$pkgdir/usr/share/licenses/$pkgname/THIRD-PARTY.txt"
+	_linked_crates > "$srcdir/linked-crates.txt"
+	[ -s "$srcdir/linked-crates.txt" ] || die "no linked crates found"
+	_third_party < "$srcdir/linked-crates.txt" | gzip -n -9 > "$srcdir/THIRD-PARTY.txt.gz"
+	install -Dm644 "$srcdir/THIRD-PARTY.txt.gz" "$pkgdir/usr/share/licenses/$pkgname/THIRD-PARTY.txt.gz"
 }
 
-# The licence texts of every vendored crate (the binary links them in
-# statically), in name-version order. A crate that ships no licence file
-# is listed with the licence and authors its Cargo.toml declares.
+# The crates linked into the binary, as vendor/ directory names
+# (name-version), sorted: the normal dependencies for the build target,
+# proc-macros left out (they run at build time only). Offline, from the
+# vendored sources like the build.
+_linked_crates() {
+	local target
+	target=$(rustc -vV | sed -n 's/^host: //p')
+	[ -n "$target" ] || die "cannot tell the build target"
+	cd "$builddir/client"
+	CARGO_HOME="$srcdir/cargo-home" cargo tree --locked --offline -e normal,no-proc-macro \
+		--target "$target" --prefix none --format '{p}' > "$srcdir/tree.txt" || die "cargo tree failed"
+	awk '{ print $1 "-" substr($2, 2) }' "$srcdir/tree.txt" | grep -v "^$pkgname-" | LC_ALL=C sort -u
+}
+
+# The licence texts of the crates named on stdin (the binary links them in
+# statically), with a header per crate. A crate that ships no licence file
+# is listed with the licence and authors its Cargo.toml declares. About 2 MB
+# of text, hence gzip: the stick runs from RAM.
 _third_party() {
-	echo "olass-client $pkgver: licences of the Rust crates it is built from."
+	echo "olass-client $pkgver: licences of the Rust crates linked into it."
 	local d
-	for d in $(cd "$srcdir/vendor" && ls | LC_ALL=C sort); do
+	while read -r d; do
+		[ -d "$srcdir/vendor/$d" ] || die "linked crate $d not in vendor/"
 		printf '\n==== %s ====\n' "$d"
 		find "$srcdir/vendor/$d" -maxdepth 1 -type f \( -iname 'licen[cs]e*' -o -iname 'copying*' \
 			-o -iname 'notice*' -o -iname 'unlicense*' -o -iname 'copyright*' \) | LC_ALL=C sort > "$srcdir/lic.list"
