@@ -147,8 +147,9 @@ impl Pipeline {
         &self.stats
     }
 
-    /// True once H.264 decoding has failed too often in a row: the session must end and the
-    /// next one must not ask for AVC.
+    /// True once the H.264 decoder of this session has failed too often in a row (or once,
+    /// beyond recovery): the session must end and the next one steps down (`Avc::lower`:
+    /// VA-API, then OpenH264, then no H.264).
     pub fn h264_broken(&self) -> bool {
         self.health.is_broken()
     }

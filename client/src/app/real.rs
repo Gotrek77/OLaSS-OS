@@ -82,8 +82,8 @@ struct RealEnv<'a> {
     messages: Messages,
     /// Only the first connection attempt of the process is recorded: `session::run` consumes it.
     recorder: Option<Recorder>,
-    /// `avc` is cleared for the rest of the process once H.264 decoding fails (spec §6): the
-    /// next sessions use RemoteFX progressive.
+    /// `avc` steps down for the rest of the process each time a session's H.264 decoder fails
+    /// for good (spec §6): VA-API, then OpenH264, then no H.264 (RemoteFX progressive).
     options: session::Options,
 }
 

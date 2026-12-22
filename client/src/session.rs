@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! The RDP session with gnome-remote-desktop, on IronRDP: TCP, TLS with the certificate pin,
-//! CredSSP, then the EGFX graphics pipeline without H.264. Decoded RGBA rectangles go to the
-//! screen thread; a frame is acknowledged to the server only after the screen flipped it.
+//! CredSSP, then the EGFX graphics pipeline: H.264 (AVC420) decoded by VA-API or OpenH264 when
+//! `Options::avc` asks for it, RemoteFX progressive otherwise. Decoded RGBA rectangles go to
+//! the screen thread; a frame is acknowledged to the server only after the screen flipped it.
 
 mod active;
 mod connect;
