@@ -156,6 +156,14 @@ fn check_sequence(sps: &Sps) -> Result<(), StreamError> {
     if sps.width() == 0 || sps.height() == 0 || sps.width() > MAX_CODED_SIDE || sps.height() > MAX_CODED_SIDE {
         return Err(StreamError::Unsupported("picture size out of range"));
     }
+    // The picture is read back from the top left corner of the surface.
+    let visible = sps.visible_rectangle();
+    if visible.min.x != 0 || visible.min.y != 0 {
+        return Err(StreamError::Unsupported("cropping from the left or the top"));
+    }
+    if visible.max.x == 0 || visible.max.y == 0 {
+        return Err(StreamError::Unsupported("nothing left visible after cropping"));
+    }
     Ok(())
 }
 
@@ -657,5 +665,31 @@ pub(crate) mod tests {
         let refused = Stream::default().picture(&unit).err();
         assert_eq!(refused, Some(StreamError::Unsupported("slice header longer than MAX_SLICE_HEADER_BYTES")));
         assert!(started.elapsed() < QUICKLY, "took {:?}", started.elapsed());
+    }
+
+    /// A 64x64 SPS of the subset, without the `Rc`, for the checks below.
+    fn sequence_64x64() -> Sps {
+        use cros_codecs::codec::h264::parser::SpsBuilder;
+        let sps = SpsBuilder::new().chroma_format_idc(1).frame_mbs_only_flag(true).resolution(64, 64).build();
+        Rc::try_unwrap(sps).expect("the only reference")
+    }
+
+    #[test]
+    fn cropping_is_accepted_only_from_the_right_and_the_bottom() {
+        let crop = |left, right, top, bottom| {
+            let mut sps = sequence_64x64();
+            sps.frame_cropping_flag = true;
+            (sps.frame_crop_left_offset, sps.frame_crop_right_offset) = (left, right);
+            (sps.frame_crop_top_offset, sps.frame_crop_bottom_offset) = (top, bottom);
+            check_sequence(&sps)
+        };
+        assert_eq!(check_sequence(&sequence_64x64()), Ok(()));
+        assert_eq!(crop(0, 4, 0, 4), Ok(()), "8 pixels off the right and the bottom");
+        let shifted = Err(StreamError::Unsupported("cropping from the left or the top"));
+        assert_eq!(crop(1, 0, 0, 0), shifted);
+        assert_eq!(crop(0, 0, 1, 0), shifted);
+        let empty = Err(StreamError::Unsupported("nothing left visible after cropping"));
+        assert_eq!(crop(0, 32, 0, 0), empty, "the whole width");
+        assert_eq!(crop(0, 0, 0, 32), empty, "the whole height");
     }
 }
