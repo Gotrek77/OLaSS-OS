@@ -7,6 +7,7 @@
 //! never belongs in the repository.
 
 use crate::present::{MemScreen, Screen, blit_rgba};
+use crate::session::Avc;
 use crate::session::egfx::{Completed, Pipeline, Tap, copy_rect, full_rect};
 use ironrdp::dvc::DvcProcessor as _;
 use ironrdp::graphics::image_processing::PixelFormat;
@@ -100,7 +101,7 @@ pub fn replay(payloads: &[Vec<u8>], screen: &mut MemScreen) -> (u32, Duration) {
     let stride = screen.stride();
     let completed = Completed::default();
     // With AVC: a recording made with H.264 replays if libopenh264 is installed.
-    let pipeline = Pipeline::new(completed.clone(), true);
+    let pipeline = Pipeline::new(completed.clone(), Avc::Software);
     let mut tap = Tap::new(pipeline.clone(), None);
     // A live session starts the channel (the capabilities go out) before any payload arrives.
     if let Err(e) = tap.start(0) {
@@ -315,7 +316,7 @@ mod tests {
         let p = Tmp::new("replay-file");
         let payloads = synthetic_session();
         // Record through the same wrapper the session registers, then replay from the file.
-        let mut tap = Tap::new(Pipeline::new(Completed::default(), false), Some(Recorder::create(&p.0).unwrap()));
+        let mut tap = Tap::new(Pipeline::new(Completed::default(), Avc::Off), Some(Recorder::create(&p.0).unwrap()));
         tap.start(0).unwrap();
         for pl in &payloads {
             tap.process(0, pl).unwrap();

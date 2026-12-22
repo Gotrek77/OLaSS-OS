@@ -50,7 +50,7 @@ pub fn run(conf: &Path, record: Option<&Path>, timing: bool) -> i32 {
     };
     match config::load(conf) {
         Ok(cfg) => {
-            let mut env = RealEnv { cfg: &cfg, screen: &mut screen, painter, messages, recorder, options: session::Options { avc: true, timing } };
+            let mut env = RealEnv { cfg: &cfg, screen: &mut screen, painter, messages, recorder, options: session::Options { avc: session::Avc::Hardware, timing } };
             run_loop(&mut env, &cfg, None);
             EXIT_OK
         }
@@ -110,11 +110,11 @@ impl Env for RealEnv<'_> {
             (session.join(), drawn)
         });
         // A panic aborts the release build; in a debug build it is just a failed session.
-        let outcome = joined.unwrap_or(session::Outcome { end: SessionEnd::Other, active: Duration::ZERO, h264_broken: false });
+        let outcome = joined.unwrap_or(session::Outcome { end: SessionEnd::Other, active: Duration::ZERO, avc: self.options.avc });
         log(&format!("olass-client end {:?}", outcome.end));
-        if outcome.h264_broken {
-            log("olass-client: H.264 decoding failed: the next sessions will not ask for it");
-            self.options.avc = false;
+        if outcome.avc != self.options.avc {
+            log(&format!("olass-client: H.264 decoding failed: the next sessions use {}", outcome.avc.name()));
+            self.options.avc = outcome.avc;
         }
         if let Err(e) = drawn { screen_failed(&e) }
         (outcome.end, outcome.active)

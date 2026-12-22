@@ -10,9 +10,14 @@
 //! decoded bitmap and gives surface coordinates, not screen ones. The handler only records
 //! which frame ended, so the loop can flip it before the acknowledgement goes out.
 
+use super::Avc;
 use super::h264::{Health, SoftwareDecoder};
+use super::vaapi::HardwareDecoder;
+use super::vaapi::va::Va;
 use crate::present::Rect;
 use crate::record::Recorder;
+use crate::syslog::log;
+use ironrdp_egfx::decode::H264Decoder;
 use ironrdp::core::impl_as_any;
 use ironrdp::dvc::{DrdynvcClient, DvcClientProcessor, DvcMessage, DvcProcessor};
 use ironrdp::pdu::PduResult;
@@ -97,17 +102,41 @@ pub struct Pipeline {
     gfx: Arc<Mutex<GraphicsPipelineClient>>,
     stats: Arc<Stats>,
     health: Health,
+    decoder: Avc,
+}
+
+/// The best decoder that starts, not above `avc`: VA-API when a GPU decodes H.264 (never in
+/// a VM), then the system's OpenH264, then none.
+fn open_decoder(avc: Avc, health: &Health) -> (Avc, Option<Box<dyn H264Decoder>>) {
+    if avc == Avc::Hardware
+        && let Some((backend, driver)) = Va::open()
+    {
+        log(&format!("olass-client: H.264 decoding on the GPU ({driver})"));
+        return (Avc::Hardware, Some(Box::new(HardwareDecoder::new(backend, health.clone()))));
+    }
+    if avc == Avc::Off {
+        return (Avc::Off, None);
+    }
+    match SoftwareDecoder::open(health.clone()) {
+        Some(decoder) => (Avc::Software, Some(decoder)),
+        None => (Avc::Off, None),
+    }
 }
 
 impl Pipeline {
-    /// With `avc`, H.264 is offered to the host if the system decoder loads; without it, or
-    /// without the decoder, the session is RemoteFX progressive only.
-    pub fn new(completed: Completed, avc: bool) -> Pipeline {
+    /// H.264 is offered to the host if a decoder not above `avc` starts; otherwise the
+    /// session is RemoteFX progressive only.
+    pub fn new(completed: Completed, avc: Avc) -> Pipeline {
         let (stats, health) = (Arc::new(Stats::default()), Health::default());
-        let decoder = if avc { SoftwareDecoder::open(health.clone()) } else { None };
-        let handler = Handler { completed, stats: Arc::clone(&stats), avc };
-        let gfx = GraphicsPipelineClient::new(Box::new(handler), decoder);
-        Pipeline { gfx: Arc::new(Mutex::new(gfx)), stats, health }
+        let (decoder, boxed) = open_decoder(avc, &health);
+        let handler = Handler { completed, stats: Arc::clone(&stats), avc: decoder != Avc::Off };
+        let gfx = GraphicsPipelineClient::new(Box::new(handler), boxed);
+        Pipeline { gfx: Arc::new(Mutex::new(gfx)), stats, health, decoder }
+    }
+
+    /// The decoder this session really has.
+    pub fn decoder(&self) -> Avc {
+        self.decoder
     }
 
     fn lock(&self) -> MutexGuard<'_, GraphicsPipelineClient> {
@@ -129,9 +158,9 @@ impl Pipeline {
         let n = |c: &AtomicU64| c.load(Ordering::Relaxed);
         let s = &self.stats;
         format!(
-            "updates avc420={} progressive={} h264_failures={} pointer bitmap={} position={} system={}",
+            "updates avc420={} progressive={} h264_failures={} pointer bitmap={} position={} system={} decoder={}",
             n(&s.avc420), n(&s.progressive), self.health.failures(),
-            n(&s.pointer_bitmaps), n(&s.pointer_positions), n(&s.pointer_system),
+            n(&s.pointer_bitmaps), n(&s.pointer_positions), n(&s.pointer_system), self.decoder.name(),
         )
     }
 
@@ -173,7 +202,7 @@ impl Tap {
     fn record(&mut self, payload: &[u8]) {
         let Some(recorder) = self.recorder.as_mut() else { return };
         if let Err(e) = recorder.write(payload) {
-            crate::syslog::log(&format!("olass-client: recording stopped: {e}"));
+            log(&format!("olass-client: recording stopped: {e}"));
             self.recorder = None;
         }
     }
@@ -284,10 +313,10 @@ mod tests {
 
     #[test]
     fn the_summary_names_every_counter() {
-        let p = Pipeline::new(Completed::default(), false);
+        let p = Pipeline::new(Completed::default(), Avc::Off);
         count(&p.stats().progressive);
         count(&p.stats().pointer_system);
-        assert_eq!(p.summary(), "updates avc420=0 progressive=1 h264_failures=0 pointer bitmap=0 position=0 system=1");
+        assert_eq!(p.summary(), "updates avc420=0 progressive=1 h264_failures=0 pointer bitmap=0 position=0 system=1 decoder=none");
         assert!(!p.h264_broken());
     }
 
@@ -352,7 +381,7 @@ mod tests {
     /// Feed `payloads` through the DVC wrapper of an AVC pipeline and composite the result.
     fn run_avc(payloads: &[Vec<u8>]) -> (Pipeline, DecodedImage, Completed) {
         let completed = Completed::default();
-        let pipeline = Pipeline::new(completed.clone(), true);
+        let pipeline = Pipeline::new(completed.clone(), Avc::Software);
         let mut tap = Tap::new(pipeline.clone(), None);
         tap.start(0).expect("start");
         let mut image = DecodedImage::new(ImageFormat::RgbA32, W, H);
@@ -393,8 +422,20 @@ mod tests {
     }
 
     #[test]
+    fn the_decoder_is_never_above_what_was_asked_and_each_failure_is_one_step_down() {
+        assert_eq!(Pipeline::new(Completed::default(), Avc::Off).decoder(), Avc::Off);
+        let software = Pipeline::new(Completed::default(), Avc::Software);
+        assert_eq!(software.decoder(), Avc::Software);
+        assert!(software.summary().ends_with(" decoder=openh264"), "{}", software.summary());
+        // With a GPU that decodes H.264 this is `Hardware`; in the container and in a VM
+        // there is none and the software decoder takes over.
+        assert_ne!(Pipeline::new(Completed::default(), Avc::Hardware).decoder(), Avc::Off);
+        assert_eq!((Avc::Hardware.lower(), Avc::Software.lower(), Avc::Off.lower()), (Avc::Software, Avc::Off, Avc::Off));
+    }
+
+    #[test]
     fn a_session_without_avc_never_reports_h264_broken() {
-        let p = Pipeline::new(Completed::default(), false);
+        let p = Pipeline::new(Completed::default(), Avc::Off);
         assert!(!p.h264_broken());
     }
 }

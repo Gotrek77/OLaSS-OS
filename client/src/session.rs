@@ -8,7 +8,6 @@ mod active;
 mod connect;
 pub mod egfx;
 pub mod h264;
-#[allow(dead_code)] // wired into the pipeline by the next task
 pub mod vaapi;
 
 use crate::config::Config;
@@ -76,11 +75,41 @@ fn io_error(context: &str, e: &std::io::Error) -> SessionError {
     SessionError::Io(e.kind())
 }
 
+/// The best H.264 decoder a session may use (spec §6): each step down is a fallback.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Avc {
+    /// No H.264: RemoteFX progressive only.
+    Off,
+    /// The system's OpenH264.
+    Software,
+    /// VA-API on the GPU if a driver decodes H.264, otherwise as `Software`.
+    Hardware,
+}
+
+impl Avc {
+    /// What to use after this decoder failed.
+    pub fn lower(self) -> Avc {
+        match self {
+            Avc::Hardware => Avc::Software,
+            Avc::Software | Avc::Off => Avc::Off,
+        }
+    }
+
+    /// The name in the session summary of the system log.
+    pub fn name(self) -> &'static str {
+        match self {
+            Avc::Hardware => "vaapi",
+            Avc::Software => "openh264",
+            Avc::Off => "none",
+        }
+    }
+}
+
 /// What the caller chooses for one session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Options {
-    /// Offer H.264 (AVC420) to the host, if the decoder is there.
-    pub avc: bool,
+    /// Offer H.264 (AVC420) to the host, decoded at best with this.
+    pub avc: Avc,
     /// Write the time each frame spent in decoding and in presenting to stderr (spec §4.5).
     pub timing: bool,
 }
@@ -90,8 +119,9 @@ pub struct Outcome {
     pub end: SessionEnd,
     /// How long the active phase lasted (zero if it never started): decides whether the backoff resets.
     pub active: Duration,
-    /// H.264 decoding failed for good: the caller must run the next session with `avc` false.
-    pub h264_broken: bool,
+    /// What the next session should ask for: the same as this one, or one step down when
+    /// the decoder this session used has failed for good.
+    pub avc: Avc,
 }
 
 /// Connect to `addr` and run the session until it ends. With a `recorder`, every raw EGFX payload is
@@ -125,7 +155,15 @@ pub fn run(
         Ok(()) => SessionEnd::Closed,
         Err(e) => end_from(e, pin.mismatched()),
     };
-    Outcome { end, active, h264_broken: outcome == Err(SessionError::Decoder) }
+    // From the decoder's own health, not from how the session ended: a broken decoder must
+    // step the ladder down even when a present or reply error ended the session first.
+    Outcome { end, active, avc: next_avc(options.avc, pipeline.decoder(), pipeline.h264_broken()) }
+}
+
+/// What the next session asks for: one step below the decoder this session had when it
+/// broke, otherwise the same as this one.
+fn next_avc(asked: Avc, had: Avc, is_broken: bool) -> Avc {
+    if is_broken { had.lower() } else { asked }
 }
 
 #[cfg(test)]
@@ -145,6 +183,16 @@ mod tests {
     fn pin_mismatch_wins_over_every_other_error() {
         assert_eq!(end_from(&SessionError::Logon, true), SessionEnd::CertMismatch);
         assert_eq!(end_from(&SessionError::Io(std::io::ErrorKind::ConnectionRefused), true), SessionEnd::CertMismatch);
+    }
+
+    #[test]
+    fn a_broken_decoder_steps_down_from_the_one_the_session_had_however_it_ended() {
+        // Asked for VA-API, got OpenH264 (no GPU), and it broke: the next session gets none.
+        assert_eq!(next_avc(Avc::Hardware, Avc::Software, true), Avc::Off);
+        assert_eq!(next_avc(Avc::Hardware, Avc::Hardware, true), Avc::Software);
+        // A healthy decoder keeps what was asked: the GPU probe is redone next session.
+        assert_eq!(next_avc(Avc::Hardware, Avc::Software, false), Avc::Hardware);
+        assert_eq!(next_avc(Avc::Off, Avc::Off, false), Avc::Off);
     }
 
     #[test]
