@@ -53,6 +53,9 @@ struct Sequence {
     ids: Vec<va::VASurfaceID>,
     coded: (u32, u32),
     visible: (u32, u32),
+    /// The VAConfig the context was created from. `Context` does not keep it, and libva wants
+    /// it alive as long as the context: fields drop in declaration order, so it goes last.
+    _config: va::Config,
 }
 
 pub struct Va {
@@ -97,7 +100,8 @@ impl Va {
         let crop = sps.visible_rectangle();
         let visible = (crop.max.x.min(coded.0), crop.max.y.min(coded.1));
         let ids = surfaces.iter().map(Surface::id).collect();
-        self.sequence = Some(Sequence { context, surfaces: surfaces.into_iter().map(Some).collect(), ids, coded, visible });
+        let surfaces = surfaces.into_iter().map(Some).collect();
+        self.sequence = Some(Sequence { context, surfaces, ids, coded, visible, _config: config });
         Ok(())
     }
 
