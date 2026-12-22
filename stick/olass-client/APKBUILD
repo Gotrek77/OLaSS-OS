@@ -16,9 +16,15 @@ pkgdesc="OLaSS-OS RDP client drawing on DRM/KMS"
 url="https://github.com/Gotrek77/OLaSS-OS"
 arch="x86_64"
 license="GPL-3.0-or-later"
-depends="font-dejavu seatd"
-makedepends="cargo rust pkgconf libseat-dev linux-headers"
-checkdepends="font-dejavu"
+# openh264: olass-client loads /usr/lib/libopenh264.so.8 at run time (dlopen), which abuild
+# cannot trace; the tests decode with it too.
+# libva (VA-API) is linked, so abuild finds it by itself. The VA-API drivers are packages
+# of the image (stick/overlay/etc/apk/world): the client works without them, in software.
+depends="font-dejavu seatd openh264"
+# libva-dev and clang-libclang: the build of cros-libva generates its bindings from the
+# libva headers with bindgen.
+makedepends="cargo rust pkgconf libseat-dev linux-headers libva-dev clang-libclang"
+checkdepends="font-dejavu openh264"
 source="olass-client-$pkgver.tar.gz olass-client-vendor.tar.gz"
 builddir="$srcdir/olass-client-$pkgver"
 
@@ -98,8 +104,10 @@ _third_party() {
 # ironrdp-core: every IronRDP crate ships the same two files, and its MIT
 # text names no copyright holder, so it holds for any MIT crate (whose
 # authors the header lists). Only MIT, Apache-2.0 or a choice between the
-# two are known: any other expression (an AND, a third licence) stops the
-# build, so that no licence text goes missing.
+# two are known, plus BSD-2-Clause for the openh264 crates (_bsd2_text)
+# and BSD-3-Clause for cros-libva (_bsd3_text): any other expression (an
+# AND, a third licence) stops the build, so that no licence text goes
+# missing.
 _licence_text() {
 	local lic ref texts f name
 	lic=$(sed -n 's/^license = "\(.*\)"$/\1/p' "$srcdir/vendor/$1/Cargo.toml")
@@ -107,6 +115,8 @@ _licence_text() {
 		MIT) texts=MIT ;;
 		Apache-2.0) texts=APACHE ;;
 		"MIT OR Apache-2.0"|"Apache-2.0 OR MIT"|MIT/Apache-2.0|Apache-2.0/MIT) texts="MIT APACHE" ;;
+		BSD-2-Clause) _bsd2_text "$1"; return ;;
+		BSD-3-Clause) _bsd3_text "$1"; return ;;
 		*) die "crate $1 ships no licence file and declares '$lic': add its text" ;;
 	esac
 	ref=$(find "$srcdir/vendor" -maxdepth 1 -type d -name 'ironrdp-core-*' | LC_ALL=C sort | head -n 1)
@@ -117,4 +127,41 @@ _licence_text() {
 		cat "$ref/LICENSE-$f" || die "cannot read $ref/LICENSE-$f"
 		echo
 	done
+}
+
+# The BSD-2-Clause text for the openh264 crates (the Rust bindings to the
+# system's OpenH264; neither ships a licence file at its top level): the
+# copy of Cisco's licence that openh264-sys2 carries next to the headers
+# its bindings were generated from. The conditions are the BSD-2-Clause
+# ones; the copyright holders of the bindings are the authors the header
+# lists. Any other BSD-2-Clause crate stops the build.
+_bsd2_text() {
+	local ref
+	case $1 in
+		openh264-[0-9]*|openh264-sys2-[0-9]*) ;;
+		*) die "crate $1 ships no licence file and declares 'BSD-2-Clause': add its text" ;;
+	esac
+	ref=$(find "$srcdir/vendor" -maxdepth 1 -type d -name 'openh264-sys2-*' | LC_ALL=C sort | head -n 1)
+	[ -n "$ref" ] || die "no openh264-sys2 in vendor/ to take the BSD-2-Clause text from"
+	printf -- '---- BSD-2-Clause licence text (from %s/upstream/LICENSE)\n' "${ref##*/}"
+	cat "$ref/upstream/LICENSE" || die "cannot read $ref/upstream/LICENSE"
+	echo
+}
+
+# The BSD-3-Clause text for cros-libva: cargo vendors only the crate's own
+# directory, and the LICENSE of its repository sits one level above. The
+# same text, with the same copyright holder (The ChromiumOS Authors), is
+# the LICENSE of cros-codecs, which is vendored whole. Any other
+# BSD-3-Clause crate without a licence file stops the build.
+_bsd3_text() {
+	local ref
+	case $1 in
+		cros-libva-[0-9]*) ;;
+		*) die "crate $1 ships no licence file and declares 'BSD-3-Clause': add its text" ;;
+	esac
+	ref=$(find "$srcdir/vendor" -maxdepth 1 -type d -name 'cros-codecs-*' | LC_ALL=C sort | head -n 1)
+	[ -n "$ref" ] || die "no cros-codecs in vendor/ to take the BSD-3-Clause text from"
+	printf -- '---- BSD-3-Clause licence text (from %s/LICENSE)\n' "${ref##*/}"
+	cat "$ref/LICENSE" || die "cannot read $ref/LICENSE"
+	echo
 }

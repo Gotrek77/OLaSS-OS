@@ -250,6 +250,10 @@ della stessa build.
 
 [GPL-3.0-or-later](LICENSE) © 2026 [Giuseppe Patanè](https://www.pataneconsulting.com/). Software libero: puoi usarlo, studiarlo, condividerlo e modificarlo secondo la GNU General Public License, versione 3 o (a tua scelta) successiva. Senza alcuna garanzia.
 
+### Brevetti H.264
+
+La chiavetta decodifica il video H.264 con software libero, così come lo compila Alpine Linux: per `olass-client`, il decoder della GPU tramite VA-API quando c'è e OpenH264 (BSD-2-Clause) altrimenti; per FreeRDP, OpenH264 e FFmpeg. La licenza di brevetto di Cisco per OpenH264 copre solo i binari distribuiti da Cisco, non queste build. In alcuni paesi H.264 è coperto da brevetti: se dai chiavette ad altre persone, controlla se dove vivi serve una licenza. Senza un decoder `olass-client` funziona lo stesso, con il codec RemoteFX.
+
 ### Dare una chiavetta a qualcun altro
 
 La chiavetta contiene pacchetti di Alpine Linux, alcuni sotto GPL (il kernel Linux, busybox e altri).

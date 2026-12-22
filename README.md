@@ -246,6 +246,10 @@ bytes of the same build.
 
 [GPL-3.0-or-later](LICENSE) © 2026 [Giuseppe Patanè](https://www.pataneconsulting.com/). Free software: use it, study it, share it and change it under the terms of the GNU General Public License, version 3 or (at your option) any later version. It comes with no warranty.
 
+### H.264 patents
+
+The stick decodes H.264 video with free software as Alpine Linux builds it: for `olass-client`, the GPU's own decoder through VA-API when there is one and OpenH264 (BSD-2-Clause) otherwise; for FreeRDP, OpenH264 and FFmpeg. Cisco's patent licence for OpenH264 covers only the binaries Cisco itself distributes, not these builds. H.264 is covered by patents in some countries: if you give sticks to other people, check whether you need a licence where you live. Without a decoder `olass-client` still works, with the RemoteFX codec.
+
 ### Giving a stick to someone else
 
 The stick carries Alpine Linux packages, some under the GPL (the Linux kernel, busybox and more).

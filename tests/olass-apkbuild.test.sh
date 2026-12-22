@@ -19,6 +19,15 @@ printf 'license = "MIT"\n' > "$v/with-file-1.0.0/Cargo.toml"
 echo "OWN LICENCE" > "$v/with-file-1.0.0/LICENSE"
 printf 'license = "GPL-2.0-only"\n' > "$v/gpl-only-1.0.0/Cargo.toml"
 printf 'license = "MIT AND Zlib"\n' > "$v/mit-and-zlib-1.0.0/Cargo.toml"
+mkdir -p "$v/openh264-0.9.10" "$v/openh264-sys2-0.9.10/upstream" "$v/other-bsd-1.0.0"
+printf 'authors = ["Ralf Biedert <rb@xr.io>"]\nlicense = "BSD-2-Clause"\n' > "$v/openh264-0.9.10/Cargo.toml"
+cp "$v/openh264-0.9.10/Cargo.toml" "$v/openh264-sys2-0.9.10/Cargo.toml"
+cp "$v/openh264-0.9.10/Cargo.toml" "$v/other-bsd-1.0.0/Cargo.toml"
+echo "CISCO BSD2 TEXT" > "$v/openh264-sys2-0.9.10/upstream/LICENSE"
+mkdir -p "$v/cros-libva-0.0.13" "$v/cros-codecs-0.0.5" "$v/other-bsd3-1.0.0"
+printf 'authors = ["The Chromium OS Authors"]\nlicense = "BSD-3-Clause"\n' > "$v/cros-libva-0.0.13/Cargo.toml"
+cp "$v/cros-libva-0.0.13/Cargo.toml" "$v/other-bsd3-1.0.0/Cargo.toml"
+echo "CHROMIUMOS BSD3 TEXT" > "$v/cros-codecs-0.0.5/LICENSE"
 
 # third CRATE...: _third_party on those crates, then "rc=N" with its status; die as in abuild.
 third() {
@@ -60,6 +69,28 @@ assert_contains "$out" "rc=1" "unknown licence: failure status"
 out=$(third mit-and-zlib-1.0.0)
 assert_contains "$out" "DIE: crate mit-and-zlib-1.0.0 ships no licence file and declares 'MIT AND Zlib'" \
     "MIT with another licence stops: the MIT text alone would not do"
+out=$(third openh264-0.9.10 openh264-sys2-0.9.10)
+assert_contains "$out" 'authors = ["Ralf Biedert <rb@xr.io>"]' "openh264: declared authors kept"
+assert_contains "$out" "==== openh264-0.9.10 ====" "openh264 listed"
+assert_eq 2 "$(printf '%s\n' "$out" | grep -c '^---- BSD-2-Clause licence text (from openh264-sys2-0.9.10/upstream/LICENSE)$')" \
+    "both openh264 crates get the BSD-2-Clause text"
+assert_contains "$out" "CISCO BSD2 TEXT" "the text is the one openh264-sys2 carries"
+assert_contains "$out" "rc=0" "openh264 crates: succeeds"
+out=$(third other-bsd-1.0.0)
+assert_contains "$out" "DIE: crate other-bsd-1.0.0 ships no licence file and declares 'BSD-2-Clause'" \
+    "another BSD-2-Clause crate without a licence file stops"
+assert_contains "$out" "rc=1" "another BSD-2-Clause crate: failure status"
+rm -r "$v/openh264-sys2-0.9.10"
+assert_contains "$(third openh264-0.9.10)" "DIE: no openh264-sys2 in vendor/" "no source for the BSD-2-Clause text stops"
+out=$(third cros-libva-0.0.13 cros-codecs-0.0.5)
+assert_contains "$out" "---- BSD-3-Clause licence text (from cros-codecs-0.0.5/LICENSE)" "cros-libva gets the BSD-3-Clause text of cros-codecs"
+assert_eq 2 "$(printf '%s\n' "$out" | grep -c '^CHROMIUMOS BSD3 TEXT$')" "once for cros-libva, once as the own file of cros-codecs"
+assert_contains "$out" "rc=0" "ChromeOS crates: succeeds"
+out=$(third other-bsd3-1.0.0)
+assert_contains "$out" "DIE: crate other-bsd3-1.0.0 ships no licence file and declares 'BSD-3-Clause'" \
+    "another BSD-3-Clause crate without a licence file stops"
+rm -r "$v/cros-codecs-0.0.5"
+assert_contains "$(third cros-libva-0.0.13)" "DIE: no cros-codecs in vendor/" "no source for the BSD-3-Clause text stops"
 out=$(third missing-0.1.0)
 assert_contains "$out" "DIE: linked crate missing-0.1.0 not in vendor/" "missing crate stops"
 assert_contains "$out" "rc=1" "missing crate: failure status"
