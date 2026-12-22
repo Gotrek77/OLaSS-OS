@@ -259,10 +259,10 @@ fn new_cursor_buffer(card: &Card, (w, h): (u32, u32)) -> io::Result<CursorBuffer
 }
 
 /// Writes `shape` into the top left of a cursor buffer of `stride` pixels per row; the rest
-/// is transparent. False when the buffer is too small for the shape.
+/// is transparent. False when the shape is empty or the buffer is too small for it.
 fn fill_cursor(pixels: &mut [u32], stride: usize, shape: &Shape) -> bool {
     let (w, h) = (shape.w as usize, shape.h as usize);
-    if w > stride || shape.argb.len() != w * h || rows(pixels.len(), stride) < h {
+    if w == 0 || h == 0 || w > stride || shape.argb.len() != w * h || rows(pixels.len(), stride) < h {
         return false;
     }
     pixels.fill(0);
@@ -365,5 +365,13 @@ mod tests {
         assert!(!fill_cursor(&mut [0u32; 4], 2, &shape), "wider than a row");
         let tall = Shape { w: 1, h: 3, hot: (0, 0), argb: vec![1, 2, 3] };
         assert!(!fill_cursor(&mut [0u32; 4], 2, &tall), "more rows than the buffer");
+    }
+
+    #[test]
+    fn an_empty_shape_is_refused_without_panicking() {
+        let flat = Shape { w: 0, h: 2, hot: (0, 0), argb: Vec::new() };
+        assert!(!fill_cursor(&mut [0u32; 4], 2, &flat), "no columns");
+        let thin = Shape { w: 2, h: 0, hot: (0, 0), argb: Vec::new() };
+        assert!(!fill_cursor(&mut [0u32; 4], 2, &thin), "no rows");
     }
 }
