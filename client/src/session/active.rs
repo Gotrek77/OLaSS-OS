@@ -7,6 +7,7 @@
 use super::connect::Framed;
 use super::{Frame, SessionError, connector_error, egfx, io_error};
 use crate::present::Rect;
+use crate::present::cursor::{CursorUpdate, Shape};
 use crate::syslog::log;
 use ironrdp::connector::connection_activation::{
     ConnectionActivationFactory, ConnectionActivationSequence, ConnectionActivationState,
@@ -14,6 +15,7 @@ use ironrdp::connector::connection_activation::{
 use ironrdp::connector::{ConnectionResult, Sequence as _};
 use ironrdp::core::WriteBuf;
 use ironrdp::graphics::image_processing::PixelFormat;
+use ironrdp::graphics::pointer::DecodedPointer;
 use ironrdp::session::image::DecodedImage;
 use ironrdp::session::{ActiveStage, ActiveStageBuilder, ActiveStageOutput};
 use std::io::ErrorKind;
@@ -128,6 +130,24 @@ fn after_reset(pending: &mut bool, reset: bool, rects: Vec<Rect>, full: Rect) ->
     vec![full]
 }
 
+/// The pointer IronRDP decoded (RGBA, straight alpha: the `Accelerated` target, which the
+/// session asks for with `pointer_software_rendering: false`) as a shape for the screen.
+fn shape_of(pointer: &DecodedPointer) -> Option<Shape> {
+    Shape::from_rgba(pointer.width, pointer.height, pointer.hotspot_x, pointer.hotspot_y, &pointer.bitmap_data)
+}
+
+/// What a pointer output of IronRDP means for the screen. "System default pointer" hides
+/// the pointer: this client has none of its own. `None` for a shape that is refused (and
+/// for outputs that are not about the pointer).
+fn cursor_update(out: &ActiveStageOutput) -> Option<CursorUpdate> {
+    match out {
+        ActiveStageOutput::PointerBitmap(pointer) => shape_of(pointer).map(CursorUpdate::Shape),
+        ActiveStageOutput::PointerPosition { x, y } => Some(CursorUpdate::Move { x: *x, y: *y }),
+        ActiveStageOutput::PointerHidden | ActiveStageOutput::PointerDefault => Some(CursorUpdate::Hide),
+        _ => None,
+    }
+}
+
 fn is_disconnect(kind: ErrorKind) -> bool {
     matches!(kind, ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted)
 }
@@ -167,6 +187,23 @@ impl Session<'_> {
         Ok(Some(frame_id))
     }
 
+    /// Counts a pointer output and hands it to the screen.
+    fn pointer(&self, out: &ActiveStageOutput) -> Result<(), SessionError> {
+        let stats = self.pipeline.stats();
+        egfx::count(match out {
+            ActiveStageOutput::PointerBitmap(_) => &stats.pointer_bitmaps,
+            ActiveStageOutput::PointerPosition { .. } => &stats.pointer_positions,
+            _ => &stats.pointer_system,
+        });
+        match cursor_update(out) {
+            Some(update) => self.frames.send(Frame::Cursor(update)).map_err(|_| screen_gone()),
+            None => {
+                log("olass-client: session: pointer shape with an unusable size ignored");
+                Ok(())
+            }
+        }
+    }
+
     /// Act on IronRDP's outputs in order. Returns true when the server ended the session.
     fn reply(&mut self, framed: &mut Framed, outputs: Vec<ActiveStageOutput>) -> Result<bool, SessionError> {
         for out in outputs {
@@ -179,13 +216,13 @@ impl Session<'_> {
                     return Ok(true);
                 }
                 ActiveStageOutput::DeactivateAll => self.reactivate(framed)?,
-                // grd in extend mode paints the pointer into the frames and sends only "hidden";
-                // what arrives is counted for the session summary, nothing is drawn.
-                ActiveStageOutput::PointerBitmap(_) => egfx::count(&self.pipeline.stats().pointer_bitmaps),
-                ActiveStageOutput::PointerPosition { .. } => egfx::count(&self.pipeline.stats().pointer_positions),
-                ActiveStageOutput::PointerHidden | ActiveStageOutput::PointerDefault => {
-                    egfx::count(&self.pipeline.stats().pointer_system);
-                }
+                // The pointer goes to the screen thread, which owns the cursor plane (spec §9),
+                // and is counted for the session summary. grd in extend mode paints the pointer
+                // into the frames and sends only "hidden".
+                pointer @ (ActiveStageOutput::PointerBitmap(_)
+                | ActiveStageOutput::PointerPosition { .. }
+                | ActiveStageOutput::PointerHidden
+                | ActiveStageOutput::PointerDefault) => self.pointer(&pointer)?,
                 _ => {}
             }
         }
@@ -256,6 +293,79 @@ mod tests {
     fn timing_line_is_in_microseconds() {
         let line = timing_line(7, Duration::from_micros(1500), Duration::from_millis(16));
         assert_eq!(line, "olass-client: frame 7 decode_us=1500 present_us=16000");
+    }
+
+    /// One fast-path PDU with one update (MS-RDPBCGR 2.2.9.1.2): header, length, update.
+    fn fast_path(code: u8, data: &[u8]) -> Vec<u8> {
+        let length = u8::try_from(2 + 3 + data.len()).expect("short PDU");
+        let mut pdu = vec![0, length, code];
+        pdu.extend_from_slice(&u16::try_from(data.len()).expect("short update").to_le_bytes());
+        pdu.extend_from_slice(data);
+        pdu
+    }
+
+    const FASTPATH_PTR_NULL: u8 = 0x5;
+    const FASTPATH_PTR_POSITION: u8 = 0x8;
+    const FASTPATH_PTR_CACHED: u8 = 0xa;
+    const FASTPATH_PTR_NEW: u8 = 0xb;
+
+    /// TS_POINTERATTRIBUTE: a 2x1 pointer at 32 bits per pixel in cache slot 0, hot spot
+    /// (1, 0): one opaque red pixel and one half transparent blue one.
+    fn new_pointer() -> Vec<u8> {
+        let mut data = Vec::new();
+        for field in [32u16, 0, 1, 0, 2, 1, 2, 8] {
+            // xorBpp, cacheIndex, hotSpot x and y, width, height, lengthAndMask, lengthXorMask
+            data.extend_from_slice(&field.to_le_bytes());
+        }
+        data.extend_from_slice(&[0, 0, 255, 255, 255, 0, 0, 128]); // XOR mask: BGRA pixels
+        data.extend_from_slice(&[0, 0]); // AND mask: one row of 1 bit per pixel, padded to 16 bits
+        data
+    }
+
+    /// Synthetic pointer PDUs through IronRDP's own fast-path decoder (the one `ActiveStage`
+    /// uses, with the same two pointer options as the session), then through `shape_of`.
+    #[test]
+    fn pointer_pdus_become_shapes_with_premultiplied_alpha() {
+        use ironrdp::session::fast_path::{ProcessorBuilder, UpdateKind};
+        let mut processor =
+            ProcessorBuilder { io_channel_id: 1003, user_channel_id: 1004, share_id: 0, enable_server_pointer: true, pointer_software_rendering: false }
+                .build();
+        let mut image = new_image(8, 8).expect("image");
+        let (mut out, mut bulk) = (WriteBuf::new(), None);
+        let mut feed = |pdu: Vec<u8>| processor.process(&mut image, &pdu, &mut out, &mut bulk).expect("fast-path update");
+
+        let updates = feed(fast_path(FASTPATH_PTR_NEW, &new_pointer()));
+        let [UpdateKind::PointerBitmap(pointer)] = updates.as_slice() else { panic!("{updates:?}") };
+        let shape = shape_of(pointer).expect("shape");
+        assert_eq!((shape.w, shape.h, shape.hot), (2, 1, (1, 0)));
+        assert_eq!(shape.argb, [0xffff_0000, 0x8000_0080], "ARGB, colours multiplied by alpha");
+
+        let updates = feed(fast_path(FASTPATH_PTR_POSITION, &[5, 0, 7, 0]));
+        assert!(matches!(updates.as_slice(), [UpdateKind::PointerPosition { x: 5, y: 7 }]), "{updates:?}");
+        let updates = feed(fast_path(FASTPATH_PTR_NULL, &[]));
+        assert!(matches!(updates.as_slice(), [UpdateKind::PointerHidden]), "{updates:?}");
+        // The cached pointer comes back as "hidden" and then its bitmap: the shape shows it again.
+        let updates = feed(fast_path(FASTPATH_PTR_CACHED, &[0, 0]));
+        let [UpdateKind::PointerHidden, UpdateKind::PointerBitmap(cached)] = updates.as_slice() else { panic!("{updates:?}") };
+        assert_eq!(shape_of(cached), Some(shape));
+    }
+
+    #[test]
+    fn a_pointer_with_inconsistent_data_is_ignored() {
+        let pointer = DecodedPointer { width: 2, height: 2, hotspot_x: 0, hotspot_y: 0, bitmap_data: vec![0; 15] };
+        assert_eq!(shape_of(&pointer), None);
+        assert_eq!(cursor_update(&ActiveStageOutput::PointerBitmap(std::sync::Arc::new(pointer))), None);
+    }
+
+    #[test]
+    fn each_pointer_output_becomes_its_cursor_update() {
+        let pointer = DecodedPointer { width: 1, height: 1, hotspot_x: 0, hotspot_y: 0, bitmap_data: vec![0, 0, 255, 255] };
+        let shape = Shape { w: 1, h: 1, hot: (0, 0), argb: vec![0xff00_00ff] };
+        assert_eq!(cursor_update(&ActiveStageOutput::PointerBitmap(std::sync::Arc::new(pointer))), Some(CursorUpdate::Shape(shape)));
+        assert_eq!(cursor_update(&ActiveStageOutput::PointerPosition { x: 3, y: 4 }), Some(CursorUpdate::Move { x: 3, y: 4 }));
+        assert_eq!(cursor_update(&ActiveStageOutput::PointerHidden), Some(CursorUpdate::Hide));
+        assert_eq!(cursor_update(&ActiveStageOutput::PointerDefault), Some(CursorUpdate::Hide), "no pointer of our own");
+        assert_eq!(cursor_update(&ActiveStageOutput::GraphicsUpdate(ironrdp::pdu::geometry::InclusiveRectangle { left: 0, top: 0, right: 0, bottom: 0 })), None);
     }
 
     #[test]

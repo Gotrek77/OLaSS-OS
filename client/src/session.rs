@@ -14,6 +14,7 @@ use crate::config::Config;
 use crate::logic::SessionEnd;
 use crate::pin::{PinVerifier, client_config};
 use crate::present::Rect;
+use crate::present::cursor::CursorUpdate;
 use crate::record::Recorder;
 use crate::syslog::log;
 use ironrdp::connector::sspi::{self, credssp::NStatusCode};
@@ -26,6 +27,8 @@ use std::time::{Duration, Instant};
 pub enum Frame {
     /// Tightly packed RGBA pixels (4 bytes each, `rect.w * rect.h` of them, row-major).
     Rgba { rect: Rect, data: Vec<u8> },
+    /// The host changed its pointer (shape, position, hidden).
+    Cursor(CursorUpdate),
     /// The rectangles sent so far form a frame: flip, then send `done`. The server gets the
     /// frame acknowledgement only after `done`, which is what paces it to the screen.
     End { frame_id: u32, done: SyncSender<()> },

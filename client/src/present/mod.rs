@@ -5,6 +5,7 @@
 //! Rectangles and pixels may come from the network: out-of-range input is clipped or ignored,
 //! never a panic (the release profile uses panic = "abort").
 
+pub mod cursor;
 pub mod kms;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,6 +21,16 @@ pub trait Screen {
     /// Show the back buffer, then copy `damage` into the new back buffer. After an error
     /// the screen is in an unknown state and must not be used again.
     fn flip(&mut self, damage: &[Rect]) -> std::io::Result<()>;
+    /// Largest shape the hardware cursor plane takes; `None` without one.
+    fn cursor_size(&self) -> Option<(u32, u32)> { None }
+    /// Shows `shape` on the hardware cursor plane, or takes the cursor away with `None`.
+    fn set_cursor(&mut self, _shape: Option<&cursor::Shape>) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+    /// Moves the top left corner of the hardware cursor; it may be off the screen.
+    fn move_cursor(&mut self, _x: i32, _y: i32) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
 }
 
 /// Number of whole rows of `stride` pixels in a buffer of `len` elements; 0 when `stride` is 0.
