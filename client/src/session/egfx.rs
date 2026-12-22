@@ -103,7 +103,7 @@ impl Tap {
     fn record(&mut self, payload: &[u8]) {
         let Some(recorder) = self.recorder.as_mut() else { return };
         if let Err(e) = recorder.write(payload) {
-            eprintln!("olass-client: recording stopped: {e}");
+            crate::syslog::log(&format!("olass-client: recording stopped: {e}"));
             self.recorder = None;
         }
     }

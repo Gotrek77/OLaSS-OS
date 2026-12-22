@@ -21,6 +21,7 @@ mod record;
 mod present;
 mod session;
 mod status;
+mod syslog;
 
 use present::Screen;
 use std::path::PathBuf;

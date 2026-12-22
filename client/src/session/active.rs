@@ -7,6 +7,7 @@
 use super::connect::Framed;
 use super::{Frame, SessionError, connector_error, egfx, io_error};
 use crate::present::Rect;
+use crate::syslog::log;
 use ironrdp::connector::connection_activation::{
     ConnectionActivationFactory, ConnectionActivationSequence, ConnectionActivationState,
 };
@@ -109,12 +110,12 @@ fn is_disconnect(kind: ErrorKind) -> bool {
 }
 
 fn other(context: &str, e: &dyn std::fmt::Display) -> SessionError {
-    eprintln!("olass-client: session: {context}: {e}");
+    log(&format!("olass-client: session: {context}: {e}"));
     SessionError::Other
 }
 
 fn screen_gone() -> SessionError {
-    eprintln!("olass-client: session: the screen thread is gone");
+    log("olass-client: session: the screen thread is gone");
     SessionError::Other
 }
 
@@ -149,7 +150,7 @@ impl Session<'_> {
                     framed.write_all(&frame).map_err(|e| io_error("write", &e))?;
                 }
                 ActiveStageOutput::Terminate(reason) => {
-                    eprintln!("olass-client: session: server ended the session: {reason}");
+                    log(&format!("olass-client: session: server ended the session: {reason}"));
                     return Ok(true);
                 }
                 ActiveStageOutput::DeactivateAll => self.reactivate(framed)?,

@@ -13,6 +13,7 @@ use crate::logic::SessionEnd;
 use crate::pin::{PinVerifier, client_config};
 use crate::present::Rect;
 use crate::record::Recorder;
+use crate::syslog::log;
 use ironrdp::connector::sspi::{self, credssp::NStatusCode};
 use ironrdp::connector::{ConnectorError, ConnectorErrorKind};
 use std::net::Ipv4Addr;
@@ -58,15 +59,15 @@ fn classify_connector(e: &ConnectorError) -> SessionError {
     }
 }
 
-/// Diagnostics on stderr. Neither IronRDP, sspi nor rustls put the password in their errors,
+/// Diagnostics to the system log. Neither IronRDP, sspi nor rustls put the password in their errors,
 /// and nothing here formats the `Config` or the connector configuration.
 fn connector_error(context: &str, e: &ConnectorError) -> SessionError {
-    eprintln!("olass-client: session: {context}: {e}");
+    log(&format!("olass-client: session: {context}: {e}"));
     classify_connector(e)
 }
 
 fn io_error(context: &str, e: &std::io::Error) -> SessionError {
-    eprintln!("olass-client: session: {context}: {e}");
+    log(&format!("olass-client: session: {context}: {e}"));
     SessionError::Io(e.kind())
 }
 

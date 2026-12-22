@@ -14,6 +14,7 @@ use crate::present::kms::KmsScreen;
 use crate::record::Recorder;
 use crate::session;
 use crate::status::{FONT_PATH, StatusPainter};
+use crate::syslog::{install_panic_hook, log};
 use crate::{EXIT_ERROR, EXIT_NO_KMS, EXIT_OK};
 use std::net::Ipv4Addr;
 use std::path::Path;
@@ -23,8 +24,6 @@ use std::time::Duration;
 
 /// Seconds avahi-resolve may take, as RESOLVE_TIMEOUT in sd-client.
 const RESOLVE_TIMEOUT_SECS: &str = "5";
-/// The system log tag of sd-client: test-vm.sh and the Debug console read these lines.
-const LOG_TAG: &str = "sd-client";
 /// Sleep between nothing at all when the configuration is invalid, as IDLE_SLEEP in sd-client.
 const IDLE_SLEEP_SECS: u64 = 3600;
 
@@ -32,6 +31,7 @@ const IDLE_SLEEP_SECS: u64 = 3600;
 /// failure: EXIT_NO_KMS when there is no usable screen (no DRM/KMS, no font, or the first paint
 /// failed: sd-session falls back to FreeRDP for this boot), EXIT_ERROR otherwise.
 pub fn run(conf: &Path, record: Option<&Path>) -> i32 {
+    install_panic_hook();
     let mut screen = match KmsScreen::open() {
         Ok(s) => s,
         Err(e) => { log(&format!("olass-client: {e}; falling back to FreeRDP")); return EXIT_NO_KMS }
@@ -139,16 +139,6 @@ fn screen_failed(e: &std::io::Error) -> ! {
 fn output(cmd: &mut Command) -> Option<String> {
     let out = cmd.stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-/// To stderr and to the system log, tagged as sd-client.
-fn log(msg: &str) {
-    eprintln!("{msg}");
-    match Command::new("logger").args(["-t", LOG_TAG, msg]).stdin(Stdio::null()).status() {
-        Ok(s) if s.success() => {}
-        Ok(s) => eprintln!("olass-client: logger: {s}"),
-        Err(e) => eprintln!("olass-client: logger: {e}"),
-    }
 }
 
 /// True if a line of `ip -4 -o addr show` names an interface other than lo (as sd_has_ipv4: a
