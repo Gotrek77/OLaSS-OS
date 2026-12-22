@@ -26,6 +26,12 @@ pub const MAX_LIST_ENTRIES: usize = 32;
 /// bytes: without a bound a 64 MiB message would ask for gigabytes. 256 is far above what
 /// screen encoders send (gnome-remote-desktop and x264 send one, OpenH264 a few per picture).
 pub const MAX_SLICES: usize = 256;
+/// Bytes of a slice NAL unit the header parser sees. `cros-codecs` keeps every list
+/// modification and marking operation it reads, at 16 bytes each for as little as 2 bits of
+/// input: given a whole 64 MiB NAL unit it would ask for gigabytes. A legitimate header is
+/// below 512 bytes (32 list modifications and a 32-entry weight table at their longest codes);
+/// the slice data handed to the GPU is still the whole NAL unit.
+pub const MAX_SLICE_HEADER_BYTES: usize = 1024;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum StreamError {
@@ -241,6 +247,21 @@ fn slice_list(header: &SliceHeader, refs: &[RefPic], frame_num: u16, max_frame_n
     reorder(refs, &changes, usize::from(header.num_ref_idx_l0_active_minus1) + 1, frame_num, max_frame_num)
 }
 
+/// The header of a slice parsed from its first `limit` bytes at most, with the whole NAL unit.
+/// A header that does not fit in them is `Unsupported`, like any stream outside the subset.
+fn parse_slice<'a>(parser: &Parser, nalu: Nalu<'a>, limit: usize) -> Result<Slice<'a>, StreamError> {
+    if nalu.size <= limit {
+        return parser.parse_slice_header(nalu).map_err(StreamError::Invalid);
+    }
+    // `data` starts at the start code, `offset` bytes before the NAL unit. The header's bit
+    // size counts from the start of the NAL unit, so it is the same on the prefix.
+    let prefix = nalu.data.get(..nalu.offset + limit).ok_or_else(|| StreamError::Invalid("slice shorter than its size".into()))?;
+    let head = Nalu::next(&mut Cursor::new(prefix)).map_err(StreamError::Invalid)?;
+    let header = parser.parse_slice_header(head).map(|slice| slice.header);
+    let header = header.map_err(|_| StreamError::Unsupported("slice header longer than MAX_SLICE_HEADER_BYTES"))?;
+    Ok(Slice { header, nalu })
+}
+
 /// The first slice, once every slice is seen to belong to the same picture as it.
 fn one_picture<'s, 'a>(slices: &'s [Slice<'a>]) -> Result<&'s Slice<'a>, StreamError> {
     let first = slices.first().ok_or_else(|| StreamError::Invalid("access unit without a slice".into()))?;
@@ -321,7 +342,7 @@ impl Stream {
                     if slices.len() == MAX_SLICES {
                         return Err(StreamError::Unsupported("too many slices in a picture"));
                     }
-                    slices.push(self.parser.parse_slice_header(nalu).map_err(StreamError::Invalid)?);
+                    slices.push(parse_slice(&self.parser, nalu, MAX_SLICE_HEADER_BYTES)?);
                 }
                 NaluType::SliceDpa | NaluType::SliceDpb | NaluType::SliceDpc => {
                     return Err(StreamError::Unsupported("data partitioning"));
@@ -595,5 +616,46 @@ pub(crate) mod tests {
             decode_all(&mut stream, &units[..1]);
             let _ = stream.picture(&broken);
         }
+    }
+
+    #[test]
+    fn a_slice_header_parsed_from_a_prefix_is_the_one_parsed_from_the_whole_unit() {
+        const SHORT_PREFIX: usize = 64;
+        let mut cut = 0;
+        for fixture in [HIGH_64X64, REFS3_64X64, MMCO_64X64] {
+            let (mut parser, mut cursor) = (Parser::default(), Cursor::new(fixture));
+            let mut again = cursor.clone();
+            while let Ok(nalu) = Nalu::next(&mut cursor) {
+                let copy = Nalu::next(&mut again).expect("the same unit");
+                match nalu.header.type_ {
+                    NaluType::Sps => drop(parser.parse_sps(&nalu).expect("SPS")),
+                    NaluType::Pps => drop(parser.parse_pps(&nalu).expect("PPS")),
+                    NaluType::Slice | NaluType::SliceIdr => {
+                        cut += usize::from(nalu.size > SHORT_PREFIX);
+                        let whole = parser.parse_slice_header(nalu).expect("slice").header;
+                        let prefix = parse_slice(&parser, copy, SHORT_PREFIX).expect("slice from its prefix");
+                        assert_eq!(prefix.header, whole);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        assert!(cut > 0, "some slices are longer than the prefix");
+    }
+
+    #[test]
+    fn a_slice_header_that_never_ends_is_refused_after_max_slice_header_bytes() {
+        const HOSTILE_TAIL: usize = 16 << 20;
+        const QUICKLY: std::time::Duration = std::time::Duration::from_secs(2);
+        // A P slice (9B: first_mb_in_slice 0, slice_type 5, PPS 0) whose bits are 1 from there
+        // on: past the frame number and the order count, a list modification every 2 bits.
+        // Parsed whole, 16 MiB of it would ask for about 1 GiB.
+        let mut unit = key_frame_parts().0.to_vec();
+        unit.extend_from_slice(&[0, 0, 1, 0x41, 0x9b]);
+        unit.resize(unit.len() + HOSTILE_TAIL, 0xff);
+        let started = std::time::Instant::now();
+        let refused = Stream::default().picture(&unit).err();
+        assert_eq!(refused, Some(StreamError::Unsupported("slice header longer than MAX_SLICE_HEADER_BYTES")));
+        assert!(started.elapsed() < QUICKLY, "took {:?}", started.elapsed());
     }
 }
