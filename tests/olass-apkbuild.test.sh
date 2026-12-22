@@ -1,0 +1,65 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
+# The olass-client APKBUILD's licence file (_third_party), against a fake
+# vendor/ directory: no abuild, no cargo.
+. "$(dirname "$0")/testlib.sh"
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+d=$(test_tmpdir)
+v="$d/vendor"
+mkdir -p "$v/ironrdp-core-0.3.1" "$v/ironrdp-str-0.2.2" "$v/drm-fourcc-2.2.0" "$v/winscard-0.5.0" \
+    "$v/with-file-1.0.0" "$v/gpl-only-1.0.0"
+echo "MIT TEXT" > "$v/ironrdp-core-0.3.1/LICENSE-MIT"
+echo "APACHE TEXT" > "$v/ironrdp-core-0.3.1/LICENSE-APACHE"
+printf '[package]\nname = "ironrdp-str"\nauthors = [\n    "Devolutions Inc. <infos@devolutions.net>",\n]\nlicense = "MIT OR Apache-2.0"\n' \
+    > "$v/ironrdp-str-0.2.2/Cargo.toml"
+printf 'authors = ["Daniel Franklin <daniel@danielzfranklin.org>"]\nlicense = "MIT"\n' > "$v/drm-fourcc-2.2.0/Cargo.toml"
+printf 'authors = ["Devolutions Inc. <infos@devolutions.net>"]\nlicense = "MIT/Apache-2.0"\n' > "$v/winscard-0.5.0/Cargo.toml"
+printf 'license = "MIT"\n' > "$v/with-file-1.0.0/Cargo.toml"
+echo "OWN LICENCE" > "$v/with-file-1.0.0/LICENSE"
+printf 'license = "GPL-2.0-only"\n' > "$v/gpl-only-1.0.0/Cargo.toml"
+
+# third CRATE...: _third_party on those crates, then "rc=N" with its status; die as in abuild.
+third() {
+    printf '%s\n' "$@" | (
+        die() { echo "DIE: $*"; exit 1; }
+        . "$ROOT/stick/olass-client/APKBUILD"
+        srcdir=$d pkgver=9.9.9
+        _third_party || die "licence file failed"
+    ) 2>&1
+    echo "rc=$?"
+}
+
+out=$(third ironrdp-str-0.2.2)
+assert_contains "$out" 'authors = [' "declared authors kept"
+assert_contains "$out" '"Devolutions Inc. <infos@devolutions.net>",' "multi-line authors kept"
+assert_contains "$out" 'license = "MIT OR Apache-2.0"' "declared licence kept"
+assert_contains "$out" "---- MIT licence text (from ironrdp-core-0.3.1/LICENSE-MIT)
+MIT TEXT" "MIT text added from ironrdp-core"
+assert_contains "$out" "---- Apache-2.0 licence text (from ironrdp-core-0.3.1/LICENSE-APACHE)
+APACHE TEXT" "Apache text added from ironrdp-core"
+assert_contains "$out" "rc=0" "succeeds"
+
+out=$(third drm-fourcc-2.2.0)
+assert_contains "$out" "MIT TEXT" "MIT-only crate: MIT text"
+case $out in *"APACHE TEXT"*) _t_ko "MIT-only crate: no Apache text" ;; *) _t_ok ;; esac
+
+assert_contains "$(third winscard-0.5.0)" "MIT TEXT
+" "MIT/Apache-2.0 (old syntax): MIT text"
+assert_contains "$(third winscard-0.5.0)" "APACHE TEXT" "MIT/Apache-2.0 (old syntax): Apache text"
+
+out=$(third with-file-1.0.0)
+assert_contains "$out" "---- LICENSE
+OWN LICENCE" "a crate's own licence file is used"
+case $out in *"MIT TEXT"*) _t_ko "no standard text when the crate ships its own" ;; *) _t_ok ;; esac
+
+out=$(third ironrdp-str-0.2.2 gpl-only-1.0.0)
+assert_contains "$out" "DIE: crate gpl-only-1.0.0 ships no licence file and declares 'GPL-2.0-only'" "unknown licence stops"
+assert_contains "$out" "rc=1" "unknown licence: failure status"
+out=$(third missing-0.1.0)
+assert_contains "$out" "DIE: linked crate missing-0.1.0 not in vendor/" "missing crate stops"
+assert_contains "$out" "rc=1" "missing crate: failure status"
+
+# package() must not pipe _third_party: a die there would only end a subshell.
+assert_eq "" "$(grep -n '_third_party[^|]*|[^|]' "$ROOT/stick/olass-client/APKBUILD")" "_third_party not piped"
+test_done

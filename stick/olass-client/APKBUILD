@@ -47,7 +47,9 @@ package() {
 	install -Dm755 "$builddir/target/release/olass-client" "$pkgdir/usr/bin/olass-client"
 	_linked_crates > "$srcdir/linked-crates.txt"
 	[ -s "$srcdir/linked-crates.txt" ] || die "no linked crates found"
-	_third_party < "$srcdir/linked-crates.txt" | gzip -n -9 > "$srcdir/THIRD-PARTY.txt.gz"
+	# To a file first: in a pipeline, a die in _third_party would only end a subshell.
+	_third_party < "$srcdir/linked-crates.txt" > "$srcdir/THIRD-PARTY.txt" || die "licence file failed"
+	gzip -n -9 -f "$srcdir/THIRD-PARTY.txt" || die "gzip of the licence file failed"
 	install -Dm644 "$srcdir/THIRD-PARTY.txt.gz" "$pkgdir/usr/share/licenses/$pkgname/THIRD-PARTY.txt.gz"
 }
 
@@ -67,21 +69,47 @@ _linked_crates() {
 
 # The licence texts of the crates named on stdin (the binary links them in
 # statically), with a header per crate. A crate that ships no licence file
-# is listed with the licence and authors its Cargo.toml declares. About 2 MB
-# of text, hence gzip: the stick runs from RAM.
+# is listed with the licence and authors its Cargo.toml declares, followed
+# by the standard text of that licence. About 2 MB of text, hence gzip: the
+# stick runs from RAM. Run it as `_third_party || die`: set -e is off inside.
 _third_party() {
 	echo "olass-client $pkgver: licences of the Rust crates linked into it."
-	local d
+	local d f
 	while read -r d; do
 		[ -d "$srcdir/vendor/$d" ] || die "linked crate $d not in vendor/"
 		printf '\n==== %s ====\n' "$d"
 		find "$srcdir/vendor/$d" -maxdepth 1 -type f \( -iname 'licen[cs]e*' -o -iname 'copying*' \
-			-o -iname 'notice*' -o -iname 'unlicense*' -o -iname 'copyright*' \) | LC_ALL=C sort > "$srcdir/lic.list"
+			-o -iname 'notice*' -o -iname 'unlicense*' -o -iname 'copyright*' \) | LC_ALL=C sort > "$srcdir/lic.list" ||
+			die "cannot list the licence files of $d"
 		if [ -s "$srcdir/lic.list" ]; then
-			while read -r f; do printf -- '---- %s\n' "${f##*/}"; cat "$f"; echo; done < "$srcdir/lic.list"
+			while read -r f; do
+				printf -- '---- %s\n' "${f##*/}"; cat "$f" || die "cannot read $f"; echo
+			done < "$srcdir/lic.list"
 		else
 			echo "No licence file in this crate; its Cargo.toml declares:"
-			sed -n '/^license = /p; /^authors = \[.*\]/p; /^authors = \[[^]]*$/,/\]/p' "$srcdir/vendor/$d/Cargo.toml"
+			sed -n '/^license = /p; /^authors = \[.*\]/p; /^authors = \[[^]]*$/,/\]/p' "$srcdir/vendor/$d/Cargo.toml" ||
+				die "cannot read the Cargo.toml of $d"
+			_licence_text "$d"
 		fi
 	done
+}
+
+# The standard text of each licence crate $1 declares (MIT, Apache-2.0),
+# taken from ironrdp-core: every IronRDP crate ships the same two files, and
+# its MIT text names no copyright holder, so it holds for any MIT crate
+# (whose authors the header lists). Any other licence stops the build.
+_licence_text() {
+	local lic ref found=
+	lic=$(sed -n 's/^license = "\(.*\)"$/\1/p' "$srcdir/vendor/$1/Cargo.toml")
+	ref=$(find "$srcdir/vendor" -maxdepth 1 -type d -name 'ironrdp-core-*' | LC_ALL=C sort | head -n 1)
+	[ -n "$ref" ] || die "no ironrdp-core in vendor/ to take the licence texts from"
+	case $lic in *MIT*)
+		printf -- '---- MIT licence text (from %s/LICENSE-MIT)\n' "${ref##*/}"
+		cat "$ref/LICENSE-MIT" || die "cannot read $ref/LICENSE-MIT"; echo; found=1 ;;
+	esac
+	case $lic in *Apache-2.0*)
+		printf -- '---- Apache-2.0 licence text (from %s/LICENSE-APACHE)\n' "${ref##*/}"
+		cat "$ref/LICENSE-APACHE" || die "cannot read $ref/LICENSE-APACHE"; echo; found=1 ;;
+	esac
+	[ -n "$found" ] || die "crate $1 ships no licence file and declares '$lic': add its text"
 }
