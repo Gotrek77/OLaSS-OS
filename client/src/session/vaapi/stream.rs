@@ -23,8 +23,10 @@ pub const MAX_REFERENCE_FRAMES: usize = 16;
 /// Entries of a reference list (num_ref_idx_l0_active_minus1 is at most 31).
 pub const MAX_LIST_ENTRIES: usize = 32;
 /// Slices of one picture. A parsed slice takes about 1 KB while its NAL unit can be a few
-/// bytes: without a bound a 64 MiB message would ask for gigabytes. 256 is far above what
-/// screen encoders send (gnome-remote-desktop and x264 send one, OpenH264 a few per picture).
+/// bytes: without a bound a 64 MiB message would ask for gigabytes. With the header parsed
+/// from `MAX_SLICE_HEADER_BYTES` at most, a hostile slice still takes up to about 64 KiB, so
+/// one picture stays below about 16 MiB. 256 is far above what screen encoders send
+/// (gnome-remote-desktop and x264 send one, OpenH264 a few per picture).
 pub const MAX_SLICES: usize = 256;
 /// Bytes of a slice NAL unit the header parser sees. `cros-codecs` keeps every list
 /// modification and marking operation it reads, at 16 bytes each for as little as 2 bits of

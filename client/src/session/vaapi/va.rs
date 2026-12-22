@@ -264,10 +264,11 @@ fn slice_parameters(ids: &[va::VASurfaceID], picture: &Picture<'_>, slice: &Slic
     Ok(BufferType::SliceParameter(SliceParameter::H264(parameters)))
 }
 
-// SAFETY: `Va` owns its `Rc<Display>`, the `Rc<Context>` and the surfaces privately: no
-// method returns or lends them, `open` hands out the whole `Va` (moved, with every clone
-// inside it), and `decode` drops the `va::Picture` job (its `Rc<Context>` clone) before it
-// returns. Of the `Picture` it reads the parameter sets through `&` and keeps no `Rc` of them.
+// SAFETY: `Va` owns its `Rc<Display>`, the `Rc<Context>`, the surfaces and the `Config` (each
+// holding an `Rc<Display>` clone) privately: no method returns or lends them, `open` hands
+// out the whole `Va` (moved, with every clone inside it), and `decode` drops the `va::Picture`
+// job (its `Rc<Context>` clone) before it returns. Of the `Picture` it reads the parameter
+// sets through `&` and keeps no `Rc` of them.
 unsafe impl Backend for Va {
     fn decode(&mut self, picture: &Picture<'_>, out: &mut Yuv420Frame) -> Result<(), String> {
         if picture.new_sequence || self.sequence.is_none() {
