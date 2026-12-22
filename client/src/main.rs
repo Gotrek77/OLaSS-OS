@@ -28,11 +28,13 @@ use present::Screen;
 use std::path::PathBuf;
 
 const VERSION: &str = include_str!("../../VERSION");
-const USAGE: &str = "usage: olass-client --version | run [--conf PATH] [--record FILE] | test-pattern SECONDS | replay FILE WIDTH HEIGHT
+const USAGE: &str = "usage: olass-client --version | run [--conf PATH] [--record FILE] [--timing] | test-pattern SECONDS | replay FILE WIDTH HEIGHT
   --record FILE: record the graphics of the first connection attempt only (if it is refused, the
-  file stays empty; later reconnects are not recorded)";
+  file stays empty; later reconnects are not recorded)
+  --timing: write the decode and present time of every frame to stderr";
 /// Where sd-config copies sd.conf from the boot media.
 const DEFAULT_CONF: &str = "/etc/olass/sd.conf";
+const TIMING_FLAG: &str = "--timing";
 /// Largest screen side `replay` allocates for (the session accepts no more either).
 const MAX_REPLAY_SIDE: u32 = 8192;
 /// Red, green, blue, white.
@@ -43,7 +45,7 @@ fn main() {
     let code = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["--version"] => { println!("olass-client {}", VERSION.trim()); EXIT_OK }
         ["run", ..] => match run_args(&args[1..]) {
-            Some((conf, record)) => app::run(&conf, record.as_deref()),
+            Some((conf, record, timing)) => app::run(&conf, record.as_deref(), timing),
             None => { eprintln!("{USAGE}"); EXIT_USAGE }
         },
         ["test-pattern", secs] => match secs.parse() {
@@ -82,12 +84,15 @@ fn take_record_flag(args: &[String]) -> Option<(Option<PathBuf>, Vec<String>)> {
     Some((Some(file.into()), rest))
 }
 
-/// The config file and the recording file of `run [--conf PATH] [--record FILE]`.
-fn run_args(args: &[String]) -> Option<(PathBuf, Option<PathBuf>)> {
+/// The config file, the recording file and the timing switch of
+/// `run [--conf PATH] [--record FILE] [--timing]`.
+fn run_args(args: &[String]) -> Option<(PathBuf, Option<PathBuf>, bool)> {
     let (record, rest) = take_record_flag(args)?;
+    let timing = rest.iter().any(|a| a == TIMING_FLAG);
+    let rest: Vec<&String> = rest.iter().filter(|a| *a != TIMING_FLAG).collect();
     match &rest[..] {
-        [] => Some((DEFAULT_CONF.into(), record)),
-        [flag, conf] if flag == "--conf" => Some((conf.into(), record)),
+        [] => Some((DEFAULT_CONF.into(), record, timing)),
+        [flag, conf] if *flag == "--conf" => Some((conf.into(), record, timing)),
         _ => None,
     }
 }
@@ -151,9 +156,11 @@ mod tests {
     }
     #[test] fn run_arguments() {
         let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(run_args(&a(&[])), Some((DEFAULT_CONF.into(), None)));
-        assert_eq!(run_args(&a(&["--conf", "c", "--record", "r"])), Some(("c".into(), Some("r".into()))));
-        assert_eq!(run_args(&a(&["--record", "r"])), Some((DEFAULT_CONF.into(), Some("r".into()))));
+        assert_eq!(run_args(&a(&[])), Some((DEFAULT_CONF.into(), None, false)));
+        assert_eq!(run_args(&a(&["--conf", "c", "--record", "r"])), Some(("c".into(), Some("r".into()), false)));
+        assert_eq!(run_args(&a(&["--record", "r"])), Some((DEFAULT_CONF.into(), Some("r".into()), false)));
+        assert_eq!(run_args(&a(&["--timing", "--conf", "c"])), Some(("c".into(), None, true)));
+        assert_eq!(run_args(&a(&["--conf", "c", "--timing"])), Some(("c".into(), None, true)));
         assert_eq!(run_args(&a(&["--conf"])), None);
         assert_eq!(run_args(&a(&["--record"])), None);
         assert_eq!(run_args(&a(&["x"])), None);

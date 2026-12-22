@@ -18,6 +18,7 @@ use ironrdp::session::image::DecodedImage;
 use ironrdp::session::{ActiveStage, ActiveStageBuilder, ActiveStageOutput};
 use std::io::ErrorKind;
 use std::sync::mpsc::{SyncSender, sync_channel};
+use std::time::{Duration, Instant};
 
 /// Largest desktop side accepted from the server: the image is allocated from its numbers.
 const MAX_DESKTOP_SIDE: u16 = 8192;
@@ -36,6 +37,12 @@ struct Session<'a> {
     pending_reset: bool,
 }
 
+/// One line per presented frame for `run --timing` (spec §4.5): how long IronRDP took to decode
+/// the PDUs of the frame, and how long compositing, copying and the page flip took.
+fn timing_line(frame_id: u32, decode: Duration, present: Duration) -> String {
+    format!("olass-client: frame {frame_id} decode_us={} present_us={}", decode.as_micros(), present.as_micros())
+}
+
 /// Ok when the server ended the session (Closed); Err for everything else.
 pub fn run(
     result: ConnectionResult,
@@ -43,6 +50,7 @@ pub fn run(
     completed: &egfx::Completed,
     pipeline: &egfx::Pipeline,
     frames: &SyncSender<Frame>,
+    timing: bool,
 ) -> Result<(), SessionError> {
     // No read timeout while active: an idle desktop sends nothing. A vanished host is caught by
     // the keepalive and TCP_USER_TIMEOUT set in connect::tcp (about 11 s).
@@ -64,17 +72,28 @@ pub fn run(
     let mut session = Session {
         stage, image, factory: result.activation_factory, completed, pipeline, frames, pending_reset: false,
     };
+    let mut decoding = Duration::ZERO;
     loop {
         let (action, payload) = match framed.read_pdu() {
             Ok(pdu) => pdu,
             Err(e) if is_disconnect(e.kind()) => return Ok(()),
             Err(e) => return Err(io_error("read", &e)),
         };
+        let received = Instant::now();
         let outputs = session
             .stage
             .process(&mut session.image, action, &payload, framed.last_read_at())
             .map_err(|e| other("process", &e))?;
-        session.present()?;
+        let decoded = Instant::now();
+        // A frame may span several PDUs: their decoding adds up until it is presented.
+        decoding += decoded - received;
+        if let Some(frame_id) = session.present()? {
+            if timing {
+                // To stderr only: the system log costs a process per line.
+                eprintln!("{}", timing_line(frame_id, decoding, decoded.elapsed()));
+            }
+            decoding = Duration::ZERO;
+        }
         if session.pipeline.h264_broken() {
             log("olass-client: session: H.264 pictures keep failing to decode");
             return Err(SessionError::Decoder);
@@ -125,8 +144,9 @@ fn screen_gone() -> SessionError {
 
 impl Session<'_> {
     /// Send the damaged rectangles (EGFX output from the pipeline, anything else from the
-    /// stage); when a frame ended (or anything was painted), wait until the screen flipped it.
-    fn present(&mut self) -> Result<(), SessionError> {
+    /// stage); when a frame ended (or anything was painted), wait until the screen flipped it
+    /// and return its id.
+    fn present(&mut self) -> Result<Option<u32>, SessionError> {
         let done = self.pipeline.composite(&mut self.image).map_err(|e| other("composite", &e))?;
         let mut rects = done.regions;
         rects.extend(self.stage.take_damage_regions().iter().map(egfx::rect_of));
@@ -139,11 +159,12 @@ impl Session<'_> {
         let frame_id = match self.completed.take() {
             Some(id) => id,
             None if !rects.is_empty() => NO_FRAME,
-            None => return Ok(()),
+            None => return Ok(None),
         };
         let (done, flipped) = sync_channel(1);
         self.frames.send(Frame::End { frame_id, done }).map_err(|_| screen_gone())?;
-        flipped.recv().map_err(|_| screen_gone())
+        flipped.recv().map_err(|_| screen_gone())?;
+        Ok(Some(frame_id))
     }
 
     /// Act on IronRDP's outputs in order. Returns true when the server ended the session.
@@ -230,6 +251,12 @@ mod tests {
 
     const FULL: Rect = Rect { x: 0, y: 0, w: 4, h: 3 };
     const R: Rect = Rect { x: 1, y: 1, w: 1, h: 1 };
+
+    #[test]
+    fn timing_line_is_in_microseconds() {
+        let line = timing_line(7, Duration::from_micros(1500), Duration::from_millis(16));
+        assert_eq!(line, "olass-client: frame 7 decode_us=1500 present_us=16000");
+    }
 
     #[test]
     fn a_reset_alone_paints_nothing() {

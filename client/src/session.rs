@@ -79,6 +79,8 @@ fn io_error(context: &str, e: &std::io::Error) -> SessionError {
 pub struct Options {
     /// Offer H.264 (AVC420) to the host, if the decoder is there.
     pub avc: bool,
+    /// Write the time each frame spent in decoding and in presenting to stderr (spec §4.5).
+    pub timing: bool,
 }
 
 /// How a session went.
@@ -110,7 +112,7 @@ pub fn run(
         Err(e) => (Err(e), Duration::ZERO),
         Ok((result, mut framed)) => {
             let started = Instant::now();
-            let outcome = active::run(result, &mut framed, &completed, &pipeline, &frames);
+            let outcome = active::run(result, &mut framed, &completed, &pipeline, &frames, options.timing);
             // Only for a session that became active: a failed attempt has nothing to report,
             // and test-vm.sh reads the last of these lines to tell H.264 from RemoteFX.
             log(&format!("olass-client: session: {}", pipeline.summary()));

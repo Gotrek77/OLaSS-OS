@@ -30,7 +30,7 @@ const IDLE_SLEEP_SECS: u64 = 3600;
 /// `olass-client run`: own the screen and keep the session going. Returns only on a startup
 /// failure: EXIT_NO_KMS when there is no usable screen (no DRM/KMS, no font, or the first paint
 /// failed: sd-session falls back to FreeRDP for this boot), EXIT_ERROR otherwise.
-pub fn run(conf: &Path, record: Option<&Path>) -> i32 {
+pub fn run(conf: &Path, record: Option<&Path>, timing: bool) -> i32 {
     install_panic_hook();
     let mut screen = match KmsScreen::open() {
         Ok(s) => s,
@@ -50,7 +50,7 @@ pub fn run(conf: &Path, record: Option<&Path>) -> i32 {
     };
     match config::load(conf) {
         Ok(cfg) => {
-            let mut env = RealEnv { cfg: &cfg, screen: &mut screen, painter, messages, recorder, options: session::Options { avc: true } };
+            let mut env = RealEnv { cfg: &cfg, screen: &mut screen, painter, messages, recorder, options: session::Options { avc: true, timing } };
             run_loop(&mut env, &cfg, None);
             EXIT_OK
         }
