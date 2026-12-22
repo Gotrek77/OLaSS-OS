@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! The real screen: DRM/KMS through libseat (seatd on the stick), two XRGB8888 dumb buffers
-//! and page flips. No runtime value is unwrapped: every DRM or seat failure is an error.
+//! and page flips. Drawing goes to a shadow frame in RAM (see shadow.rs): the CPU never reads
+//! the dumb buffers, which are slow to read on many GPUs. No runtime value is unwrapped: every DRM or seat failure is an error.
 
 use super::cursor::Shape;
-use super::{copy_rect, rows, Rect, Screen};
+use super::shadow::Shadow;
+use super::{rows, Rect, Screen};
 use drm::buffer::DrmFourcc;
 use drm::{Device as _, DriverCapability};
 use drm::control::dumbbuffer::{DumbBuffer, DumbMapping};
@@ -74,6 +76,8 @@ pub struct KmsScreen {
     bufs: [DumbBuffer; 2],
     fbs: [framebuffer::Handle; 2],
     front: usize,
+    /// What back() hands out; one more frame of RAM (4 MiB at 1280x800).
+    shadow: Shadow,
     w: u32,
     h: u32,
     /// Pixels per row: the dumb buffer pitch / 4, padded by most real drivers.
@@ -100,7 +104,8 @@ impl KmsScreen {
                 };
                 let cursor_size = (side(DriverCapability::CursorWidth), side(DriverCapability::CursorHeight));
                 Ok(KmsScreen {
-                    cursor: None, cursor_size, maps, bufs, fbs, front: 0, w, h, stride, out, saved, card,
+                    cursor: None, cursor_size, maps, bufs, fbs, front: 0, shadow: Shadow::new(w, h, stride),
+                    w, h, stride, out, saved, card,
                     device: Some(device), active, seat,
                 })
             }
@@ -281,19 +286,16 @@ impl Screen for KmsScreen {
     fn size(&self) -> (u32, u32) { (self.w, self.h) }
     fn stride(&self) -> u32 { self.stride }
 
-    fn back(&mut self) -> &mut [u32] {
-        let n = self.stride as usize * self.h as usize;
-        pixels(&mut self.maps[1 - self.front], n)
-    }
+    /// The shadow frame: after a flip it holds what is shown, as the trait asks of back().
+    fn back(&mut self) -> &mut [u32] { self.shadow.pixels() }
 
+    /// Writes into the hidden dumb buffer what it lacks of the shadow (this frame's and the
+    /// previous frame's damage, everything the first time), then shows it.
     fn flip(&mut self, damage: &[Rect]) -> io::Result<()> {
-        self.page_flip()?;
         let n = self.stride as usize * self.h as usize;
-        let [a, b] = &mut self.maps;
-        let (front, back) = if self.front == 0 { (a, b) } else { (b, a) };
-        let (front, back) = (pixels(front, n), pixels(back, n));
-        for &r in damage { copy_rect(front, back, self.w, self.stride, r); }
-        Ok(())
+        let back = 1 - self.front;
+        self.shadow.write_to(back, pixels(&mut self.maps[back], n), damage);
+        self.page_flip()
     }
 
     fn cursor_size(&self) -> Option<(u32, u32)> { Some(self.cursor_size) }

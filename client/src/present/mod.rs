@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! The screen as two full-size XRGB8888 buffers: draw in the back one, flip, copy only the
-//! damaged rectangles forward. kms.rs is the real screen; MemScreen is for tests and replay.
+//! damaged rectangles forward. kms.rs is the real screen (drawing in a shadow frame, shadow.rs);
+//! MemScreen is for tests and replay.
 //! Rectangles and pixels may come from the network: out-of-range input is clipped or ignored,
 //! never a panic (the release profile uses panic = "abort").
 
 pub mod cursor;
 pub mod kms;
+mod shadow;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rect { pub x: u32, pub y: u32, pub w: u32, pub h: u32 }
@@ -18,8 +20,9 @@ pub trait Screen {
     /// The hidden buffer, XRGB8888, row-major, stride() pixels per row, size().1 rows. Only
     /// the first size().0 pixels of each row are visible.
     fn back(&mut self) -> &mut [u32];
-    /// Show the back buffer, then copy `damage` into the new back buffer. After an error
-    /// the screen is in an unknown state and must not be used again.
+    /// Show the back buffer; `damage` is what changed since the last flip. Afterwards back()
+    /// holds what is shown (MemScreen copies `damage` forward, KmsScreen draws in a shadow
+    /// frame). After an error the screen is in an unknown state and must not be used again.
     fn flip(&mut self, damage: &[Rect]) -> std::io::Result<()>;
     /// Largest shape the hardware cursor plane takes; `None` without one.
     fn cursor_size(&self) -> Option<(u32, u32)> { None }
