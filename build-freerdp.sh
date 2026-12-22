@@ -13,7 +13,8 @@
 #
 # olass-client (client/, Rust) is packaged with stick/olass-client/APKBUILD
 # from client/ and VERSION as committed (git archive HEAD; a tree with
-# uncommitted changes there is refused, so that what is built is what the
+# uncommitted changes there or in stick/olass-client/ is refused, and so is
+# a tree that is not a git checkout, so that what is built is what the
 # version names). The job vendors its crates (build/repo/
 # olass-client-vendor.tar.gz and its .sha256, the crates' source, to publish
 # with the release) and lists them (build/repo/olass-client-crates.txt, for
@@ -47,25 +48,23 @@ done
 cp "$ROOT_DIR/stick/freerdp/APKBUILD.sed" "$in/freerdp/"
 cp "$KEY_DIR/sd-repo.rsa" "$KEY_DIR/sd-repo.rsa.pub" "$in/"
 # olass-client's source tarball: the committed client/ and VERSION (no
-# local recordings, no build output). Without git (an unpacked source
-# archive) the files on disk are taken instead, client/target excepted.
+# local recordings, no build output), with the committed APKBUILD. Only
+# from a git checkout: packing the files on disk would take untracked ones
+# (a recording) without any check.
+git -C "$ROOT_DIR" rev-parse --git-dir >/dev/null 2>&1 ||
+    die "olass-client is packaged from a git checkout only, and $ROOT_DIR is not one"
+git -C "$ROOT_DIR" diff --quiet HEAD -- client VERSION stick/olass-client ||
+    die "client/, VERSION or stick/olass-client/ has uncommitted changes: commit them first, the package must match the version"
 ver=$(cat "$ROOT_DIR/VERSION")
 mkdir -p "$in/olass-client"
 sed "s/^pkgver=0 .*/pkgver=$ver/" "$ROOT_DIR/stick/olass-client/APKBUILD" > "$in/olass-client/APKBUILD"
 grep -qx "pkgver=$ver" "$in/olass-client/APKBUILD" || die "pkgver not set in the olass-client APKBUILD"
 cp "$ROOT_DIR/stick/olass-client/vendor.sh" "$in/olass-client/"
-src_tar="$in/olass-client/olass-client-$ver.tar.gz"
-if command -v git >/dev/null && git -C "$ROOT_DIR" rev-parse --git-dir >/dev/null 2>&1; then
-    git -C "$ROOT_DIR" diff --quiet HEAD -- client VERSION ||
-        die "client/ or VERSION has uncommitted changes: commit them first, the package must match the version"
-    git -C "$ROOT_DIR" archive --format=tar --prefix="olass-client-$ver/" HEAD client VERSION | gzip -n > "$src_tar" ||
-        die "olass-client source tarball failed"
-else
-    log "no git checkout: olass-client is packaged from the files on disk"
-    tar -C "$ROOT_DIR" --exclude=client/target --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
-        --transform "s,^,olass-client-$ver/," -cf - client VERSION | gzip -n > "$src_tar" ||
-        die "olass-client source tarball failed"
-fi
+src_tar="$in/olass-client/olass-client-$ver.tar"
+# To a file first: in a pipeline, a failing git archive would go unnoticed.
+git -C "$ROOT_DIR" archive --format=tar --prefix="olass-client-$ver/" -o "$src_tar" HEAD client VERSION ||
+    die "olass-client source tarball failed"
+gzip -n -f "$src_tar" || die "olass-client source tarball compression failed"
 rm -f "$BUILD_DIR/freerdp-out.img"
 builder_run "$ROOT_DIR/stick/jobs/build-freerdp.job" "$BUILD_DIR/freerdp-out.img" 8G "$VM_MEM_MB" "$VM_TIMEOUT_S" ||
     die "package build failed, see $BUILD_DIR/build-freerdp.log"
