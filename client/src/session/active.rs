@@ -19,7 +19,7 @@ use ironrdp::graphics::pointer::DecodedPointer;
 use ironrdp::session::image::DecodedImage;
 use ironrdp::session::{ActiveStage, ActiveStageBuilder, ActiveStageOutput};
 use std::io::ErrorKind;
-use std::sync::mpsc::{SyncSender, sync_channel};
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::time::{Duration, Instant};
 
 /// Largest desktop side accepted from the server: the image is allocated from its numbers.
@@ -37,6 +37,9 @@ struct Session<'a> {
     frames: &'a SyncSender<Frame>,
     /// A reset cleared the image and nothing was painted since: see `after_reset`.
     pending_reset: bool,
+    /// The flip of the last frame sent to the screen, not yet waited for: the next frame is
+    /// decoded while the screen waits for vblank, and the screen is never more than one frame behind.
+    pending_flip: Option<Receiver<()>>,
 }
 
 /// One line per presented frame for `run --timing` (spec §4.5): how long IronRDP took to decode
@@ -72,7 +75,7 @@ pub fn run(
     .build();
     let image = new_image(size.width, size.height)?;
     let mut session = Session {
-        stage, image, factory: result.activation_factory, completed, pipeline, frames, pending_reset: false,
+        stage, image, factory: result.activation_factory, completed, pipeline, frames, pending_reset: false, pending_flip: None,
     };
     let mut decoding = Duration::ZERO;
     loop {
@@ -164,8 +167,8 @@ fn screen_gone() -> SessionError {
 
 impl Session<'_> {
     /// Send the damaged rectangles (EGFX output from the pipeline, anything else from the
-    /// stage); when a frame ended (or anything was painted), wait until the screen flipped it
-    /// and return its id.
+    /// stage); when a frame ended (or anything was painted), wait until the screen flipped the
+    /// previous one and return its id: the server is acknowledged while this frame waits for vblank.
     fn present(&mut self) -> Result<Option<u32>, SessionError> {
         let done = self.pipeline.composite(&mut self.image).map_err(|e| other("composite", &e))?;
         let mut rects = done.regions;
@@ -181,9 +184,12 @@ impl Session<'_> {
             None if !rects.is_empty() => NO_FRAME,
             None => return Ok(None),
         };
+        if let Some(previous) = self.pending_flip.take() {
+            previous.recv().map_err(|_| screen_gone())?;
+        }
         let (done, flipped) = sync_channel(1);
         self.frames.send(Frame::End { frame_id, done }).map_err(|_| screen_gone())?;
-        flipped.recv().map_err(|_| screen_gone())?;
+        self.pending_flip = Some(flipped);
         Ok(Some(frame_id))
     }
 

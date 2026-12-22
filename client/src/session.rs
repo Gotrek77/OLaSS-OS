@@ -30,8 +30,9 @@ pub enum Frame {
     Rgba { rect: Rect, data: Vec<u8> },
     /// The host changed its pointer (shape, position, hidden).
     Cursor(CursorUpdate),
-    /// The rectangles sent so far form a frame: flip, then send `done`. The server gets the
-    /// frame acknowledgement only after `done`, which is what paces it to the screen.
+    /// The rectangles sent so far form a frame: flip, then send `done`. The session waits for
+    /// `done` before it sends the next `End`, which paces the server to the screen with at
+    /// most one frame waiting for its flip.
     End { frame_id: u32, done: SyncSender<()> },
 }
 
