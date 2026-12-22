@@ -153,6 +153,10 @@ fn check_sequence(sps: &Sps) -> Result<(), StreamError> {
     if sps.chroma_format_idc != 1 || sps.bit_depth_luma_minus8 != 0 || sps.bit_depth_chroma_minus8 != 0 {
         return Err(StreamError::Unsupported("not 4:2:0 with 8 bits per sample"));
     }
+    // Missing frame numbers would need placeholder references (8.2.5.2), not kept here.
+    if sps.gaps_in_frame_num_value_allowed_flag {
+        return Err(StreamError::Unsupported("gaps in frame_num"));
+    }
     if sps.width() == 0 || sps.height() == 0 || sps.width() > MAX_CODED_SIDE || sps.height() > MAX_CODED_SIDE {
         return Err(StreamError::Unsupported("picture size out of range"));
     }
@@ -691,5 +695,12 @@ pub(crate) mod tests {
         let empty = Err(StreamError::Unsupported("nothing left visible after cropping"));
         assert_eq!(crop(0, 32, 0, 0), empty, "the whole width");
         assert_eq!(crop(0, 0, 0, 32), empty, "the whole height");
+    }
+
+    #[test]
+    fn gaps_in_frame_num_are_outside_the_subset() {
+        let mut sps = sequence_64x64();
+        sps.gaps_in_frame_num_value_allowed_flag = true;
+        assert_eq!(check_sequence(&sps), Err(StreamError::Unsupported("gaps in frame_num")));
     }
 }
