@@ -36,4 +36,18 @@ assert_eq "/usr/bin/olass-client run --conf /etc/olass/sd.conf" \
     "$(tv_parse_args --client olass; echo "$RDP_CMD")" "olass-client command line"
 assert_eq "olass-client" "$(tv_parse_args --client olass; echo "$MEASURE_PROCS")" "olass measures its own process"
 assert_eq "xfreerdp3 Xwayland cage foot" "$(tv_parse_args; echo "$MEASURE_PROCS")" "FreeRDP measures the cage session"
+
+# sd-measure's lines in the serial output: every client's process name passes, noise does not.
+serial='sd-measure 60 xfreerdp3 Xwayland cage foot
+xfreerdp3 cpu_pct=12 rss_kb=81234
+Xwayland cpu_pct=3 rss_kb=40000
+olass-client cpu_pct=7 rss_kb=20000
+cage absent
+foot absent here
+~ # '
+assert_eq "MEASURE xfreerdp3 cpu_pct=12 rss_kb=81234
+MEASURE Xwayland cpu_pct=3 rss_kb=40000
+MEASURE olass-client cpu_pct=7 rss_kb=20000
+MEASURE cage absent" "$(printf '%s\n' "$serial" | measure_lines)" "measure lines kept, command echo and prompt dropped"
+assert_eq "" "$(printf 'sd-measure 60 olass-client\n~ # \n' | measure_lines)" "no result lines: empty, no error"
 test_done

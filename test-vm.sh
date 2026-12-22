@@ -48,6 +48,9 @@ tv_parse_args() {
         *) die "--client must be freerdp or olass" ;;
     esac
 }
+# The result lines of sd-measure in the serial output on stdin, as MEASURE lines: names may hold
+# digits and dashes (xfreerdp3, olass-client). The echoed command and the prompt do not match.
+measure_lines() { grep -E '^[A-Za-z0-9_-]+ (cpu_pct=|absent$)' | sed 's/^/MEASURE /' || true; }
 [ "${TV_LIB:-0}" = 1 ] && return 0
 require_tools qemu-system-x86_64 socat mcopy mtype gdbus od
 require_kvm
@@ -181,7 +184,9 @@ fi
 # Runs on the idle desktop, after the checks, so the reconnect noise is over.
 if [ -n "$MEASURE" ]; then
     vmsh 3 '' >/dev/null
-    vmsh $((MEASURE + 5)) "sd-measure $MEASURE $MEASURE_PROCS" | grep -E '^[A-Za-z]+ (cpu_pct|absent)' | sed 's/^/MEASURE /' || true
+    measured=$(vmsh $((MEASURE + 5)) "sd-measure $MEASURE $MEASURE_PROCS" | measure_lines)
+    [ -z "$measured" ] || printf '%s\n' "$measured"
+    check "$RDP_PROC measured while running" 'printf "%s\n" "$measured" | grep -q "^MEASURE $RDP_PROC cpu_pct="'
 fi
 echo "Screenshots: $BUILD_DIR/vmtest-$RUN-*.png (connected/reconnected = desktop, reconnecting = status text)"
 if [ "$KEEP" = 1 ]; then
