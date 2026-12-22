@@ -22,6 +22,10 @@ pub const MAX_CODED_SIDE: u32 = 4096;
 pub const MAX_REFERENCE_FRAMES: usize = 16;
 /// Entries of a reference list (num_ref_idx_l0_active_minus1 is at most 31).
 pub const MAX_LIST_ENTRIES: usize = 32;
+/// Slices of one picture. A parsed slice takes about 1 KB while its NAL unit can be a few
+/// bytes: without a bound a 64 MiB message would ask for gigabytes. 256 is far above what
+/// screen encoders send (gnome-remote-desktop and x264 send one, OpenH264 a few per picture).
+pub const MAX_SLICES: usize = 256;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum StreamError {
@@ -228,11 +232,29 @@ fn slice_list(header: &SliceHeader, refs: &[RefPic], frame_num: u16, max_frame_n
         return Ok(Vec::new());
     }
     let changes: Vec<(u8, u32)> = if header.ref_pic_list_modification_flag_l0 {
-        header.ref_pic_list_modification_l0.iter().map(|c| (c.modification_of_pic_nums_idc, c.abs_diff_pic_num_minus1)).collect()
+        // One change more than the longest list: `reorder` refuses it without copying the rest.
+        let changes = header.ref_pic_list_modification_l0.iter().take(MAX_LIST_ENTRIES + 1);
+        changes.map(|c| (c.modification_of_pic_nums_idc, c.abs_diff_pic_num_minus1)).collect()
     } else {
         Vec::new()
     };
     reorder(refs, &changes, usize::from(header.num_ref_idx_l0_active_minus1) + 1, frame_num, max_frame_num)
+}
+
+/// The first slice, once every slice is seen to belong to the same picture as it.
+fn one_picture<'s, 'a>(slices: &'s [Slice<'a>]) -> Result<&'s Slice<'a>, StreamError> {
+    let first = slices.first().ok_or_else(|| StreamError::Invalid("access unit without a slice".into()))?;
+    let (nalu, header) = (&first.nalu.header, &first.header);
+    let other_picture = |s: &Slice<'_>| {
+        s.header.frame_num != header.frame_num
+            || s.header.pic_parameter_set_id != header.pic_parameter_set_id
+            || s.nalu.header.idr_pic_flag != nalu.idr_pic_flag
+            || (s.nalu.header.ref_idc != 0) != (nalu.ref_idc != 0)
+    };
+    if slices.iter().any(other_picture) {
+        return Err(StreamError::Unsupported("more than one picture in an access unit"));
+    }
+    Ok(first)
 }
 
 impl Stream {
@@ -246,14 +268,10 @@ impl Stream {
     /// hardware accepted the picture. After an error the stream must be given up or `reset`.
     pub fn picture<'a>(&mut self, annex_b: &'a [u8]) -> Result<Picture<'a>, StreamError> {
         let slices = self.slices(annex_b)?;
-        let first = slices.first().ok_or_else(|| StreamError::Invalid("access unit without a slice".into()))?;
+        let first = one_picture(&slices)?;
         let idr = first.nalu.header.idr_pic_flag;
         let is_reference = first.nalu.header.ref_idc != 0;
-        let pps_id = first.header.pic_parameter_set_id;
-        let frame_num = first.header.frame_num;
-        if slices.iter().any(|s| s.header.frame_num != frame_num || s.header.pic_parameter_set_id != pps_id) {
-            return Err(StreamError::Unsupported("more than one picture in an access unit"));
-        }
+        let (pps_id, frame_num) = (first.header.pic_parameter_set_id, first.header.frame_num);
         let pps = Rc::clone(self.parser.get_pps(pps_id).ok_or_else(|| StreamError::Invalid("slice without its PPS".into()))?);
         let sps = Rc::clone(&pps.sps);
         check_sequence(&sps)?;
@@ -300,6 +318,9 @@ impl Stream {
                     self.parser.parse_pps(&nalu).map_err(StreamError::Invalid)?;
                 }
                 NaluType::Slice | NaluType::SliceIdr => {
+                    if slices.len() == MAX_SLICES {
+                        return Err(StreamError::Unsupported("too many slices in a picture"));
+                    }
                     slices.push(self.parser.parse_slice_header(nalu).map_err(StreamError::Invalid)?);
                 }
                 NaluType::SliceDpa | NaluType::SliceDpb | NaluType::SliceDpc => {
@@ -513,6 +534,47 @@ pub(crate) mod tests {
         let sps = SpsBuilder::new().pic_order_cnt_type(1).build();
         let header = SliceHeaderBuilder::new(&PpsBuilder::new(Rc::clone(&sps)).build()).build();
         assert_eq!(OrderCount::default().next(&sps, &header, true, true), Err(StreamError::Unsupported("picture order count type 1")));
+    }
+
+    /// The key frame of `HIGH_64X64` split at its slice: the parameter sets, and the slice NAL
+    /// unit with its start code (00 00 01 65).
+    fn key_frame_parts() -> (&'static [u8], &'static [u8]) {
+        let unit = access_units(HIGH_64X64)[0];
+        let at = unit.windows(4).position(|w| w == [0, 0, 1, 0x65]).expect("the IDR slice");
+        unit.split_at(at)
+    }
+
+    fn key_frame_with_slices(slices: &[&[u8]]) -> Vec<u8> {
+        let (headers, _) = key_frame_parts();
+        let mut unit = headers.to_vec();
+        slices.iter().for_each(|s| unit.extend_from_slice(s));
+        unit
+    }
+
+    #[test]
+    fn a_picture_may_have_up_to_max_slices_and_no_more() {
+        let (_, slice) = key_frame_parts();
+        let most = key_frame_with_slices(&vec![slice; MAX_SLICES]);
+        assert!(Stream::default().picture(&most).is_ok());
+        let too_many = key_frame_with_slices(&vec![slice; MAX_SLICES + 1]);
+        assert_eq!(Stream::default().picture(&too_many).err(), Some(StreamError::Unsupported("too many slices in a picture")));
+    }
+
+    #[test]
+    fn the_slices_of_a_picture_agree_on_idr_and_reference() {
+        let expected = Some(StreamError::Unsupported("more than one picture in an access unit"));
+        // The key frame's slice again with nal_ref_idc 0 (NAL header 0x65 → 0x05).
+        let (_, slice) = key_frame_parts();
+        let mut not_reference = slice.to_vec();
+        not_reference[3] = 0x05;
+        assert_eq!(Stream::default().picture(&key_frame_with_slices(&[slice, &not_reference])).err(), expected);
+        // An IDR slice next to a non-IDR one: flipping the NAL type shifts the bits of the
+        // header (idr_pic_id), so the flag is changed on the parsed slice.
+        let unit = key_frame_with_slices(&[slice, slice]);
+        let mut slices = Stream::default().slices(&unit).expect("two slices");
+        assert!(one_picture(&slices).is_ok());
+        slices[1].nalu.header.idr_pic_flag = false;
+        assert_eq!(one_picture(&slices).err(), expected);
     }
 
     #[test]
