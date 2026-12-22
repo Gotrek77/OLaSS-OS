@@ -61,4 +61,12 @@ assert_eq "" "$(log olass.log)" "SD_CLIENT=freerdp: olass-client not started"
 
 run "quiet sd.debug" "" 3
 assert_contains "$(log cage.log)" " -s --" "sd.debug: VT switching allowed"
+
+# The Debug boot's console (Ctrl+Alt+F1) exists only with cage: FreeRDP even with SD_CLIENT=olass.
+run "quiet sd.debug" SD_CLIENT=olass 3
+assert_eq "" "$(log olass.log)" "sd.debug: olass-client not started"
+assert_contains "$(log cage.log)" " -s --" "sd.debug with SD_CLIENT=olass: cage with VT switching"
+# test-vm.sh needs the Debug boot (its serial shell) and olass-client: sd.olass asks for both.
+run "quiet sd.debug sd.olass" SD_CLIENT=olass 3
+assert_eq "run --conf $d/sd.conf" "$(log olass.log)" "sd.debug sd.olass: olass-client started"
 test_done

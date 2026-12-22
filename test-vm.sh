@@ -77,9 +77,12 @@ cp "$BUILD_DIR/olass-os.img" "$IMG"
 mcopy -o -i "$IMG@@1M" "$TCONF" ::sd.conf
 rm -f "$TCONF"   # holds the RDP password
 # Boot the Debug entry: only there does the serial console get the root
-# shell vmsh needs. The kiosk itself runs the same as on a normal boot.
+# shell vmsh needs. sd.olass keeps olass-client there (sd-session would
+# otherwise give the Debug boot to cage); the kiosk runs as on a normal boot.
 SCFG="$BUILD_DIR/vmtest.syslinux.cfg"
-mtype -i "$IMG@@1M" ::boot/syslinux/syslinux.cfg | sed 's/^DEFAULT .*/DEFAULT debug/' > "$SCFG"
+mtype -i "$IMG@@1M" ::boot/syslinux/syslinux.cfg |
+    sed -e 's/^DEFAULT .*/DEFAULT debug/' -e '/APPEND.* sd\.debug/s/$/ sd.olass/' > "$SCFG"
+grep -q 'APPEND.* sd\.debug sd\.olass' "$SCFG" || die "no Debug entry to add sd.olass to in syslinux.cfg"
 mcopy -o -i "$IMG@@1M" "$SCFG" ::boot/syslinux/syslinux.cfg
 rm -f "$SCFG"
 state() { gdbus call --session --dest org.gnome.Mutter.DisplayConfig --object-path /org/gnome/Mutter/DisplayConfig \

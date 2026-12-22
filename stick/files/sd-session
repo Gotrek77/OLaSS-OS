@@ -27,10 +27,14 @@ grep -qw sd.safe "$CMDLINE" && export WLR_RENDERER=pixman
 # Debug boot we allow it, so Ctrl+Alt+F1 reaches the root console on tty1.
 vt=; grep -qw sd.debug "$CMDLINE" && vt=-s
 # olass-client owns the screen itself (no cage): only when sd.conf asks for it, it is installed,
-# and not in safe mode. It is restarted if it dies. "No usable screen" (3), or failing quickly
+# not in safe mode, and not on the Debug boot, whose console only cage lets through (test-vm.sh
+# adds sd.olass to that boot to test olass-client over its serial shell). It is restarted if it dies. "No usable screen" (3), or failing quickly
 # MAX_QUICK_EXITS times in a row (a crash loop, 126/127), falls back to the FreeRDP session below
 # for this boot.
-if [ -x "$OLASS" ] && ! grep -qw sd.safe "$CMDLINE" &&
+olass_boot=1
+grep -qw sd.safe "$CMDLINE" && olass_boot=0
+grep -qw sd.debug "$CMDLINE" && ! grep -qw sd.olass "$CMDLINE" && olass_boot=0
+if [ -x "$OLASS" ] && [ "$olass_boot" = 1 ] &&
     [ "$(sed -n 's/^SD_CLIENT=//p' "$CONF" 2>/dev/null | tail -n 1)" = olass ]; then
     quick=0
     while :; do
