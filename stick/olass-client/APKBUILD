@@ -41,7 +41,9 @@ prepare() {
 build() {
 	cd "$builddir/client"
 	# A fresh CARGO_HOME: nothing but the vendor directory to build from.
-	CARGO_HOME="$srcdir/cargo-home" cargo build --release --locked --offline --target-dir "$builddir/target"
+	# abuild exports CARGO_PROFILE_RELEASE_OPT_LEVEL=s (size); the decoder needs speed: on a
+	# Core 2 Duo it is the bottleneck of a video session.
+	CARGO_PROFILE_RELEASE_OPT_LEVEL=3 CARGO_HOME="$srcdir/cargo-home" cargo build --release --locked --offline --target-dir "$builddir/target"
 }
 
 check() {
