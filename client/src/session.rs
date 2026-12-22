@@ -3,7 +3,8 @@
 //! The RDP session with gnome-remote-desktop, on IronRDP: TCP, TLS with the certificate pin,
 //! CredSSP, then the EGFX graphics pipeline: H.264 (AVC420) decoded by VA-API or OpenH264 when
 //! `Options::avc` asks for it, RemoteFX progressive otherwise. Decoded RGBA rectangles go to
-//! the screen thread; a frame is acknowledged to the server only after the screen flipped it.
+//! the screen thread; a frame is acknowledged to the server once it is drawn and queued for its
+//! flip, and the session waits for that flip before it reads the next PDU.
 
 mod active;
 mod connect;
@@ -31,8 +32,8 @@ pub enum Frame {
     /// The host changed its pointer (shape, position, hidden).
     Cursor(CursorUpdate),
     /// The rectangles sent so far form a frame: flip, then send `done`. The session waits for
-    /// `done` before it sends the next `End`, which paces the server to the screen with at
-    /// most one frame waiting for its flip.
+    /// `done` before it reads the next PDU, which paces the server to the screen with at most
+    /// one frame waiting for its flip.
     End { frame_id: u32, done: SyncSender<()> },
 }
 

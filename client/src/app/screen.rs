@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! The screen side of a session, on the main thread (spec §4): draw the decoded rectangles into
 //! the back buffer, flip when the session says a frame ended, and say so: the session waits for
-//! that before it ends the next frame.
+//! that before it reads the next PDU.
 
 use crate::present::cursor::{Cursor, CursorUpdate};
 use crate::present::{Rect, Screen, blit_rgba};

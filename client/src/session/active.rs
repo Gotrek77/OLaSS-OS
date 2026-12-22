@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! The active stage: read PDUs, let IronRDP decode and composite them into the session image,
 //! hand the damaged rectangles to the screen, and write IronRDP's replies (the EGFX frame
-//! acknowledgements among them) only after the screen flipped the frame.
+//! acknowledgements among them) once the frame is drawn and queued for its flip; the flip is
+//! waited for before the next PDU is read.
 
 use super::connect::Framed;
 use super::{Frame, SessionError, connector_error, egfx, io_error};
@@ -37,13 +38,14 @@ struct Session<'a> {
     frames: &'a SyncSender<Frame>,
     /// A reset cleared the image and nothing was painted since: see `after_reset`.
     pending_reset: bool,
-    /// The flip of the last frame sent to the screen, not yet waited for: the next frame is
-    /// decoded while the screen waits for vblank, and the screen is never more than one frame behind.
+    /// The flip of the frame just sent to the screen: its acknowledgement goes out while the
+    /// screen waits for vblank, and it is waited for before the next PDU is read.
     pending_flip: Option<Receiver<()>>,
 }
 
 /// One line per presented frame for `run --timing` (spec §4.5): how long IronRDP took to decode
-/// the PDUs of the frame, and how long compositing, copying and the page flip took.
+/// the PDUs of the frame, and how long compositing, copying and queueing it for the screen took
+/// (its page flip is not included: it is waited for after the acknowledgement).
 fn timing_line(frame_id: u32, decode: Duration, present: Duration) -> String {
     format!("olass-client: frame {frame_id} decode_us={} present_us={}", decode.as_micros(), present.as_micros())
 }
@@ -106,6 +108,9 @@ pub fn run(
         if session.reply(framed, outputs)? {
             return Ok(());
         }
+        // Here, not before the next frame: a failed flip must end the session even when an idle
+        // server sends nothing more.
+        wait_flip(session.pending_flip.take())?;
     }
 }
 
@@ -160,6 +165,14 @@ fn other(context: &str, e: &dyn std::fmt::Display) -> SessionError {
     SessionError::Other
 }
 
+/// Wait until the screen flipped the frame, if one is pending; Err when the screen dropped it.
+fn wait_flip(flip: Option<Receiver<()>>) -> Result<(), SessionError> {
+    match flip {
+        Some(flipped) => flipped.recv().map_err(|_| screen_gone()),
+        None => Ok(()),
+    }
+}
+
 fn screen_gone() -> SessionError {
     log("olass-client: session: the screen thread is gone");
     SessionError::Other
@@ -167,8 +180,8 @@ fn screen_gone() -> SessionError {
 
 impl Session<'_> {
     /// Send the damaged rectangles (EGFX output from the pipeline, anything else from the
-    /// stage); when a frame ended (or anything was painted), wait until the screen flipped the
-    /// previous one and return its id: the server is acknowledged while this frame waits for vblank.
+    /// stage); when a frame ended (or anything was painted), queue its flip in `pending_flip`
+    /// and return its id: the server is acknowledged while the frame waits for vblank.
     fn present(&mut self) -> Result<Option<u32>, SessionError> {
         let done = self.pipeline.composite(&mut self.image).map_err(|e| other("composite", &e))?;
         let mut rects = done.regions;
@@ -184,9 +197,6 @@ impl Session<'_> {
             None if !rects.is_empty() => NO_FRAME,
             None => return Ok(None),
         };
-        if let Some(previous) = self.pending_flip.take() {
-            previous.recv().map_err(|_| screen_gone())?;
-        }
         let (done, flipped) = sync_channel(1);
         self.frames.send(Frame::End { frame_id, done }).map_err(|_| screen_gone())?;
         self.pending_flip = Some(flipped);
@@ -294,6 +304,21 @@ mod tests {
 
     const FULL: Rect = Rect { x: 0, y: 0, w: 4, h: 3 };
     const R: Rect = Rect { x: 1, y: 1, w: 1, h: 1 };
+
+    #[test]
+    fn a_dropped_flip_ends_the_session() {
+        let (done, flipped) = sync_channel::<()>(1);
+        drop(done);
+        assert!(matches!(wait_flip(Some(flipped)), Err(SessionError::Other)));
+    }
+
+    #[test]
+    fn a_done_flip_or_none_pending_lets_the_session_go_on() {
+        let (done, flipped) = sync_channel(1);
+        done.send(()).expect("send");
+        assert!(wait_flip(Some(flipped)).is_ok());
+        assert!(wait_flip(None).is_ok());
+    }
 
     #[test]
     fn timing_line_is_in_microseconds() {
