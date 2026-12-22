@@ -306,6 +306,7 @@ mod tests {
     use super::super::tests::openh264_pictures;
     use super::*;
     use crate::session::h264::{Health, SoftwareDecoder};
+    use cros_codecs::codec::h264::parser::SpsBuilder;
     use ironrdp_egfx::decode::H264Decoder;
 
     #[test]
@@ -323,6 +324,13 @@ mod tests {
         let mut stream = super::super::stream::Stream::default();
         let picture = stream.picture(units[0]).expect("key frame");
         assert_eq!(va_profile(&picture.sps), Ok(va::VAProfile::VAProfileH264High));
+        const PROFILE_EXTENDED: u8 = 88;
+        const PROFILE_HIGH_10: u8 = 110;
+        for refused in [PROFILE_EXTENDED, PROFILE_HIGH_10] {
+            let mut sps = Rc::try_unwrap(SpsBuilder::new().build()).expect("the only reference");
+            sps.profile_idc = refused;
+            assert!(va_profile(&sps).is_err(), "profile_idc {refused}");
+        }
     }
 
     #[test]
