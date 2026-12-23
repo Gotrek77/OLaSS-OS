@@ -28,8 +28,10 @@ const REPLY_WITHIN: Duration = Duration::from_secs(10);
 const WRONG_CODE_DELAY: Duration = Duration::from_secs(1);
 /// This many wrong codes within `FAILURE_WINDOW` stop pairing for `LOCKED_FOR`.
 const MAX_FAILURES: usize = 5;
-const FAILURE_WINDOW: Duration = Duration::from_secs(15 * 60);
+const FAILURE_WINDOW: Duration = Duration::from_secs(60 * 60);
 const LOCKED_FOR: Duration = Duration::from_secs(5 * 60);
+const LOCKED_AT_MOST: Duration = Duration::from_secs(60 * 60);
+const MAX_DOUBLINGS: u32 = 4;
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type")]
@@ -142,6 +144,8 @@ pub struct Prompt {
 pub struct Guard {
     failures: Vec<Instant>,
     locked_until: Option<Instant>,
+    /// How often it locked since the last pairing.
+    locks: u32,
 }
 
 impl Guard {
@@ -156,7 +160,9 @@ impl Guard {
         self.failures.retain(|&at| now.duration_since(at) < FAILURE_WINDOW);
         self.failures.push(now);
         if self.failures.len() >= MAX_FAILURES {
-            self.locked_until = Some(now + LOCKED_FOR);
+            // Longer every time: a laptop that is on all day must not be worth guessing at.
+            self.locked_until = Some(now + (LOCKED_FOR * 2u32.pow(self.locks)).min(LOCKED_AT_MOST));
+            self.locks = (self.locks + 1).min(MAX_DOUBLINGS);
             self.failures.clear();
         }
     }
@@ -176,6 +182,9 @@ pub fn receive(
     let result = attempt(sock, me, name, guard, &mut |p| { prompted = true; prompt(Some(p)) }, keep);
     if prompted {
         prompt(None);
+    }
+    if result.is_ok() {
+        *guard = Guard::default();
     }
     if let Err(failure) = &result {
         if *failure == Failure::WrongCode {
@@ -413,6 +422,20 @@ mod tests {
         let shown = shown.into_inner().unwrap();
         assert!(shown.is_empty() || matches!(&shown[..], [Some(p), None] if p.name == "My[2J PC"), "{shown:?}");
         (laptop, pc, (outcome.0, outcome.1, kept))
+    }
+
+    #[test]
+    fn guessing_all_day_gets_a_few_codes_an_hour() {
+        let (mut guard, start) = (Guard::default(), Instant::now());
+        let (mut now, mut tried) = (start, 0);
+        while now < start + Duration::from_secs(24 * 3600) {
+            if guard.check(now).is_ok() {
+                guard.wrong_code(now);
+                tried += 1;
+            }
+            now += Duration::from_secs(1);
+        }
+        assert!(tried < 150, "{tried}");
     }
 
     #[test] fn the_right_code_pairs_both_sides() {
