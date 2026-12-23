@@ -3,11 +3,13 @@
 //! The active stage: read PDUs, let IronRDP decode and composite them into the session image,
 //! hand the damaged rectangles to the screen, and write IronRDP's replies (the EGFX frame
 //! acknowledgements among them) once the frame is drawn and queued for its flip; the flip is
-//! waited for before the next PDU is read. While a webcam streams, reads wait at most
-//! `CAMERA_POLL` and the camera's samples are sent in between (M3 D1).
+//! waited for before the next PDU is handled. Between PDUs, `Inbox` reads what has arrived and
+//! lets the pointer and the round trip probes overtake the graphics. While a webcam streams,
+//! reads wait at most `CAMERA_POLL` and the camera's samples are sent in between (M3 D1).
 
 use super::camera::Link;
 use super::connect::Framed;
+use super::inbox::{Inbox, Pdu};
 use super::{Frame, SessionError, connector_error, egfx, io_error};
 use crate::present::Rect;
 use crate::present::cursor::{CursorUpdate, Shape};
@@ -40,13 +42,14 @@ struct Session<'a> {
     stage: ActiveStage,
     image: DecodedImage,
     factory: ConnectionActivationFactory,
+    inbox: Inbox,
     completed: &'a egfx::Completed,
     pipeline: &'a egfx::Pipeline,
     frames: &'a SyncSender<Frame>,
     /// A reset cleared the image and nothing was painted since: see `after_reset`.
     pending_reset: bool,
     /// The flip of the frame just sent to the screen: its acknowledgement goes out while the
-    /// screen waits for vblank, and it is waited for before the next PDU is read.
+    /// screen waits for vblank, and it is waited for before the next PDU is handled.
     pending_flip: Option<Receiver<()>>,
     camera: Option<&'a Link>,
     /// Reads wait at most `CAMERA_POLL` (a camera streams).
@@ -74,7 +77,7 @@ pub fn run(
     let mut decoding = Duration::ZERO;
     loop {
         session.serve_camera(framed)?;
-        let (action, payload) = match framed.read_pdu() {
+        let pdu = match session.inbox.next(framed) {
             Ok(pdu) => pdu,
             // The camera's read timeout: what was read so far stays in rustls and in Framed
             // (Task 1 of M3 tests it), and the next read goes on from there.
@@ -82,7 +85,7 @@ pub fn run(
             Err(e) if is_disconnect(e.kind()) => return Ok(()),
             Err(e) => return Err(io_error("read", &e)),
         };
-        if session.handle(framed, action, &payload, timing, &mut decoding)? {
+        if session.handle(framed, &pdu, timing, &mut decoding)? {
             return Ok(());
         }
         // Here, not before the next frame: a failed flip must end the session even when an idle
@@ -171,6 +174,7 @@ impl<'a> Session<'a> {
         let sock = &framed.get_inner_mut().0.sock;
         sock.set_read_timeout(None).and_then(|()| sock.set_write_timeout(None)).map_err(|e| io_error("socket", &e))?;
         let size = result.desktop_size;
+        let inbox = Inbox::new(result.message_channel_id);
         let stage = ActiveStageBuilder {
             static_channels: result.static_channels,
             user_channel_id: result.user_channel_id,
@@ -184,7 +188,7 @@ impl<'a> Session<'a> {
         .build();
         let image = new_image(size.width, size.height)?;
         Ok(Session {
-            stage, image, factory: result.activation_factory, completed, pipeline, frames, pending_reset: false, pending_flip: None,
+            stage, image, factory: result.activation_factory, inbox, completed, pipeline, frames, pending_reset: false, pending_flip: None,
             camera, polling: false,
         })
     }
@@ -194,13 +198,12 @@ impl<'a> Session<'a> {
     fn handle(
         &mut self,
         framed: &mut Framed,
-        action: ironrdp::pdu::Action,
-        payload: &[u8],
+        pdu: &Pdu,
         timing: bool,
         decoding: &mut Duration,
     ) -> Result<bool, SessionError> {
         let received = Instant::now();
-        let outputs = self.stage.process(&mut self.image, action, payload, framed.last_read_at()).map_err(|e| other("process", &e))?;
+        let outputs = self.stage.process(&mut self.image, pdu.action, &pdu.bytes, pdu.received_at).map_err(|e| other("process", &e))?;
         let decoded = Instant::now();
         // A frame may span several PDUs: their decoding adds up until it is presented.
         *decoding += decoded - received;
@@ -331,6 +334,7 @@ impl<'a> Session<'a> {
     /// Its reads block: the camera's timeout is set again once it is over.
     fn reactivate(&mut self, framed: &mut Framed) -> Result<(), SessionError> {
         self.set_polling(framed, false)?;
+        self.inbox.give_back(framed);
         let mut seq = self.factory.create();
         let mut buf = WriteBuf::new();
         loop {

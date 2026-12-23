@@ -12,6 +12,7 @@ pub mod camera;
 mod connect;
 pub mod egfx;
 pub mod h264;
+mod inbox;
 pub mod vaapi;
 
 use crate::config::Config;
