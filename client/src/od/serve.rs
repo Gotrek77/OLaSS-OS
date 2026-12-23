@@ -12,14 +12,17 @@ use super::video::{Opener, Queue, Stats, Video};
 use crate::present::cursor::CursorUpdate;
 use crate::session::Frame;
 use crate::syslog::log;
+use olass_secure::identity::Identity;
+use olass_secure::pairing::Prompt;
 use opendisplay_proto::control::{ControlMessage, Hello, Panel};
 use opendisplay_session::Now;
 use opendisplay_session::receiver::{ReceiverAction, ReceiverConfig, ReceiverEvent, ReceiverSession};
+use rustls::ServerConfig;
 use rustix::event::{EventfdFlags, PollFd, PollFlags, Timespec, eventfd, poll};
 use std::io;
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
 use std::os::fd::OwnedFd;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, sync_channel};
 use std::thread::JoinHandle;
@@ -44,6 +47,36 @@ const PANEL_HZ: u32 = 60;
 pub enum Event {
     /// A computer is connected: draw these frames until they end.
     Session(Receiver<Frame>),
+    /// Show this pairing code, or take it away.
+    Code(Option<Prompt>),
+}
+
+/// How connections prove who they are.
+pub enum Security {
+    /// TLS with the keys of the paired computers.
+    Paired { me: Arc<Mutex<Identity>>, config: Arc<ServerConfig> },
+    /// Only for tests: the package is built without it.
+    #[cfg(any(test, feature = "plain-listener"))]
+    Plain,
+}
+
+impl Security {
+    fn link(&self, sock: TcpStream) -> io::Result<Link> {
+        match self {
+            Security::Paired { config, .. } => Link::new(sock, config),
+            #[cfg(any(test, feature = "plain-listener"))]
+            Security::Plain => Link::plain(sock),
+        }
+    }
+
+    /// The id of the computer at the other end of a link that is ready.
+    fn peer(&self, link: &Link) -> Option<String> {
+        match self {
+            Security::Paired { me, .. } => link.peer(&me.lock().expect("identity lock")),
+            #[cfg(any(test, feature = "plain-listener"))]
+            Security::Plain => Some("plain".into()),
+        }
+    }
 }
 
 /// Wakes the network thread from other threads.
@@ -51,12 +84,14 @@ pub struct Signal {
     fd: OwnedFd,
     lost: AtomicBool,
     stop: AtomicBool,
+    /// A session is live.
+    busy: AtomicBool,
 }
 
 impl Signal {
     pub fn new() -> io::Result<Signal> {
         let fd = eventfd(0, EventfdFlags::NONBLOCK | EventfdFlags::CLOEXEC)?;
-        Ok(Signal { fd, lost: AtomicBool::new(false), stop: AtomicBool::new(false) })
+        Ok(Signal { fd, lost: AtomicBool::new(false), stop: AtomicBool::new(false), busy: AtomicBool::new(false) })
     }
 
     fn raise(&self, flag: &AtomicBool) {
@@ -68,6 +103,11 @@ impl Signal {
     /// The video needs a key frame.
     fn video_lost(&self) {
         self.raise(&self.lost);
+    }
+
+    /// True while a computer uses the screen.
+    pub fn is_busy(&self) -> bool {
+        self.busy.load(Ordering::Acquire)
     }
 
     /// Ends `Server::run`.
@@ -110,6 +150,7 @@ impl Setup {
 
 pub struct Server {
     pub listener: TcpListener,
+    pub security: Security,
     pub setup: Setup,
     pub signal: Arc<Signal>,
     pub events: Sender<Event>,
@@ -119,6 +160,8 @@ pub struct Server {
 struct Candidate {
     link: Link,
     since: Instant,
+    /// The computer at the other end, once it has proved it.
+    peer: Option<String>,
     /// It got our `hello`, while another session was live.
     greeted: bool,
     /// What it has sent so far.
@@ -128,6 +171,7 @@ struct Candidate {
 /// The session.
 struct Live {
     link: Link,
+    peer: Option<String>,
     session: ReceiverSession,
     pointer: Pointer,
     frames: SyncSender<Frame>,
@@ -161,7 +205,10 @@ impl Server {
                     live.take().expect("a live session").end(&why);
                 }
             }
-            candidates.retain_mut(|c| c.since.elapsed() < PROVE_WITHIN && c.read(&mut buf).is_ok());
+            let user = live.as_ref().map(|l| l.peer.clone());
+            candidates.retain_mut(|c| {
+                c.since.elapsed() < PROVE_WITHIN && c.read(&mut buf).is_ok() && self.is_welcome(c, user.as_ref())
+            });
             // One at a time: the first that may be the session becomes it.
             if let Some(i) = candidates.iter_mut().position(|c| c.may_take_over(live.is_some(), &self.setup)) {
                 let chosen = candidates.swap_remove(i);
@@ -173,6 +220,7 @@ impl Server {
                     Err(_) => break, // the main thread is gone
                 }
             }
+            self.signal.busy.store(live.is_some(), Ordering::Release);
         }
         if let Some(l) = live {
             l.end("the client stops");
@@ -185,10 +233,22 @@ impl Server {
             if candidates.len() >= MAX_CANDIDATES {
                 continue; // dropped
             }
-            if let Ok(link) = Link::new(sock) {
-                candidates.push(Candidate { link, since: Instant::now(), greeted: false, first: Vec::new() });
+            if let Ok(link) = self.security.link(sock) {
+                candidates.push(Candidate { link, since: Instant::now(), peer: None, greeted: false, first: Vec::new() });
             }
         }
+    }
+
+    /// False for a computer that may not stay: unknown, or another one than `user`, whose
+    /// session is live.
+    fn is_welcome(&self, c: &mut Candidate, user: Option<&Option<String>>) -> bool {
+        if c.peer.is_none() && c.link.is_ready() {
+            c.peer = self.security.peer(&c.link);
+            if c.peer.is_none() {
+                return false; // forgotten a moment ago
+            }
+        }
+        c.peer.is_none() || user.is_none_or(|user| *user == c.peer)
     }
 
     /// Starts the session of `c`; `Ok(None)` if it ended at once, `Err` if nobody draws.
@@ -203,7 +263,7 @@ impl Server {
         });
         log("olass-client: a computer is connected");
         let session = ReceiverSession::new(ReceiverConfig::new(self.setup.hello()));
-        let mut live = Live { link: c.link, session, pointer: Pointer::new(self.setup.panel), frames, queue, video };
+        let mut live = Live { link: c.link, peer: c.peer, session, pointer: Pointer::new(self.setup.panel), frames, queue, video };
         let begun = live.handle(now, ReceiverEvent::Connected)
             .and_then(|()| live.handle(now, ReceiverEvent::Bytes(&c.first)))
             .and_then(|()| live.link.flush().map_err(|e| e.to_string()));
@@ -228,10 +288,13 @@ impl Candidate {
         self.link.flush()
     }
 
-    /// With no session, anyone may be it. A live session is replaced only by a connection that
+    /// With no session, any paired computer may be it. A live session is replaced only by a connection that
     /// has sent something: a probe, or the loser of a race, must not end it (§1, §6.4). It
     /// speaks only after our `hello`.
     fn may_take_over(&mut self, is_live: bool, setup: &Setup) -> bool {
+        if self.peer.is_none() {
+            return false;
+        }
         if !is_live {
             return true;
         }
@@ -349,16 +412,17 @@ mod tests {
     /// The server on a port of its own, stopped at the end of the test.
     struct Laptop { addr: SocketAddr, events: Receiver<Event>, signal: Arc<Signal>, thread: Option<JoinHandle<io::Result<()>>> }
     impl Laptop {
-        fn start() -> Laptop {
+        fn start() -> Laptop { Laptop::with(Security::Plain) }
+        fn with(security: Security) -> Laptop {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let (events, rx) = channel();
             let (addr, signal) = (listener.local_addr().unwrap(), Arc::new(Signal::new().unwrap()));
             let setup = Setup { id: "laptop-1".into(), name: "Test".into(), panel: PANEL, open: software };
-            let server = Server { listener, setup, signal: signal.clone(), events };
+            let server = Server { listener, security, setup, signal: signal.clone(), events };
             Laptop { addr, events: rx, signal, thread: Some(std::thread::spawn(move || server.run())) }
         }
         fn session(&self) -> Receiver<Frame> {
-            let Event::Session(frames) = self.events.recv_timeout(Duration::from_secs(3)).expect("a session");
+            let Ok(Event::Session(frames)) = self.events.recv_timeout(Duration::from_secs(3)) else { panic!("no session") };
             frames
         }
     }
@@ -370,11 +434,22 @@ mod tests {
     }
 
     /// A computer: OpenDisplay's own sender half on a socket.
-    struct Computer { sock: TcpStream, session: SenderSession, start: Instant, key_frames_asked: u32, hellos: Vec<Hello>, closing: bool }
+    struct Computer { sock: Box<dyn Wire>, session: SenderSession, start: Instant, key_frames_asked: u32, hellos: Vec<Hello>, closing: bool }
+    trait Wire: io::Read + io::Write {}
+    impl<T: io::Read + io::Write> Wire for T {}
+    fn dial(laptop: &Laptop) -> TcpStream {
+        let sock = TcpStream::connect(laptop.addr).unwrap();
+        sock.set_read_timeout(Some(Duration::from_millis(20))).unwrap();
+        sock
+    }
     impl Computer {
-        fn connect(laptop: &Laptop) -> Computer {
-            let sock = TcpStream::connect(laptop.addr).unwrap();
-            sock.set_read_timeout(Some(Duration::from_millis(20))).unwrap();
+        fn connect(laptop: &Laptop) -> Computer { Computer::over(Box::new(dial(laptop))) }
+        /// Through TLS, as `me`, to the laptop whose key is `spki`.
+        fn connect_as(me: &Identity, laptop: &Laptop, spki: &[u8]) -> Computer {
+            let tls = rustls::ClientConnection::new(olass_secure::tls::client(me, spki).unwrap(), olass_secure::tls::server_name()).unwrap();
+            Computer::over(Box::new(rustls::StreamOwned::new(tls, dial(laptop))))
+        }
+        fn over(sock: Box<dyn Wire>) -> Computer {
             let mut session = SenderSession::new(SenderConfig::default());
             session.handle(now(Instant::now()), SenderEvent::Connected);
             Computer { sock, session, start: Instant::now(), key_frames_asked: 0, hellos: vec![], closing: false }
@@ -563,5 +638,81 @@ mod tests {
         let started = Instant::now();
         assert!(frames.recv_timeout(Duration::from_secs(8)).is_err());
         assert!((5..7).contains(&started.elapsed().as_secs()), "{:?}", started.elapsed());
+    }
+
+    /// A laptop paired with `computers`, and its public key.
+    fn paired(computers: &[(&str, &Identity)]) -> (Laptop, Vec<u8>) {
+        let mut me = Identity::generate().unwrap();
+        for (id, pc) in computers {
+            me.add(olass_secure::identity::Peer { id: (*id).into(), name: (*id).into(), spki: pc.spki().unwrap() });
+        }
+        let spki = me.spki().unwrap();
+        let me = Arc::new(Mutex::new(me));
+        (Laptop::with(Security::Paired { config: olass_secure::tls::server(&me).unwrap(), me }), spki)
+    }
+
+    #[test] fn a_paired_computer_gets_its_session_encrypted() {
+        let pc_id = Identity::generate().unwrap();
+        let (laptop, spki) = paired(&[("PC", &pc_id)]);
+        for _ in 0..2 {
+            let mut pc = Computer::connect_as(&pc_id, &laptop, &spki);
+            pc.until(|pc| !pc.hellos.is_empty());
+            let frames = laptop.session();
+            pc.pointer(0.5, 0.5);
+            assert!(matches!(next(&frames), Frame::Cursor(_)));
+            pc.video(235, 0, true);
+            assert_eq!(next_picture(&frames).0, 255);
+        }
+    }
+
+    #[test] fn a_large_message_arrives_whole_through_tls() {
+        let pc_id = Identity::generate().unwrap();
+        let (laptop, spki) = paired(&[("PC", &pc_id)]);
+        let mut pc = Computer::connect_as(&pc_id, &laptop, &spki);
+        pc.until(|pc| !pc.hellos.is_empty());
+        let frames = laptop.session();
+        // Several megabytes in one burst: more than any buffer on the way.
+        let mut unit = vec![0, 0, 0, 1];
+        unit.extend(SPS);
+        unit.extend([0, 0, 0, 1, 0x68, 0xce, 0x3c, 0x80, 0, 0, 0, 1, 0x65]);
+        unit.resize(3 << 20, 0x55);
+        unit.extend([235, 0, 0x80]);
+        let actions = pc.session.push_encoded_frame(now(pc.start), &unit, true, None);
+        pc.act(actions);
+        assert_eq!(next_picture(&frames).0, 255);
+    }
+
+    #[test] fn a_stranger_and_a_plain_connection_never_get_a_session() {
+        let (pc_id, stranger) = (Identity::generate().unwrap(), Identity::generate().unwrap());
+        let (laptop, spki) = paired(&[("PC", &pc_id)]);
+        let mut unknown = rustls::StreamOwned::new(
+            rustls::ClientConnection::new(olass_secure::tls::client(&stranger, &spki).unwrap(), olass_secure::tls::server_name()).unwrap(),
+            TcpStream::connect(laptop.addr).unwrap());
+        let refused = unknown.read(&mut [0; 64]).unwrap_err();
+        assert!(olass_secure::tls::is_not_paired(&refused), "{refused:?}: it must learn why");
+        let mut plain = TcpStream::connect(laptop.addr).unwrap();
+        plain.write_all(&[0, 0, 0, 2, b'{', b'}']).unwrap();
+        let _silent = TcpStream::connect(laptop.addr).unwrap();
+        assert!(laptop.events.recv_timeout(Duration::from_millis(500)).is_err());
+        // Still there for the computer it knows.
+        Computer::connect_as(&pc_id, &laptop, &spki).until(|pc| !pc.hellos.is_empty());
+        laptop.session();
+    }
+
+    #[test] fn another_paired_computer_does_not_take_the_screen() {
+        let (first_id, second_id) = (Identity::generate().unwrap(), Identity::generate().unwrap());
+        let (laptop, spki) = paired(&[("PC-1", &first_id), ("PC-2", &second_id)]);
+        let mut first = Computer::connect_as(&first_id, &laptop, &spki);
+        first.until(|pc| !pc.hellos.is_empty());
+        let frames = laptop.session();
+        let mut second = Computer::connect_as(&second_id, &laptop, &spki);
+        while second.listen() {}
+        assert!(second.hellos.is_empty());
+        first.pointer(0.0, 0.0);
+        assert!(matches!(next(&frames), Frame::Cursor(_)));
+        // The same one again: its old connection is dead, whatever TCP thinks.
+        let mut again = Computer::connect_as(&first_id, &laptop, &spki);
+        again.until(|pc| !pc.hellos.is_empty());
+        laptop.session();
     }
 }

@@ -9,6 +9,7 @@ use std::path::Path;
 
 /// Minimum RDP password length, as host-setup.sh generates it.
 const MIN_PASSWORD_LEN: usize = 16;
+const CLIENT_OPENDISPLAY: &str = "opendisplay";
 
 pub struct Config {
     pub host: String,
@@ -63,6 +64,11 @@ pub fn load_lang(path: &Path) -> Option<String> {
     lang(&std::fs::read_to_string(path).ok()?)
 }
 
+/// True if the file asks for the OpenDisplay side of this client, which needs nothing else from it.
+pub fn is_opendisplay(path: &Path) -> bool {
+    std::fs::read_to_string(path).is_ok_and(|text| get(&text, "SD_CLIENT") == Some(CLIENT_OPENDISPLAY))
+}
+
 pub fn parse(text: &str) -> Result<Config, ConfigError> {
     let host = required(text, "SD_HOST", |c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')?;
     let host_addr = match get(text, "SD_HOST_ADDR") {
@@ -76,7 +82,7 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
     if password.len() < MIN_PASSWORD_LEN { return Err(ConfigError { key: "SD_PASS" }); }
     let cert_sha256 = fingerprint(text)?;
     // Which client runs is sd-session's choice; the value is still checked, as sd_conf_load does.
-    if !matches!(get(text, "SD_CLIENT"), None | Some("" | "freerdp" | "olass")) {
+    if !matches!(get(text, "SD_CLIENT"), None | Some("" | "freerdp" | "olass" | CLIENT_OPENDISPLAY)) {
         return Err(ConfigError { key: "SD_CLIENT" });
     }
     Ok(Config { host, host_addr, user, password, cert_sha256 })
@@ -137,6 +143,15 @@ mod tests {
         assert!(parse(&format!("{}SD_CLIENT=olass\n", good())).is_ok());
         assert!(parse(&format!("{}SD_CLIENT=freerdp\n", good())).is_ok());
         assert_eq!(bad_key(&format!("{}SD_CLIENT=other\n", good())), "SD_CLIENT");
+    }
+    #[test] fn opendisplay_needs_no_host() {
+        let p = std::env::temp_dir().join(format!("olass-config-{}-od", std::process::id()));
+        for (text, expected) in [("SD_CLIENT=opendisplay\n", true), ("SD_CLIENT=opendisplay\nSD_CLIENT=olass\n", false), ("", false)] {
+            std::fs::write(&p, text).unwrap();
+            assert_eq!(is_opendisplay(&p), expected, "{text}");
+        }
+        std::fs::remove_file(&p).unwrap();
+        assert!(!is_opendisplay(&p));
     }
     #[test] fn invalid_lang_is_ignored() {
         assert_eq!(lang(&format!("{}SD_LANG=it\n", good())).as_deref(), Some("it"));

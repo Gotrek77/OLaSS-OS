@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
-//! The note that the stick can be removed, shown once over the desktop (what sd-notice does with
-//! FreeRDP). sd-toram writes it, in the stick's language, when nothing reads the stick any more,
-//! and deletes it when the stick is pulled out. Like the software pointer, it is painted on the
+//! A note over the desktop, shown once (what sd-notice does with FreeRDP). sd-toram writes one, in
+//! the stick's language, when nothing reads the stick any more and it can be removed, and deletes
+//! it when the stick is pulled out; sd-identity writes another when a pairing cannot be saved. Like the software pointer, it is painted on the
 //! back buffer just before a flip and taken away right after, so the session never sees it.
 
 use crate::present::{Rect, Screen};
@@ -29,7 +29,6 @@ enum Phase {
     /// No frame yet, or the note is not there: look for it again at `next`.
     Waiting { next: Option<Instant> },
     Showing { until: Instant, area: Rect, pixels: Vec<u32>, under: Vec<u32> },
-    Done,
 }
 
 pub struct Notice {
@@ -37,19 +36,18 @@ pub struct Notice {
     painter: Rc<StatusPainter>,
     timing: Timing,
     phase: Phase,
+    /// The last note shown, which is not shown again.
+    said: String,
 }
 
 impl Notice {
     pub fn new(path: impl Into<PathBuf>, painter: Rc<StatusPainter>, timing: Timing) -> Notice {
-        Notice { path: path.into(), painter, timing, phase: Phase::Waiting { next: None } }
+        Notice { path: path.into(), painter, timing, phase: Phase::Waiting { next: None }, said: String::new() }
     }
 
     /// A new session: the wait starts again. A note cut short by the end of the last one was seen.
     pub fn session_starts(&mut self) {
-        self.phase = match self.phase {
-            Phase::Waiting { .. } => Phase::Waiting { next: None },
-            Phase::Showing { .. } | Phase::Done => Phase::Done,
-        };
+        self.phase = Phase::Waiting { next: None };
     }
 
     /// A frame of the desktop is on the screen.
@@ -64,7 +62,6 @@ impl Notice {
         let at = match self.phase {
             Phase::Waiting { next } => next?,
             Phase::Showing { until, .. } => until,
-            Phase::Done => return None,
         };
         Some(at.saturating_duration_since(Instant::now()))
     }
@@ -74,17 +71,18 @@ impl Notice {
         let now = Instant::now();
         match &mut self.phase {
             Phase::Waiting { next: Some(next) } if now >= *next => {
-                let Some(text) = self.read() else {
+                let Some(text) = self.read().filter(|text| *text != self.said) else {
                     self.phase = Phase::Waiting { next: Some(now + self.timing.poll) };
                     return None;
                 };
                 let (area, pixels) = self.painter.panel(&text, size);
+                self.said = text;
                 self.phase = Phase::Showing { until: now + self.timing.show, area, pixels, under: Vec::new() };
                 Some(area)
             }
             Phase::Showing { until, area, .. } if now >= *until => {
                 let area = *area;
-                self.phase = Phase::Done;
+                self.phase = Phase::Waiting { next: Some(now + self.timing.poll) };
                 Some(area)
             }
             _ => None,
@@ -168,9 +166,19 @@ pub(super) mod tests {
         n.frame_shown();
         let shown = n.update(SIZE).unwrap();
         assert_eq!(n.update(SIZE), Some(shown), "the same area again to take it away");
+        assert_eq!(n.update(SIZE), None);
         n.session_starts();
         n.frame_shown();
-        assert_eq!((n.wait(), n.update(SIZE)), (None, None));
+        assert_eq!(n.update(SIZE), None);
+    }
+
+    #[test] fn another_note_is_shown_too() {
+        let note = Note::new("other", "Remove it\n");
+        let mut n = note.notice(NOW);
+        n.frame_shown();
+        assert!(n.update(SIZE).is_some() && n.update(SIZE).is_some());
+        std::fs::write(&note.0, "Not saved\n").unwrap();
+        assert!(n.update(SIZE).is_some());
     }
 
     #[test] fn a_missing_or_empty_note_is_looked_for_again() {

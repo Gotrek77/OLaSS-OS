@@ -3,7 +3,7 @@
 //! `olass-client od-plain`: the receiver without encryption and on a screen in memory, to run
 //! it against real senders in a container. Compiled only with the feature `plain-listener`.
 
-use super::serve::{Event, Server, Setup, Signal};
+use super::serve::{Event, Security, Server, Setup, Signal};
 use crate::app::notice::{NOTE_PATH, Notice, TIMING};
 use crate::app::screen::draw_frames;
 use crate::present::{MemScreen, Rect, Screen, cursor::Shape};
@@ -24,14 +24,15 @@ pub fn run(port: u16, size: (u32, u32), secs: u64, out: &str) -> io::Result<()> 
     let signal = Arc::new(Signal::new()?);
     let (events, sessions) = channel();
     let setup = Setup { id: format!("OLASS-TEST-{}x{}", size.0, size.1), name: "OLaSS test".into(), panel: size, open: |avc| open_decoder(avc, &Default::default()) };
-    let server = Server { listener: TcpListener::bind(("0.0.0.0", port))?, setup, signal: signal.clone(), events };
+    let server = Server { listener: TcpListener::bind(("0.0.0.0", port))?, security: Security::Plain, setup, signal: signal.clone(), events };
     let network = std::thread::spawn(move || server.run());
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(secs));
         signal.stop();
     });
     let mut screen = Counted { screen: MemScreen::new(size.0, size.1), flips: 0, moves: 0, shapes: 0, since: Instant::now() };
-    while let Ok(Event::Session(frames)) = sessions.recv() {
+    while let Ok(event) = sessions.recv() {
+        let Event::Session(frames) = event else { continue };
         println!("session");
         draw_frames(&mut screen, frames, &mut notice)?;
     }

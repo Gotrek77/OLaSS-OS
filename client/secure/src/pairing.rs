@@ -189,6 +189,14 @@ pub fn receive(
     result
 }
 
+/// Answers an attempt that cannot be served now.
+pub fn refuse(sock: &TcpStream) {
+    // Read first: closing with unread bytes would lose the answer.
+    if read(sock, REPLY_WITHIN).is_ok() {
+        let _ = Failure::Unavailable.message().map(|m| write(sock, &m));
+    }
+}
+
 fn attempt(
     sock: &TcpStream,
     me: &Identity,
@@ -483,6 +491,14 @@ mod tests {
         }
         let (at_laptop, _silent) = sockets();
         assert_eq!(read(&at_laptop, Duration::from_millis(50)).unwrap_err().kind(), ErrorKind::TimedOut);
+    }
+
+    #[test] fn a_refused_attempt_says_so() {
+        let (at_laptop, at_pc) = sockets();
+        let laptop = std::thread::spawn(move || refuse(&at_laptop));
+        let result = request(&at_pc, &Identity::generate().unwrap(), "PC", None, &mut |_| unreachable!());
+        assert_eq!(result, Err(Failure::Unavailable));
+        laptop.join().unwrap();
     }
 
     #[test] fn the_macs_fields_cannot_run_into_each_other() {

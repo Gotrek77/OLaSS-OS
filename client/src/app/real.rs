@@ -10,10 +10,11 @@ use super::{Env, run_loop};
 use crate::config::{self, Config};
 use crate::i18n::{LANG_DIR, Messages};
 use crate::logic::{SessionEnd, State};
+use crate::od::run::{self as od, View};
 use crate::present::Screen;
 use crate::present::kms::KmsScreen;
 use crate::record::Recorder;
-use crate::session;
+use crate::session::{self, egfx::open_decoder};
 use crate::status::{FONT_PATH, StatusPainter};
 use crate::syslog::{install_panic_hook, log};
 use crate::{EXIT_ERROR, EXIT_NO_KMS, EXIT_OK};
@@ -50,6 +51,13 @@ pub fn run(conf: &Path, record: Option<&Path>, timing: bool) -> i32 {
         Ok(r) => r,
         Err(e) => { log(&format!("olass-client: cannot record: {e}")); return EXIT_ERROR }
     };
+    if config::is_opendisplay(conf) {
+        let notice = Notice::new(NOTE_PATH, Rc::clone(&painter), TIMING);
+        let view = View { screen: &mut screen, painter: &painter, messages: &messages, notice, is_online: &has_ipv4 };
+        let Err(e) = od::run(view, Path::new(od::IDENTITY_PATH), |avc| open_decoder(avc, &Default::default()));
+        log(&format!("olass-client: {e}; restarting"));
+        return EXIT_ERROR;
+    }
     match config::load(conf) {
         Ok(cfg) => {
             let notice = Notice::new(NOTE_PATH, Rc::clone(&painter), TIMING);
@@ -93,7 +101,7 @@ struct RealEnv<'a> {
 
 impl Env for RealEnv<'_> {
     fn has_ipv4(&self) -> bool {
-        output(Command::new("ip").args(["-4", "-o", "addr", "show"])).is_some_and(|out| has_non_lo_ipv4(&out))
+        has_ipv4()
     }
 
     fn resolve(&self, host: &str) -> Option<Ipv4Addr> {
@@ -144,6 +152,10 @@ fn paint(screen: &mut dyn Screen, painter: &StatusPainter, messages: &Messages, 
 fn screen_failed(e: &std::io::Error) -> ! {
     log(&format!("olass-client: screen: {e}; restarting"));
     std::process::exit(EXIT_ERROR)
+}
+
+fn has_ipv4() -> bool {
+    output(Command::new("ip").args(["-4", "-o", "addr", "show"])).is_some_and(|out| has_non_lo_ipv4(&out))
 }
 
 /// Standard output of a command, None if it could not run or failed.

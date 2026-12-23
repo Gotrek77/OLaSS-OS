@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
-//! olass-client: the OLaSS-OS stick's RDP client. It draws on DRM/KMS without a compositor and
-//! runs the session with gnome-remote-desktop on IronRDP; sd-session falls back to FreeRDP.
+//! olass-client: the OLaSS-OS stick's client. It draws on DRM/KMS without a compositor what comes
+//! from gnome-remote-desktop, with IronRDP, or from OpenDisplay (`od`), as sd.conf says;
+//! sd-session falls back to FreeRDP.
 
 /// Normal end.
 pub const EXIT_OK: i32 = 0;
@@ -18,7 +19,6 @@ mod cam;
 mod config;
 mod i18n;
 mod logic;
-#[cfg(any(test, feature = "plain-listener"))]
 mod od;
 mod pin;
 mod record;
@@ -31,9 +31,10 @@ use present::Screen;
 use std::path::PathBuf;
 
 const VERSION: &str = include_str!("../../VERSION");
-const USAGE: &str = "usage: olass-client --version | run [--conf PATH] [--record FILE] [--timing] | test-pattern SECONDS | replay FILE WIDTH HEIGHT
+const USAGE: &str = "usage: olass-client --version | run [--conf PATH] [--record FILE] [--timing] | test-pattern SECONDS | replay FILE WIDTH HEIGHT | od-services FILE
   --record FILE: record the graphics of the first connection attempt only (if it is refused, the
   file stays empty; later reconnects are not recorded)
+  od-services FILE: the avahi service file for the identity in FILE, made if there is none
   --timing: write the decode and present time of every frame to stderr";
 /// Where sd-config copies sd.conf from the boot media.
 const DEFAULT_CONF: &str = "/etc/olass/sd.conf";
@@ -60,6 +61,10 @@ fn main() {
                 replay(std::path::Path::new(file), w, h)
             }
             _ => { eprintln!("{USAGE}"); EXIT_USAGE }
+        },
+        ["od-services", file] => match od::run::print_services(std::path::Path::new(file)) {
+            Ok(()) => EXIT_OK,
+            Err(e) => { eprintln!("olass-client: {file}: {e}"); EXIT_ERROR }
         },
         #[cfg(feature = "plain-listener")]
         ["od-plain", port, w, h, secs, out] => od_plain([port, w, h, secs], out),
