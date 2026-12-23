@@ -7,7 +7,7 @@
 //! checked before use and sizes are checked before any buffer is read or allocated.
 
 pub mod encode;
-mod v4l2;
+pub mod v4l2;
 
 use std::cmp::Reverse;
 use std::path::PathBuf;
