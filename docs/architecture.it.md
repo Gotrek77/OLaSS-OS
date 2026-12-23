@@ -61,7 +61,7 @@ Un solo programma in Rust che disegna direttamente sullo schermo (DRM/KMS), senz
 | `od` | OpenDisplay: annuncio, abbinamento, sessione, video, webcam e spegnimento |
 | `present` | lo schermo: page flip, puntatore hardware, fotogramma ombra |
 | `cam` | la webcam (V4L2, YUYV) e la sua codifica H.264 |
-| `status` | la schermata di attesa: immagine e messaggio |
+| `status` | la schermata di attesa: immagine, messaggio e versione |
 | `config`, `i18n`, `logic`, `pin` | `sd.conf`, lingue, attese tra i tentativi, certificato fissato |
 
 Tre scelte spiegano gran parte del codice:

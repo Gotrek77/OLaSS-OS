@@ -8,7 +8,7 @@ Per un problema di sicurezza **non aprire una issue pubblica**. Segnalalo in pri
 scheda **Security** di questo repository e scegli **Report a vulnerability**. La segnalazione la vedete
 solo tu e il manutentore.
 
-Indica quello che puoi: la versione di OLaSS-OS (`VERSION`, o la schermata di stato di una chiavetta con FreeRDP; per il branch, il commit),
+Indica quello che puoi: la versione di OLaSS-OS (`VERSION`, o la schermata di stato della chiavetta; per il branch, anche il commit),
 cosa hai fatto, cosa è successo e come qualcuno potrebbe approfittarne.
 
 OLaSS-OS è mantenuto da una persona nel tempo libero. Aspettati una prima risposta entro una o due

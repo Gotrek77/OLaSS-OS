@@ -315,8 +315,8 @@ Il prefisso `sd` (`sd-client`, `sd.conf`, `SD_*`) sta per "second display", il p
 
 La versione sta in `VERSION` ([semver](https://semver.org): PATCH per le correzioni, MINOR per le
 funzioni nuove, MAJOR per i cambi che richiedono di riconfigurare l'host o riscrivere la chiavetta).
-Ogni release è un tag git `v<VERSION>`. Con FreeRDP la chiavetta mostra la sua versione nella schermata di
-stato, accanto al nome; `olass-client` non la mostra ancora.
+Ogni release è un tag git `v<VERSION>`. La chiavetta mostra la sua versione nella schermata di stato;
+`olass-client` aggiunge il commit da cui è stato costruito, per esempio `0.1.5 (6fab615)`.
 
 Passi di una release: aggiorna `VERSION` e fai commit, esegui `./build-freerdp.sh` e
 `./build-stick.sh`, crea il tag `v<VERSION>` e allega alla release GitHub `build/olass-os.img`,

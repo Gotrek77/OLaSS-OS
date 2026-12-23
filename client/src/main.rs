@@ -31,6 +31,8 @@ use present::Screen;
 use std::path::PathBuf;
 
 const VERSION: &str = include_str!("../../VERSION");
+/// The commit the package was made from; see client/.gitattributes.
+const COMMIT: &str = include_str!("commit.txt");
 const USAGE: &str = "usage: olass-client --version | run [--conf PATH] [--record FILE] [--timing] | test-pattern SECONDS | replay FILE WIDTH HEIGHT | od-services FILE
   --record FILE: record the graphics of the first connection attempt only (if it is refused, the
   file stays empty; later reconnects are not recorded)
@@ -44,10 +46,16 @@ const MAX_REPLAY_SIDE: u32 = 8192;
 /// Red, green, blue, white.
 const BANDS: [u32; 4] = [0x00ff0000, 0x0000ff00, 0x000000ff, 0x00ffffff];
 
+/// The version, with the commit that tells apart two builds of the same version.
+fn release(version: &str, commit: &str) -> String {
+    let (version, commit) = (version.trim(), commit.trim());
+    if commit.starts_with('$') { version.to_owned() } else { format!("{version} ({commit})") }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let code = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["--version"] => { println!("olass-client {}", VERSION.trim()); EXIT_OK }
+        ["--version"] => { println!("olass-client {}", release(VERSION, COMMIT)); EXIT_OK }
         ["run", ..] => match run_args(&args[1..]) {
             Some((conf, record, timing)) => app::run(&conf, record.as_deref(), timing),
             None => { eprintln!("{USAGE}"); EXIT_USAGE }
@@ -179,6 +187,10 @@ mod tests {
         draw_bands(&mut buf, 4, 5, 2, 0);
         assert_eq!(buf[..5], [BANDS[0], BANDS[1], BANDS[2], BANDS[3], 0]);
         assert_eq!(buf[5..], buf[..5]);
+    }
+    #[test] fn the_release_names_the_commit_only_when_it_is_known() {
+        assert_eq!(release("0.1.5\n", "6fab615\n"), "0.1.5 (6fab615)");
+        assert_eq!(release("0.1.5\n", "$Format:%h$\n"), "0.1.5", "built from a checkout");
     }
     #[test] fn record_flag_is_split_from_the_arguments() {
         let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();

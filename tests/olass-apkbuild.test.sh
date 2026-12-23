@@ -105,6 +105,11 @@ rc=0" "OpenDisplay crate: GPL-3.0 text from our LICENSE"
 assert_contains "$(third other-gpl3-1.0.0)" "rc=1" "any other GPL crate without a licence file stops the build"
 
 # The package must never listen without encryption: that code is behind a cargo feature.
+if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
+    assert_eq "client/src/commit.txt: export-subst: set" "$(git -C "$ROOT" check-attr export-subst client/src/commit.txt)" \
+        "the package learns its commit from git archive"
+fi
+assert_eq '$Format:%h$' "$(cat "$ROOT/client/src/commit.txt")" "no commit written by hand"
 assert_eq "" "$(grep -E -- '--(all-)?features|plain-listener' "$ROOT/stick/olass-client/APKBUILD")" "the package enables no cargo feature"
 assert_eq "plain-listener = []" "$(sed -n '/^\[features\]/,/^\[dev/p' "$ROOT/client/Cargo.toml" | grep -E '^[a-z-]+ =')" "no feature is on by default"
 

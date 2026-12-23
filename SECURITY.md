@@ -8,7 +8,7 @@ Please **do not open a public issue** for a security problem. Report it privatel
 on GitHub, open the **Security** tab of this repository and choose **Report a vulnerability**.
 Only you and the maintainer can see the report.
 
-Include what you can: the OLaSS-OS version (`VERSION`, or the status screen of a stick with FreeRDP; for the branch, the commit), what you did,
+Include what you can: the OLaSS-OS version (`VERSION`, or the status screen of the stick; for the branch, the commit too), what you did,
 what happened, and how someone could take advantage of it.
 
 OLaSS-OS is maintained by one person in their free time. Expect a first answer within a week or two;

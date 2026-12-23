@@ -1,0 +1,2 @@
+# git archive, which makes the package, puts the commit here (src/main.rs, release()).
+src/commit.txt export-subst

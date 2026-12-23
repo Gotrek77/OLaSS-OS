@@ -312,8 +312,8 @@ The `sd` prefix (`sd-client`, `sd.conf`, `SD_*`) stands for "second display", th
 
 The version lives in `VERSION` ([semver](https://semver.org): PATCH for fixes, MINOR for features,
 MAJOR for changes that need the host set up or the stick written again). Each release is a git tag
-`v<VERSION>`. With FreeRDP the stick shows its version on the status screen, next to the
-name; `olass-client` does not show it yet.
+`v<VERSION>`. The stick shows its version on the status screen; `olass-client` adds the
+commit it was built from, e.g. `0.1.5 (6fab615)`.
 
 Release steps: bump `VERSION` and commit, run `./build-freerdp.sh` and `./build-stick.sh`, tag
 `v<VERSION>`, and attach to the GitHub release `build/olass-os.img`, `build/SOURCES.txt` and

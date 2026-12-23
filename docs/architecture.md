@@ -61,7 +61,7 @@ One Rust program that draws directly on the screen (DRM/KMS), without a composit
 | `od` | OpenDisplay: announcement, pairing, session, video, webcam and power |
 | `present` | the screen: page flips, hardware pointer, shadow frame |
 | `cam` | the webcam (V4L2, YUYV) and its H.264 encoding |
-| `status` | the waiting screen: picture and message |
+| `status` | the waiting screen: picture, message and version |
 | `config`, `i18n`, `logic`, `pin` | `sd.conf`, languages, waits between attempts, pinned certificate |
 
 Three choices explain most of the code:

@@ -12,15 +12,18 @@ pub const STATUS_BG: u32 = 0x1d0a24;
 const PICTURE: &[u8] = include_bytes!("../art/status.png");
 /// Where the baseline is, as a fraction of the screen height: below the drawing.
 const BASELINE: (i64, i64) = (81, 100);
+/// The same for the line with the version.
+const VERSION_BASELINE: (i64, i64) = (96, 100);
 const TEXT: u32 = 0xffffff;
 /// font-dejavu is already in the stick's world file.
 pub const FONT_PATH: &str = "/usr/share/fonts/dejavu/DejaVuSans.ttf";
 /// Text height as a fraction of the screen height.
 const TEXT_HEIGHT_DIV: u32 = 20;
+const VERSION_HEIGHT_DIV: u32 = 45;
 /// Smallest text height in pixels, so tiny screens still get legible glyphs.
 const MIN_TEXT_PX: u32 = 12;
 
-pub struct StatusPainter { font: fontdue::Font, picture: Option<Picture> }
+pub struct StatusPainter { font: fontdue::Font, picture: Option<Picture>, version: String }
 
 /// An opaque picture, three bytes per pixel.
 struct Picture { w: u32, h: u32, rgb: Vec<u8> }
@@ -70,11 +73,16 @@ fn between(i: u32, n: u32, from: u32) -> (usize, usize, u32) {
 impl StatusPainter {
     pub fn new(font_bytes: &[u8]) -> Result<StatusPainter, String> {
         fontdue::Font::from_bytes(font_bytes, fontdue::FontSettings::default())
-            .map(|font| StatusPainter { font, picture: Picture::decode(PICTURE) }).map_err(str::to_owned)
+            .map(|font| StatusPainter {
+                font,
+                picture: Picture::decode(PICTURE),
+                version: format!("OLaSS-OS {}", crate::release(crate::VERSION, crate::COMMIT)),
+            })
+            .map_err(str::to_owned)
     }
 
     /// Fill the screen with STATUS_BG and the picture, write `text` in white centred below the
-    /// drawing, and flip the whole screen. Never panics, whatever the
+    /// drawing, the version in small at the bottom, and flip the whole screen. Never panics, whatever the
     /// text or screen size: glyph pixels outside the visible area are clipped.
     pub fn draw(&self, screen: &mut dyn Screen, text: &str) -> std::io::Result<()> {
         let (w, h) = screen.size();
@@ -86,6 +94,9 @@ impl StatusPainter {
         fill(buf, w, stride, full, STATUS_BG);
         if let Some(picture) = &self.picture { picture.draw(buf, (w, h), stride); }
         line.draw(buf, (w, h), stride, origin);
+        let version = self.line_of(&self.version, (h / VERSION_HEIGHT_DIV).max(MIN_TEXT_PX) as f32);
+        let origin = ((i64::from(w) - version.width).max(0) / 2, i64::from(h) * VERSION_BASELINE.0 / VERSION_BASELINE.1);
+        version.draw(buf, (w, h), stride, origin);
         screen.flip(&[full])
     }
 
@@ -211,10 +222,20 @@ pub(crate) mod tests {
         }
     }
 
+    #[test] fn the_version_is_small_and_at_the_bottom_whatever_the_message() {
+        let painter = StatusPainter { picture: None, ..StatusPainter::new(&test_font()).unwrap() };
+        for (w, h) in [(1280, 800), (1024, 768), (1920, 1080), (1024, 600)] {
+            let f = drawn(&painter, (w, h), "");
+            let inked: Vec<usize> = (0..f.len()).filter(|&i| f[i] != STATUS_BG).map(|i| i / w as usize).collect();
+            let (first, last) = (inked[0], inked[inked.len() - 1]);
+            assert!(first > h as usize * 9 / 10 && last < h as usize - 1, "{w}x{h}: rows {first}-{last}");
+        }
+    }
+
     #[test] fn a_bad_picture_leaves_the_plain_background() {
         assert!(Picture::decode(b"not a picture").is_none() && Picture::decode(&PICTURE[..2000]).is_none());
         let painter = StatusPainter { picture: None, ..StatusPainter::new(&test_font()).unwrap() };
-        assert!(drawn(&painter, (640, 400), "").iter().all(|&p| p == STATUS_BG));
+        assert!(drawn(&painter, (640, 400), "")[..640 * 360].iter().all(|&p| p == STATUS_BG));
         assert!(drawn(&painter, (640, 400), "text").contains(&TEXT));
     }
 
