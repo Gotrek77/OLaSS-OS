@@ -6,6 +6,7 @@
 //! Everything a device reports is untrusted (a USB device writes its own name): names are
 //! checked before use and sizes are checked before any buffer is read or allocated.
 
+pub mod encode;
 mod v4l2;
 
 use std::cmp::Reverse;
