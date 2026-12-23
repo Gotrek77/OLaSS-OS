@@ -34,7 +34,7 @@ third() {
     printf '%s\n' "$@" | (
         die() { echo "DIE: $*"; exit 1; }
         . "$ROOT/stick/olass-client/APKBUILD"
-        srcdir=$d pkgver=9.9.9
+        srcdir=$d pkgver=9.9.9 builddir=$d
         _third_party || die "licence file failed"
     ) 2>&1
     echo "rc=$?"
@@ -94,6 +94,18 @@ assert_contains "$(third cros-libva-0.0.13)" "DIE: no cros-codecs in vendor/" "n
 out=$(third missing-0.1.0)
 assert_contains "$out" "DIE: linked crate missing-0.1.0 not in vendor/" "missing crate stops"
 assert_contains "$out" "rc=1" "missing crate: failure status"
+
+# The OpenDisplay crates are GPL-3.0-only like this project, whose LICENSE has the text.
+mkdir -p "$v/opendisplay-proto-1.37.1" "$v/other-gpl3-1.0.0"
+echo "GPL3 TEXT" > "$d/LICENSE"
+echo 'license = "GPL-3.0-only"' | tee "$v/opendisplay-proto-1.37.1/Cargo.toml" > "$v/other-gpl3-1.0.0/Cargo.toml"
+assert_contains "$(third opendisplay-proto-1.37.1)" "GPL3 TEXT
+rc=0" "OpenDisplay crate: GPL-3.0 text from our LICENSE"
+assert_contains "$(third other-gpl3-1.0.0)" "rc=1" "any other GPL crate without a licence file stops the build"
+
+# The package must never listen without encryption: that code is behind a cargo feature.
+assert_eq "" "$(grep -E -- '--(all-)?features|plain-listener' "$ROOT/stick/olass-client/APKBUILD")" "the package enables no cargo feature"
+assert_eq "plain-listener = []" "$(sed -n '/^\[features\]/,/^\[dev/p' "$ROOT/client/Cargo.toml" | grep -E '^[a-z-]+ =')" "no feature is on by default"
 
 # package() must not pipe _third_party: a die there would only end a subshell.
 assert_eq "" "$(grep -n '_third_party[^|]*|[^|]' "$ROOT/stick/olass-client/APKBUILD")" "_third_party not piped"

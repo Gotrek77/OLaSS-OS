@@ -23,7 +23,7 @@ pub fn run(port: u16, size: (u32, u32), secs: u64, out: &str) -> io::Result<()> 
     let mut notice = Notice::new(NOTE_PATH, Rc::new(painter), TIMING);
     let signal = Arc::new(Signal::new()?);
     let (events, sessions) = channel();
-    let setup = Setup { id: "OLASS-PLAIN-TEST".into(), name: "OLaSS test".into(), panel: size, open: |avc| open_decoder(avc, &Default::default()) };
+    let setup = Setup { id: format!("OLASS-TEST-{}x{}", size.0, size.1), name: "OLaSS test".into(), panel: size, open: |avc| open_decoder(avc, &Default::default()) };
     let server = Server { listener: TcpListener::bind(("0.0.0.0", port))?, setup, signal: signal.clone(), events };
     let network = std::thread::spawn(move || server.run());
     std::thread::spawn(move || {
