@@ -28,8 +28,10 @@ use std::sync::mpsc::{SyncSender, TrySendError};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
-/// Bytes waiting for the session at most: beyond this the server waits on TCP.
-const MAX_WAITING: usize = 4 * 1024 * 1024;
+/// Bytes waiting for the session at most: beyond this the server waits on TCP, and so do the
+/// pointer and the probes. gnome-remote-desktop has up to one second of frames under way (60 at
+/// 60 Hz), 6 MB measured with a video of 100 KB per frame: the limit has to stay above that.
+const MAX_WAITING: usize = 16 * 1024 * 1024;
 
 /// Longest PDU looked at as a round trip probe (grd's is 25 bytes): graphics are not decoded twice.
 const MAX_PROBE_LEN: usize = 64;
