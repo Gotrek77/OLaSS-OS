@@ -4,12 +4,12 @@
 //! CredSSP and the rest of the connection sequence. Follows `fn connect` in IronRDP's
 //! `crates/ironrdp/examples/screenshot.rs` at a150b28.
 
-use crate::record::Recorder;
-use super::{SessionError, connector_error, egfx, io_error};
+use super::{SessionError, connector_error, io_error};
 use crate::config::Config;
 use ironrdp::connector::sspi::generator::NetworkRequest;
 use ironrdp::connector::sspi::network_client::NetworkClient;
 use ironrdp::connector::{self, ClientConnector, ConnectionResult, Credentials, sspi};
+use ironrdp::dvc::DrdynvcClient;
 use ironrdp::pdu::gcc::{ConnectionType, KeyboardType, RdpVersion};
 use ironrdp::pdu::rdp::capability_sets::{MajorPlatformType, RailSupportLevel};
 use ironrdp::pdu::rdp::client_info::{CompressionType, PerformanceFlags, TimezoneInfo};
@@ -149,20 +149,19 @@ pub fn tls_upgrade<S: Read + Write>(
     Ok((stream, key))
 }
 
-/// Connect and authenticate; on success the session is ready for the active stage.
+/// Connect and authenticate, with `dvc` (the graphics pipeline, and the webcam if any) as the
+/// DRDYNVC channel; on success the session is ready for the active stage.
 pub fn connect(
     cfg: &Config,
     addr: Ipv4Addr,
     size: (u32, u32),
     tls: Arc<rustls::ClientConfig>,
-    pipeline: egfx::Pipeline,
-    recorder: Option<Recorder>,
+    dvc: DrdynvcClient,
 ) -> Result<(ConnectionResult, Framed), SessionError> {
     let stream = tcp(addr).map_err(|e| io_error("TCP connect", &e))?;
     let local = stream.local_addr().map_err(|e| io_error("local address", &e))?;
     let mut framed = ironrdp_blocking::Framed::new(stream);
-    let mut connector =
-        ClientConnector::new(build_config(cfg, size), local).with_static_channel(egfx::channel(pipeline, recorder));
+    let mut connector = ClientConnector::new(build_config(cfg, size), local).with_static_channel(dvc);
     let should_upgrade = ironrdp_blocking::connect_begin(&mut framed, &mut connector)
         .map_err(|e| connector_error("negotiation", &e))?;
     let (stream, key) =

@@ -4,10 +4,10 @@
 //! CredSSP, then the EGFX graphics pipeline: H.264 (AVC420) decoded by VA-API or OpenH264 when
 //! `Options::avc` asks for it, RemoteFX progressive otherwise. Decoded RGBA rectangles go to
 //! the screen thread; a frame is acknowledged to the server once it is drawn and queued for its
-//! flip, and the session waits for that flip before it reads the next PDU.
+//! flip, and the session waits for that flip before it reads the next PDU. A webcam, when there
+//! is one, is offered to the host over RDPECAM (`camera`).
 
 mod active;
-#[allow(dead_code)] // shortcut: wired into the session by Task 7 of M3, which removes this line
 pub mod camera;
 mod connect;
 pub mod egfx;
@@ -148,14 +148,16 @@ pub fn run(
     let tls = client_config(pin.clone());
     let completed = egfx::Completed::default();
     let pipeline = egfx::Pipeline::new(completed.clone(), options.avc);
-    let (outcome, active) = match connect::connect(cfg, addr, size, tls, pipeline.clone(), recorder) {
+    // Looked for at each session (M3 D4): offered only when there is one (D7).
+    let (dvc, camera) = camera::register(egfx::channel(pipeline.clone(), recorder), crate::cam::discover());
+    let (outcome, active) = match connect::connect(cfg, addr, size, tls, dvc) {
         Err(e) => (Err(e), Duration::ZERO),
         Ok((result, mut framed)) => {
             let started = Instant::now();
-            let outcome = active::run(result, &mut framed, &completed, &pipeline, &frames, options.timing);
+            let outcome = active::run(result, &mut framed, &completed, &pipeline, &frames, camera.as_ref(), options.timing);
             // Only for a session that became active: a failed attempt has nothing to report,
             // and test-vm.sh reads the last of these lines to tell H.264 from RemoteFX.
-            log(&format!("olass-client: session: {}", pipeline.summary()));
+            log(&format!("olass-client: session: {} {}", pipeline.summary(), camera::summary(camera.as_ref())));
             (outcome, started.elapsed())
         }
     };

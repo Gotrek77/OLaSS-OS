@@ -14,6 +14,7 @@ use crate::cam::encode::H264;
 use crate::cam::v4l2::Capture;
 use crate::cam::{Camera, Mode};
 use crate::syslog::log;
+use ironrdp::dvc::DrdynvcClient;
 use ironrdp::pdu::pdu_other_err;
 use ironrdp::svc::SvcMessage;
 use ironrdp_rdpecam::{
@@ -143,6 +144,19 @@ pub fn channels_with(name: String, channel: String, modes: Vec<Mode>, open: Open
     let mut open = Some(open);
     let device = device.listener(move || Webcam::new(open.take()?, &modes, Arc::clone(&shared)), uplink);
     Some(Channels { enumeration, device, link: Link { samples, activity, channel } })
+}
+
+/// Adds the webcam's channels to `dvc` when there is a camera; the session keeps the `Link`.
+pub fn register(dvc: DrdynvcClient, camera: Option<Camera>) -> (DrdynvcClient, Option<Link>) {
+    match camera.and_then(channels) {
+        Some(Channels { enumeration, device, link }) => (dvc.with_dynamic_channel(enumeration).with_listener(device), Some(link)),
+        None => (dvc, None),
+    }
+}
+
+/// The camera's part of the session summary in the system log.
+pub fn summary(link: Option<&Link>) -> String {
+    link.map_or_else(|| "camera=none".to_owned(), |link| format!("camera samples={}", link.activity.samples()))
 }
 
 /// Only H.264 is offered: grd decodes nothing else and picks a media type by size and frame
@@ -539,6 +553,20 @@ mod tests {
         let sizes: Vec<_> = offered.iter().map(|m| (m.width, m.height, m.frame_rate_numerator, m.frame_rate_denominator)).collect();
         assert_eq!(sizes, [(160, 120, 30, 1), (64, 48, 15, 1)]);
         assert_eq!(webcam.current_media_type(STREAM).unwrap(), offered[0]);
+    }
+
+    #[test]
+    fn the_summary_says_whether_a_camera_was_offered_and_how_many_samples_went() {
+        assert_eq!(summary(None), "camera=none");
+        let Channels { link, .. } = channels_with("Cam".into(), "usb-x".into(), MODES.to_vec(), synthetic(None)).unwrap();
+        link.activity.samples.store(42, Ordering::Relaxed);
+        assert_eq!(summary(Some(&link)), "camera samples=42");
+    }
+
+    #[test]
+    fn without_a_camera_nothing_is_registered() {
+        let (_, link) = register(DrdynvcClient::new(), None);
+        assert!(link.is_none());
     }
 
     #[test]

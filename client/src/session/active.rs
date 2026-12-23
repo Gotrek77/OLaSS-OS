@@ -3,8 +3,10 @@
 //! The active stage: read PDUs, let IronRDP decode and composite them into the session image,
 //! hand the damaged rectangles to the screen, and write IronRDP's replies (the EGFX frame
 //! acknowledgements among them) once the frame is drawn and queued for its flip; the flip is
-//! waited for before the next PDU is read.
+//! waited for before the next PDU is read. While a webcam streams, reads wait at most
+//! `CAMERA_POLL` and the camera's samples are sent in between (M3 D1).
 
+use super::camera::Link;
 use super::connect::Framed;
 use super::{Frame, SessionError, connector_error, egfx, io_error};
 use crate::present::Rect;
@@ -19,6 +21,7 @@ use ironrdp::graphics::image_processing::PixelFormat;
 use ironrdp::graphics::pointer::DecodedPointer;
 use ironrdp::session::image::DecodedImage;
 use ironrdp::session::{ActiveStage, ActiveStageBuilder, ActiveStageOutput};
+use ironrdp_rdpecam::EnumerationClient;
 use std::io::ErrorKind;
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::time::{Duration, Instant};
@@ -28,6 +31,10 @@ const MAX_DESKTOP_SIDE: u16 = 8192;
 
 /// Frame id for a flip that no EGFX frame asked for (bitmap updates outside the pipeline).
 const NO_FRAME: u32 = u32::MAX;
+
+/// Longest a read waits while a webcam streams; then its samples are sent. A frame every
+/// 33 ms at 30 fps: a sample waits at most this long for the session thread.
+const CAMERA_POLL: Duration = Duration::from_millis(10);
 
 struct Session<'a> {
     stage: ActiveStage,
@@ -41,6 +48,9 @@ struct Session<'a> {
     /// The flip of the frame just sent to the screen: its acknowledgement goes out while the
     /// screen waits for vblank, and it is waited for before the next PDU is read.
     pending_flip: Option<Receiver<()>>,
+    camera: Option<&'a Link>,
+    /// Reads wait at most `CAMERA_POLL` (a camera streams).
+    polling: bool,
 }
 
 /// One line per presented frame for `run --timing` (spec §4.5): how long IronRDP took to decode
@@ -57,10 +67,12 @@ pub fn run(
     completed: &egfx::Completed,
     pipeline: &egfx::Pipeline,
     frames: &SyncSender<Frame>,
+    camera: Option<&Link>,
     timing: bool,
 ) -> Result<(), SessionError> {
-    // No read timeout while active: an idle desktop sends nothing. A vanished host is caught by
-    // the keepalive and TCP_USER_TIMEOUT set in connect::tcp (about 11 s).
+    // No read timeout while active (but see `serve_camera`): an idle desktop sends nothing. A
+    // vanished host is caught by the keepalive and TCP_USER_TIMEOUT set in connect::tcp (about
+    // 11 s), as a TimedOut error: only WouldBlock is the camera's timeout.
     let sock = &framed.get_inner_mut().0.sock;
     sock.set_read_timeout(None).and_then(|()| sock.set_write_timeout(None)).map_err(|e| io_error("socket", &e))?;
     let size = result.desktop_size;
@@ -78,11 +90,16 @@ pub fn run(
     let image = new_image(size.width, size.height)?;
     let mut session = Session {
         stage, image, factory: result.activation_factory, completed, pipeline, frames, pending_reset: false, pending_flip: None,
+        camera, polling: false,
     };
     let mut decoding = Duration::ZERO;
     loop {
+        session.serve_camera(framed)?;
         let (action, payload) = match framed.read_pdu() {
             Ok(pdu) => pdu,
+            // The camera's read timeout: what was read so far stays in rustls and in Framed
+            // (Task 1 of M3 tests it), and the next read goes on from there.
+            Err(e) if e.kind() == ErrorKind::WouldBlock => continue,
             Err(e) if is_disconnect(e.kind()) => return Ok(()),
             Err(e) => return Err(io_error("read", &e)),
         };
@@ -245,8 +262,49 @@ impl Session<'_> {
         Ok(false)
     }
 
+    /// Sends what the camera produced, tells the host when it is gone, and makes reads wait at
+    /// most `CAMERA_POLL` while it streams.
+    fn serve_camera(&mut self, framed: &mut Framed) -> Result<(), SessionError> {
+        let Some(link) = self.camera else { return Ok(()) };
+        if link.activity.take_lost() {
+            let removed = self.stage.get_dvc_mut::<EnumerationClient>().map(|mut e| e.processor_mut().remove_device(&link.channel));
+            match removed {
+                Some(Ok(messages)) => self.send_dvc(framed, messages)?,
+                Some(Err(e)) => log(&format!("olass-client: camera: cannot tell the host it is gone: {e}")),
+                None => {} // the host never opened the camera channels
+            }
+        }
+        while let Some(messages) = link.take_sample() {
+            self.send_dvc(framed, messages)?;
+        }
+        self.set_polling(framed, link.activity.is_streaming())
+    }
+
+    /// Encodes DRDYNVC messages and writes them. A message that does not encode is dropped
+    /// (the camera's trouble, not the session's); a failed write ends the session.
+    fn send_dvc(&mut self, framed: &mut Framed, messages: Vec<ironrdp::svc::SvcMessage>) -> Result<(), SessionError> {
+        match self.stage.encode_dvc_messages(messages) {
+            Ok(frame) => framed.write_all(&frame).map_err(|e| io_error("write", &e)),
+            Err(e) => {
+                log(&format!("olass-client: camera: message dropped: {e}"));
+                Ok(())
+            }
+        }
+    }
+
+    fn set_polling(&mut self, framed: &mut Framed, on: bool) -> Result<(), SessionError> {
+        if on != self.polling {
+            let sock = &framed.get_inner_mut().0.sock;
+            sock.set_read_timeout(on.then_some(CAMERA_POLL)).map_err(|e| io_error("socket", &e))?;
+            self.polling = on;
+        }
+        Ok(())
+    }
+
     /// The Deactivation-Reactivation Sequence, as `crates/ironrdp-client/src/rdp.rs` runs it.
+    /// Its reads block: the camera's timeout is set again once it is over.
     fn reactivate(&mut self, framed: &mut Framed) -> Result<(), SessionError> {
+        self.set_polling(framed, false)?;
         let mut seq = self.factory.create();
         let mut buf = WriteBuf::new();
         loop {
