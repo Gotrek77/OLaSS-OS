@@ -16,9 +16,11 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 fontdue = "0.9"
 libc = "0.2"
 # IronRDP pinned to one commit; no TLS backend from it (we drive rustls ourselves with the pin).
-ironrdp = { git = "https://github.com/Devolutions/IronRDP", rev = "a150b28", default-features = false, features = ["core", "connector", "session", "graphics", "dvc", "pdu"] }
+ironrdp = { git = "https://github.com/Devolutions/IronRDP", rev = "a150b28", default-features = false, features = ["core", "connector", "session", "graphics", "dvc", "svc", "pdu"] }
 ironrdp-blocking = { git = "https://github.com/Devolutions/IronRDP", rev = "a150b28" }
 ironrdp-egfx = { git = "https://github.com/Devolutions/IronRDP", rev = "a150b28", default-features = false }
+# The webcam channel (MS-RDPECAM); the meta-crate ironrdp has no feature for it.
+ironrdp-rdpecam = { git = "https://github.com/Devolutions/IronRDP", rev = "a150b28" }
 # H.264 in software: the system's libopenh264 (Alpine package openh264), loaded at run time.
 # No bundled C++ build: default-features = false leaves the "source" feature out.
 openh264 = { version = "0.9", default-features = false, features = ["libloading"] }

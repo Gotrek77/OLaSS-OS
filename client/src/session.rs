@@ -7,6 +7,8 @@
 //! flip, and the session waits for that flip before it reads the next PDU.
 
 mod active;
+#[allow(dead_code)] // shortcut: wired into the session by Task 7 of M3, which removes this line
+pub mod camera;
 mod connect;
 pub mod egfx;
 pub mod h264;

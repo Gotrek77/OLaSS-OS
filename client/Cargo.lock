@@ -1304,6 +1304,7 @@ dependencies = [
  "ironrdp-graphics",
  "ironrdp-pdu",
  "ironrdp-session",
+ "ironrdp-svc",
 ]
 
 [[package]]
@@ -1437,6 +1438,19 @@ dependencies = [
  "tap",
  "x509-cert",
  "zeroize",
+]
+
+[[package]]
+name = "ironrdp-rdpecam"
+version = "0.3.0"
+source = "git+https://github.com/Devolutions/IronRDP?rev=a150b28#a150b280e2ff1ec5dd0ea8fe3f3491c29c7cf842"
+dependencies = [
+ "ironrdp-core",
+ "ironrdp-dvc",
+ "ironrdp-pdu",
+ "ironrdp-svc",
+ "spin",
+ "tracing",
 ]
 
 [[package]]
@@ -1810,6 +1824,7 @@ dependencies = [
  "ironrdp",
  "ironrdp-blocking",
  "ironrdp-egfx",
+ "ironrdp-rdpecam",
  "libc",
  "libseat",
  "openh264",
