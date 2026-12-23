@@ -62,8 +62,7 @@ impl Activity {
     /// `(is_streaming, take_lost)` for the session loop. Streaming is read first: `lost` sets
     /// `lost` before it clears `streaming`, so a stream seen ended is never missed as lost.
     pub fn state(&self) -> (bool, bool) {
-        let streaming = self.streaming.load(Ordering::Acquire);
-        (streaming, self.take_lost())
+        (self.is_streaming(), self.take_lost()) // a tuple is evaluated left to right
     }
 
     fn has_room(&self) -> bool {
