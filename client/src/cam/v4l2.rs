@@ -44,9 +44,19 @@ pub(super) struct Caps {
     pub bus: [u8; 32],
 }
 
-/// Runs one ioctl on `file` with `arg`, the struct the kernel expects for `request`.
+/// Where <linux/ioctl.h> puts the argument size in a request (v4l keeps its `_IOC_*` private).
+/// On musl the request is a signed `c_int`: the mask drops the sign bits the shift brings in.
+const IOC_SIZE_SHIFT: vidioc::_IOC_TYPE = 16;
+const IOC_SIZE_MASK: vidioc::_IOC_TYPE = (1 << 14) - 1;
+
+/// Runs one ioctl on `file` with `arg`, the struct the kernel expects for `request`. A request
+/// whose encoded size is not that of `T` is refused before the kernel sees it.
 fn ioctl<T>(file: &File, request: vidioc::_IOC_TYPE, arg: &mut T) -> io::Result<()> {
-    // SAFETY: every call below pairs a request with its struct from the same <linux/videodev2.h>
+    if usize::try_from((request >> IOC_SIZE_SHIFT) & IOC_SIZE_MASK).ok() != Some(std::mem::size_of::<T>()) {
+        return Err(io::Error::from(io::ErrorKind::InvalidInput));
+    }
+    // SAFETY: the size check above guarantees the kernel reads and writes no more than `T`
+    // holds; every call below pairs a request with its struct from the same <linux/videodev2.h>
     // (the bindings are generated from it); `arg` is a live, exclusive reference for the call.
     unsafe { v4l::v4l2::ioctl(file.as_raw_fd(), request, std::ptr::from_mut(arg).cast()) }
 }
@@ -312,6 +322,16 @@ mod tests {
         assert!(node.caps().is_err());
         assert!(!node.has_yuyv());
         assert!(node.yuyv_sizes().is_empty());
+    }
+
+    #[test]
+    fn an_ioctl_argument_of_the_wrong_size_is_refused_before_the_kernel() {
+        let node = Node::open(Path::new("/dev/null")).expect("/dev/null");
+        let refused = node.ioctl(vidioc::VIDIOC_QUERYCAP, &mut 0u8).expect_err("a 1-byte VIDIOC_QUERYCAP");
+        assert_eq!(refused.kind(), io::ErrorKind::InvalidInput);
+        // The right size reaches the kernel, which answers ENOTTY for a node that is not V4L2.
+        let answered = node.caps().err().expect("/dev/null has no capabilities");
+        assert_ne!(answered.kind(), io::ErrorKind::InvalidInput, "{answered}");
     }
 
     #[test]
