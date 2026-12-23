@@ -231,8 +231,10 @@ impl CameraBackend for Webcam {
         Ok(())
     }
 
+    /// Infallible: on an error IronRDP would keep the sink, and the device, running. With a
+    /// full queue the Stop is lost, but IronRDP stops the sink and the inactive sink ends the stream.
     fn stop_streams(&mut self) -> Result<(), ErrorCode> {
-        self.send(Command::Stop)?;
+        let _ = self.send(Command::Stop);
         self.activity.streaming.store(false, Ordering::Relaxed);
         Ok(())
     }
@@ -334,6 +336,7 @@ fn start(open: &mut Opener, mode: Mode, sink: SampleSink, activity: &Activity) -
 
 fn lost(activity: &Activity, e: &io::Error) {
     log(&format!("olass-client: camera lost: {e}"));
+    activity.streaming.store(false, Ordering::Relaxed);
     activity.lost.store(true, Ordering::Relaxed);
 }
 
@@ -346,6 +349,7 @@ mod tests {
     use ironrdp::dvc::pdu::{DrdynvcClientPdu, DrdynvcDataPdu};
     use ironrdp::dvc::{DvcChannelListener as _, DvcClientProcessor, DvcMessage, DvcProcessor as _};
     use ironrdp_rdpecam::server::{DesiredCameraFormat, DeviceServer, EnumerationServer};
+    use ironrdp_rdpecam::pdu::{DeviceMessage, DevicePdu};
     use ironrdp_rdpecam::{DeviceDescriptor, ProtocolVersion};
     use std::num::NonZeroU8;
     use std::sync::Mutex;
@@ -516,6 +520,12 @@ mod tests {
             self.exchange(requests);
         }
 
+        /// Hands the client a request the host could send, ignoring the answer.
+        fn host(&mut self, pdu: DevicePdu) {
+            let request = encode_vec(&DeviceMessage::new(ProtocolVersion::V2, pdu)).unwrap();
+            let _ = self.client.process(DEVICE, &request).unwrap();
+        }
+
         fn samples(&self) -> Vec<(MediaType, Vec<u8>)> {
             self.received.lock().unwrap().clone()
         }
@@ -600,6 +610,35 @@ mod tests {
             std::thread::sleep(FRAME);
         }
         assert!(!lb.link.activity.take_lost(), "reported once");
+        wait_for(|| (!lb.link.activity.is_streaming()).then_some(())).expect("a lost camera is not streaming");
+    }
+
+    #[test]
+    fn a_stop_lost_to_a_full_command_queue_still_releases_the_device() {
+        // The first open blocks until released, so the commands after it pile up: Stop and Start
+        // fill the queue (2) and the last Stop cannot be queued.
+        let (open_now, opened) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+        let (entered_tx, entered) = sync_channel(1);
+        let (release, release_rx) = sync_channel::<()>(1);
+        let mut gate = Some((entered_tx, release_rx));
+        let mut counted = opener(None, Arc::clone(&open_now), Arc::clone(&opened));
+        let open: Opener = Box::new(move |mode| {
+            if let Some((entered, release)) = gate.take() {
+                entered.send(()).unwrap();
+                release.recv().unwrap();
+            }
+            counted(mode)
+        });
+        let mut lb = Loopback::new(open, 1);
+        entered.recv_timeout(WAIT).expect("the camera thread opens the device");
+        let start = vec![StartStreamInfo { stream_index: STREAM, media_type: media_type(MODES[0]).unwrap() }];
+        lb.host(DevicePdu::StopStreamsRequest);
+        lb.host(DevicePdu::StartStreamsRequest(start));
+        lb.host(DevicePdu::StopStreamsRequest);
+        release.send(()).unwrap(); // before any assert: a panic with the thread blocked would hang the drop
+        assert!(!lb.link.activity.is_streaming());
+        let released = || (opened.load(Ordering::SeqCst) == 2 && open_now.load(Ordering::SeqCst) == 0).then_some(());
+        wait_for(released).expect("the device stays open after a lost Stop");
     }
 
     #[test]
