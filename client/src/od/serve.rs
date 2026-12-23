@@ -61,7 +61,7 @@ pub enum Security {
 }
 
 impl Security {
-    fn link(&self, sock: TcpStream) -> io::Result<Link> {
+    pub fn link(&self, sock: TcpStream) -> io::Result<Link> {
         match self {
             Security::Paired { config, .. } => Link::new(sock, config),
             #[cfg(any(test, feature = "plain-listener"))]
@@ -70,7 +70,7 @@ impl Security {
     }
 
     /// The id of the computer at the other end of a link that is ready.
-    fn peer(&self, link: &Link) -> Option<String> {
+    pub fn peer(&self, link: &Link) -> Option<String> {
         match self {
             Security::Paired { me, .. } => link.peer(&me.lock().expect("identity lock")),
             #[cfg(any(test, feature = "plain-listener"))]
@@ -84,14 +84,22 @@ pub struct Signal {
     fd: OwnedFd,
     lost: AtomicBool,
     stop: AtomicBool,
-    /// A session is live.
-    busy: AtomicBool,
+    user: Mutex<User>,
+}
+
+/// Who uses the screen.
+#[derive(Default)]
+struct User {
+    /// Counts the sessions, so that the same computer connecting again is told apart.
+    session: u64,
+    /// The computer whose session is live.
+    peer: Option<String>,
 }
 
 impl Signal {
     pub fn new() -> io::Result<Signal> {
         let fd = eventfd(0, EventfdFlags::NONBLOCK | EventfdFlags::CLOEXEC)?;
-        Ok(Signal { fd, lost: AtomicBool::new(false), stop: AtomicBool::new(false), busy: AtomicBool::new(false) })
+        Ok(Signal { fd, lost: AtomicBool::new(false), stop: AtomicBool::new(false), user: Mutex::default() })
     }
 
     fn raise(&self, flag: &AtomicBool) {
@@ -107,7 +115,22 @@ impl Signal {
 
     /// True while a computer uses the screen.
     pub fn is_busy(&self) -> bool {
-        self.busy.load(Ordering::Acquire)
+        self.user.lock().expect("user lock").peer.is_some()
+    }
+
+    /// The number of the live session, if it is `peer`'s.
+    pub fn session_of(&self, peer: &str) -> Option<u64> {
+        let user = self.user.lock().expect("user lock");
+        (user.peer.as_deref() == Some(peer)).then_some(user.session)
+    }
+
+    pub fn begin(&self, peer: Option<String>) {
+        let mut user = self.user.lock().expect("user lock");
+        *user = User { session: user.session + 1, peer };
+    }
+
+    pub fn end(&self) {
+        self.user.lock().expect("user lock").peer = None;
     }
 
     /// Ends `Server::run`.
@@ -202,6 +225,7 @@ impl Server {
                     result = l.handle(now(start), ReceiverEvent::Tick);
                 }
                 if let Err(why) = result.and_then(|()| l.link.flush().map_err(|e| e.to_string())) {
+                    self.signal.end(); // first: the webcam goes off without waiting for the video
                     live.take().expect("a live session").end(&why);
                 }
             }
@@ -213,14 +237,22 @@ impl Server {
             if let Some(i) = candidates.iter_mut().position(|c| c.may_take_over(live.is_some(), &self.setup)) {
                 let chosen = candidates.swap_remove(i);
                 if let Some(old) = live.take() {
+                    self.signal.end();
                     old.end("the same computer connected again");
                 }
                 match self.go_live(chosen, now(start)) {
-                    Ok(started) => live = started,
+                    Ok(started) => {
+                        live = started;
+                        if let Some(l) = &live {
+                            self.signal.begin(l.peer.clone());
+                        }
+                    }
                     Err(_) => break, // the main thread is gone
                 }
             }
-            self.signal.busy.store(live.is_some(), Ordering::Release);
+            if live.is_none() {
+                self.signal.end();
+            }
         }
         if let Some(l) = live {
             l.end("the client stops");

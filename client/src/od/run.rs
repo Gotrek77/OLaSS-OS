@@ -8,6 +8,7 @@ use super::announce::{machine_name, services};
 use super::pair::Pairing;
 use super::serve::{Event, Security, Server, Setup, Signal};
 use super::video::Opener;
+use super::webcam::{Find, Webcam};
 use crate::app::notice::Notice;
 use crate::app::screen::draw_frames;
 use crate::i18n::Messages;
@@ -16,7 +17,7 @@ use crate::status::StatusPainter;
 use crate::syslog::log;
 use olass_secure::identity::Identity;
 use olass_secure::pairing::Prompt;
-use olass_secure::{PAIR_PORT_OFFSET, TLS_PORT_OFFSET, tls};
+use olass_secure::{PAIR_PORT_OFFSET, SIDE_PORT_OFFSET, TLS_PORT_OFFSET, tls};
 use std::convert::Infallible;
 use std::io;
 use std::net::TcpListener;
@@ -61,21 +62,20 @@ fn identity(path: &Path) -> io::Result<Identity> {
 }
 
 /// Serves for as long as the client runs; returns only what went wrong.
-pub fn run(view: View<'_>, path: &Path, open: Opener) -> io::Result<Infallible> {
+pub fn run(mut view: View<'_>, path: &Path, open: Opener, find: Find) -> io::Result<Infallible> {
     let bind = |offset| TcpListener::bind(("0.0.0.0", BASE_PORT + offset));
-    serve(view, path, open, bind(TLS_PORT_OFFSET)?, bind(PAIR_PORT_OFFSET)?)
-}
-
-fn serve(mut view: View<'_>, path: &Path, open: Opener, tls_port: TcpListener, pair_port: TcpListener) -> io::Result<Infallible> {
     let me = identity(path)?;
     let setup = Setup { id: me.id.clone(), name: machine_name(), panel: view.screen.size(), open };
     let me = Arc::new(Mutex::new(me));
+    let config = tls::server(&me)?;
+    let security = || Security::Paired { config: config.clone(), me: me.clone() };
     let signal = Arc::new(Signal::new()?);
     let (events, heard) = channel();
-    let pairing = Pairing { listener: pair_port, me: me.clone(), path: path.into(), name: setup.name.clone(), signal: signal.clone(), events: events.clone() };
-    let security = Security::Paired { config: tls::server(&me)?, me: me.clone() };
-    let server = Server { listener: tls_port, security, setup, signal, events };
+    let pairing = Pairing { listener: bind(PAIR_PORT_OFFSET)?, me: me.clone(), path: path.into(), name: setup.name.clone(), signal: signal.clone(), events: events.clone() };
+    let webcam = Webcam { listener: bind(SIDE_PORT_OFFSET)?, security: security(), signal: signal.clone(), find };
+    let server = Server { listener: bind(TLS_PORT_OFFSET)?, security: security(), setup, signal, events };
     std::thread::spawn(move || pairing.run());
+    std::thread::spawn(move || webcam.run());
     std::thread::spawn(move || {
         // Without this thread the laptop is deaf: start again.
         let end = server.run();

@@ -7,10 +7,15 @@
 //! checked before use and sizes are checked before any buffer is read or allocated.
 
 pub mod encode;
+#[cfg(any(test, feature = "plain-listener"))]
+pub mod fake;
 pub mod v4l2;
 
 use std::cmp::Reverse;
+use std::io;
 use std::path::PathBuf;
+use std::time::Duration;
+use v4l2::Capture;
 
 /// Largest picture offered to the host: VGA is what a 2007-2012 webcam gives, and what a
 /// Core 2 Duo can encode at the frame rate (M3 D3).
@@ -29,6 +34,10 @@ const FALLBACK_NAME: &str = "Webcam";
 /// The RDPECAM channel name when the bus name is unusable (one camera per session, D4).
 const FALLBACK_CHANNEL: &str = "olass-webcam";
 
+/// Longest wait for a frame before the camera counts as gone (a dark room slows a webcam to
+/// a few frames per second, not to none).
+const FRAME_TIMEOUT: Duration = Duration::from_secs(2);
+
 /// One way the camera captures: YUYV at this size, one frame every `interval.0 / interval.1`
 /// seconds (V4L2's own fraction).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,6 +45,13 @@ pub struct Mode {
     pub width: u32,
     pub height: u32,
     pub interval: (u32, u32),
+}
+
+impl Mode {
+    /// Whole frames per second.
+    pub fn fps(&self) -> u32 {
+        (self.interval.1 + self.interval.0 / 2) / self.interval.0
+    }
 }
 
 /// A discrete YUYV size of a device and its discrete frame intervals, as the device lists them.
@@ -51,6 +67,32 @@ pub struct Camera {
     pub channel: String,
     /// Largest first; never empty.
     pub modes: Vec<Mode>,
+}
+
+/// Where frames come from: the V4L2 device, or synthetic frames in the tests.
+pub trait Source: Send {
+    /// The next YUYV frame; `Ok(None)` for one that was dropped.
+    fn next_frame(&mut self) -> io::Result<Option<&[u8]>>;
+    /// Bytes from one row to the next.
+    fn stride(&self) -> usize;
+}
+
+impl Source for Capture {
+    fn next_frame(&mut self) -> io::Result<Option<&[u8]>> {
+        Capture::next_frame(self, FRAME_TIMEOUT)
+    }
+
+    fn stride(&self) -> usize {
+        Capture::stride(self)
+    }
+}
+
+/// Opens the device for one stream.
+pub type Opener = Box<dyn FnMut(Mode) -> io::Result<Box<dyn Source>> + Send>;
+
+/// Opens the V4L2 device at `path`.
+pub fn opener_of(path: PathBuf) -> Opener {
+    Box::new(move |mode| Ok(Box::new(Capture::start(&path, mode)?) as Box<dyn Source>))
 }
 
 /// The first V4L2 capture device with YUYV modes this client offers, if any (D4: looked for

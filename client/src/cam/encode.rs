@@ -92,20 +92,8 @@ impl H264 {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::cam::fake::pattern;
     use crate::session::h264::{Health, SoftwareDecoder};
-
-    /// A synthetic YUYV frame (never a real camera picture, D6): a luma ramp that moves with
-    /// `t`, chroma at mid grey.
-    pub fn pattern(width: usize, height: usize, t: usize) -> Vec<u8> {
-        let mut frame = Vec::with_capacity(width * height * YUYV_BYTES);
-        for row in 0..height {
-            for x in (0..width).step_by(2) {
-                let luma = |x: usize| ((x + row + 4 * t) % 200 + 28) as u8;
-                frame.extend_from_slice(&[luma(x), 128, luma(x + 1), 128]);
-            }
-        }
-        frame
-    }
 
     /// The types of the NAL units of an Annex B access unit.
     pub fn nal_types(sample: &[u8]) -> Vec<u8> {

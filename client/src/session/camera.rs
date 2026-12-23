@@ -11,8 +11,7 @@
 //! (`active.rs`); a full queue fails the delivery and the next picture is a key frame.
 
 use crate::cam::encode::H264;
-use crate::cam::v4l2::Capture;
-use crate::cam::{Camera, Mode};
+use crate::cam::{Camera, Mode, Opener, Source, opener_of};
 use crate::syslog::log;
 use ironrdp::dvc::DrdynvcClient;
 use ironrdp::pdu::pdu_other_err;
@@ -26,15 +25,11 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, sync_channel};
 use std::thread::JoinHandle;
-use std::time::Duration;
 
 /// Samples waiting for the session loop (spec §4: queues of 1-2).
 const UPLINK_QUEUE: usize = 2;
 /// Commands waiting for the camera thread: the host starts and stops streams rarely.
 const COMMAND_QUEUE: usize = 2;
-/// Longest wait for a frame before the camera counts as gone (a dark room slows a webcam to
-/// a few frames per second, not to none).
-const FRAME_TIMEOUT: Duration = Duration::from_secs(2);
 /// The one stream the camera offers.
 const STREAM: u8 = 0;
 
@@ -100,31 +95,10 @@ pub struct Channels {
     pub link: Link,
 }
 
-/// Where frames come from: the V4L2 device, or synthetic frames in the tests.
-pub trait Source: Send {
-    /// The next YUYV frame; `Ok(None)` for one that was dropped.
-    fn next_frame(&mut self) -> io::Result<Option<&[u8]>>;
-    /// Bytes from one row to the next.
-    fn stride(&self) -> usize;
-}
-
-impl Source for Capture {
-    fn next_frame(&mut self) -> io::Result<Option<&[u8]>> {
-        Capture::next_frame(self, FRAME_TIMEOUT)
-    }
-
-    fn stride(&self) -> usize {
-        Capture::stride(self)
-    }
-}
-
-/// Opens the device for one stream.
-pub type Opener = Box<dyn FnMut(Mode) -> io::Result<Box<dyn Source>> + Send>;
-
 /// The channels that offer `camera` to the host.
 pub fn channels(camera: Camera) -> Option<Channels> {
     let path = camera.path;
-    let open: Opener = Box::new(move |mode| Ok(Box::new(Capture::start(&path, mode)?) as Box<dyn Source>));
+    let open = opener_of(path);
     channels_with(camera.name, camera.channel, camera.modes, open)
 }
 
@@ -363,7 +337,9 @@ fn lost(activity: &Activity, e: &io::Error) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cam::encode::tests::{IDR, PPS, SPS, nal_types, pattern};
+    use std::time::Duration;
+    use crate::cam::encode::tests::{IDR, PPS, SPS, nal_types};
+    use crate::cam::fake::opener;
     use crate::session::h264::{Health, SoftwareDecoder};
     use ironrdp::core::{decode, encode_vec};
     use ironrdp::dvc::pdu::{DrdynvcClientPdu, DrdynvcDataPdu};
@@ -385,54 +361,6 @@ mod tests {
     const ENUMERATION: u32 = 1;
     const DEVICE: u32 = 2;
 
-    /// Synthetic frames (never a real picture, D6); fails after `fail_after` frames when set.
-    struct Pattern {
-        mode: Mode,
-        t: usize,
-        frame: Vec<u8>,
-        fail_after: Option<usize>,
-    }
-
-    impl Source for Pattern {
-        fn next_frame(&mut self) -> io::Result<Option<&[u8]>> {
-            std::thread::sleep(FRAME);
-            if self.fail_after.is_some_and(|n| self.t >= n) {
-                return Err(io::Error::new(io::ErrorKind::NotConnected, "unplugged"));
-            }
-            self.frame = pattern(self.mode.width as usize, self.mode.height as usize, self.t);
-            self.t += 1;
-            Ok(Some(&self.frame))
-        }
-
-        fn stride(&self) -> usize {
-            self.mode.width as usize * 2
-        }
-    }
-
-    /// An opener of synthetic cameras that counts how many are open at once.
-    fn opener(fail_after: Option<usize>, open_now: Arc<AtomicUsize>, opened: Arc<AtomicUsize>) -> Opener {
-        struct Counted(Pattern, Arc<AtomicUsize>);
-        impl Source for Counted {
-            fn next_frame(&mut self) -> io::Result<Option<&[u8]>> {
-                self.0.next_frame()
-            }
-            fn stride(&self) -> usize {
-                self.0.stride()
-            }
-        }
-        impl Drop for Counted {
-            fn drop(&mut self) {
-                self.1.fetch_sub(1, Ordering::SeqCst);
-            }
-        }
-        Box::new(move |mode| {
-            assert_eq!(open_now.fetch_add(1, Ordering::SeqCst), 0, "the device is opened while still open");
-            opened.fetch_add(1, Ordering::SeqCst);
-            let pattern = Pattern { mode, t: 0, frame: Vec::new(), fail_after };
-            Ok(Box::new(Counted(pattern, Arc::clone(&open_now))) as Box<dyn Source>)
-        })
-    }
-
     /// Polls `ready` until it gives a value, for at most `WAIT`.
     fn wait_for<T>(mut ready: impl FnMut() -> Option<T>) -> Option<T> {
         let deadline = std::time::Instant::now() + WAIT;
@@ -448,7 +376,7 @@ mod tests {
     }
 
     fn synthetic(fail_after: Option<usize>) -> Opener {
-        opener(fail_after, Arc::default(), Arc::default())
+        opener(FRAME, fail_after, Arc::default(), Arc::default())
     }
 
     fn encoded(messages: Vec<DvcMessage>) -> Vec<Vec<u8>> {
@@ -622,7 +550,7 @@ mod tests {
     #[test]
     fn stopping_releases_the_device_and_a_new_start_opens_it_again() {
         let (open_now, opened) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
-        let mut lb = Loopback::new(opener(None, Arc::clone(&open_now), Arc::clone(&opened)), 1);
+        let mut lb = Loopback::new(opener(FRAME, None, Arc::clone(&open_now), Arc::clone(&opened)), 1);
         lb.deliver();
         let stop = lb.server.stop().expect("a Stop Streams Request");
         lb.exchange(vec![stop]);
@@ -671,7 +599,7 @@ mod tests {
         let (entered_tx, entered) = sync_channel(1);
         let (release, release_rx) = sync_channel::<()>(1);
         let mut gate = Some((entered_tx, release_rx));
-        let mut counted = opener(None, Arc::clone(&open_now), Arc::clone(&opened));
+        let mut counted = opener(FRAME, None, Arc::clone(&open_now), Arc::clone(&opened));
         let open: Opener = Box::new(move |mode| {
             if let Some((entered, release)) = gate.take() {
                 entered.send(()).unwrap();

@@ -11,6 +11,7 @@ use crate::config::{self, Config};
 use crate::i18n::{LANG_DIR, Messages};
 use crate::logic::{SessionEnd, State};
 use crate::od::run::{self as od, View};
+use crate::od::webcam;
 use crate::present::Screen;
 use crate::present::kms::KmsScreen;
 use crate::record::Recorder;
@@ -54,7 +55,7 @@ pub fn run(conf: &Path, record: Option<&Path>, timing: bool) -> i32 {
     if config::is_opendisplay(conf) {
         let notice = Notice::new(NOTE_PATH, Rc::clone(&painter), TIMING);
         let view = View { screen: &mut screen, painter: &painter, messages: &messages, notice, is_online: &has_ipv4 };
-        let Err(e) = od::run(view, Path::new(od::IDENTITY_PATH), |avc| open_decoder(avc, &Default::default()));
+        let Err(e) = od::run(view, Path::new(od::IDENTITY_PATH), |avc| open_decoder(avc, &Default::default()), Box::new(webcam::find));
         log(&format!("olass-client: {e}; restarting"));
         return EXIT_ERROR;
     }

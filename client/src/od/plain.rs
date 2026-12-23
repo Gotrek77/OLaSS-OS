@@ -5,6 +5,8 @@
 //! with the feature `plain-listener`.
 
 use super::serve::{Event, Security, Server, Setup, Signal};
+use super::webcam::Found;
+use crate::cam::{Mode, fake};
 use crate::app::notice::{NOTE_PATH, Notice, TIMING};
 use crate::app::screen::draw_frames;
 use crate::present::{MemScreen, Rect, Screen, cursor::Shape};
@@ -59,7 +61,10 @@ pub fn run_paired(path: &str, size: (u32, u32), secs: u64, out: &str) -> io::Res
         notice: Notice::new(NOTE_PATH, painter.clone(), TIMING),
         is_online: &|| true,
     };
-    match super::run::run(view, Path::new(path), |avc| open_decoder(avc, &Default::default()))? {}
+    // The webcam's picture moves, one row and column a frame.
+    let mode = Mode { width: 640, height: 480, interval: (1, 30) };
+    let find = move || Some(Found { name: format!("Fake {}", size.0), mode, open: fake::opener(Duration::from_millis(33), None, Arc::default(), Arc::default()) });
+    match super::run::run(view, Path::new(path), |avc| open_decoder(avc, &Default::default()), Box::new(find))? {}
 }
 
 fn write_ppm(screen: &MemScreen, out: &str) -> io::Result<()> {

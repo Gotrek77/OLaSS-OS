@@ -60,11 +60,38 @@ impl Pairing {
 
     /// Saves the computer, then trusts it: never one without the other.
     fn keep(&self, peer: Peer) -> io::Result<()> {
+        // Since the code was shown somebody may have connected, and this peer may claim its id.
+        if self.signal.is_busy() {
+            return Err(io::Error::other("the screen is in use"));
+        }
         let mut me = self.me.lock().expect("identity lock");
         let mut new = me.clone();
         new.add(peer);
         new.save(&self.path).inspect_err(|e| log(&format!("olass-client: {}: {e}", self.path.display())))?;
         *me = new;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc::channel;
+
+    #[test] fn a_pairing_that_ends_while_the_screen_is_in_use_is_not_kept() {
+        let (me, a, b) = (Identity::generate().unwrap(), Identity::generate().unwrap(), Identity::generate().unwrap());
+        let dir = std::env::temp_dir().join(format!("olass-od-keep-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let signal = Arc::new(Signal::new().unwrap());
+        let pairing = Pairing {
+            listener: TcpListener::bind("127.0.0.1:0").unwrap(), me: Arc::new(Mutex::new(me)), path: dir.join("identity.json"),
+            name: "HP".into(), signal: signal.clone(), events: channel().0,
+        };
+        let key_of_a = a.spki().unwrap();
+        pairing.keep(Peer { id: a.id.clone(), name: "A".into(), spki: key_of_a.clone() }).unwrap();
+        signal.begin(Some(a.id.clone()));
+        assert!(pairing.keep(Peer { id: a.id.clone(), name: "B".into(), spki: b.spki().unwrap() }).is_err());
+        assert_eq!(pairing.me.lock().unwrap().peers[0].spki, key_of_a);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

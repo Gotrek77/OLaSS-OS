@@ -9,11 +9,14 @@
 
 pub mod identity;
 pub mod pairing;
+pub mod side;
 mod srp;
 pub mod tls;
 
 /// Ports, from the base port of the protocol (9000), and mDNS services.
 pub const TLS_PORT_OFFSET: u16 = 2;
 pub const PAIR_PORT_OFFSET: u16 = 3;
+/// OLaSS's own channel (`side`), which no service announces: it goes with a live screen.
+pub const SIDE_PORT_OFFSET: u16 = 4;
 pub const TLS_SERVICE: &str = "_od-tls._tcp";
 pub const PAIR_SERVICE: &str = "_od-pair._tcp";

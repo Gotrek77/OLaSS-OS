@@ -13,6 +13,7 @@ pub mod plain;
 pub mod run;
 mod serve;
 mod video;
+pub mod webcam;
 
 /// The protocol's port for connections in the clear: never opened here, it only numbers the
 /// others.
