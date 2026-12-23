@@ -14,6 +14,7 @@ Tutto questo l'ha fatto l'autore con l'aiuto di strumenti di IA. **Nessun espert
 | Qualcuno sulla stessa rete | vedere lo schermo, usare la webcam, spegnere il portatile | la cifratura, e le chiavi fissate all'abbinamento |
 | Qualcuno che si finge il portatile | ricevere l'immagine | il computer accetta solo la chiave conosciuta |
 | Qualcuno che si finge il computer | prendersi lo schermo del portatile, o avere la password RDP | chiave conosciuta (OpenDisplay), certificato fissato (RDP) |
+| Chi ha una chiavetta persa | cliccare sul computer | l'input del portatile è rifiutato, a meno che "Il suo mouse" sia stato acceso |
 | Qualcuno che indovina i codici | abbinarsi | attese fino a un'ora: circa 130 tentativi al giorno su un milione |
 | Un computer abbinato | riempire la memoria del portatile, eseguirci programmi | limiti su ogni messaggio; due comandi, spegni e riavvia, e nient'altro |
 

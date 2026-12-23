@@ -36,6 +36,8 @@ for doc in "$ROOT"/*.md "$ROOT"/docs/*.md "$ROOT"/docs/*/*.md; do
     case $doc in */docs/superpowers/* | */pre_context_clear.md | *'*'*) continue ;; esac
     for link in $(links "$doc"); do
         [ -e "${doc%/*}/$link" ]; assert_eq 0 $? "${doc#"$ROOT"/}: link to $link"
+        # An ignored file is here but would be missing for everybody else.
+        git -C "${doc%/*}" check-ignore -q "$link" 2>/dev/null && _t_ko "${doc#"$ROOT"/}: $link is ignored by git"
     done
 done
 assert_eq "h1 row 3 code" "$(printf '# T\n| a | b |\n```sh\n# not a title\n```\n' | shape | paste -sd' ' -)" "shape ignores what is inside code"

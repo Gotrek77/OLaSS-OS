@@ -253,8 +253,9 @@ Con `--client opendisplay` i rischi sono altri:
 
 - La chiavetta non contiene nome né password del computer, ma contiene la **chiave privata di ogni
   portatile** che ha avviato (`olass/*.json`, leggibile come il resto) e la password del wifi. Chi la trova
-  può fingersi quel portatile e ricevere ciò che metti su quello schermo. Non può scrivere né cliccare sul
-  tuo computer. Chiavetta persa → "Dimentica questo portatile" nella finestra sul computer, e cambia la
+  può fingersi quel portatile e ricevere ciò che metti su quello schermo. Non può agire sul tuo computer
+  finché "Il suo mouse" è spento, come all'inizio: da acceso potrebbe muovere il puntatore, cliccare e
+  scorrere. Lascialo spento. Chiavetta persa → "Dimentica questo portatile" nella finestra sul computer, e cambia la
   password del wifi.
 - Chiunque sia sulla rete può chiedere a un portatile libero di abbinarsi: compare un codice con un nome
   scelto da chi lo chiede. Senza leggere lo schermo del portatile deve indovinare, e le attese dopo i

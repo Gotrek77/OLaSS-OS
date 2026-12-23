@@ -32,7 +32,7 @@ flowchart TD
   F -->|olass o opendisplay| G[olass-client]
   F -->|freerdp, Safe graphics, Debug| H[cage con sd-client e FreeRDP]
   G -->|nessuno schermo utilizzabile, o 5 errori rapidi| H
-  F --> I[sd-toram: libera la chiavetta]
+  B --> I[In sottofondo: sd-toram, sd-identity watch, sd-power]
 ```
 
 | Parte | Eseguita come | Compito |

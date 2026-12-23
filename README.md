@@ -252,7 +252,8 @@ With `--client opendisplay` these are different:
 
 - The stick holds no computer name or password, but it holds the **private key of each laptop** it has
   started (`olass/*.json`, readable like the rest) and the wifi password. Whoever finds it can pretend
-  to be that laptop and receive what you put on that screen. They cannot type or click on your computer.
+  to be that laptop and receive what you put on that screen. They cannot act on your computer while "Its
+  mouse" is off, as it is at first: with it on they could move the pointer, click and scroll. Leave it off.
   Lost stick → "Forget this laptop" in the window on the computer, and change the wifi password.
 - Anyone on the network can ask a free laptop to pair: it shows a code with a name chosen by whoever
   asks. Without reading the laptop's screen they have to guess, and the waits after wrong codes keep

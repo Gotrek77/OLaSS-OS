@@ -32,7 +32,7 @@ flowchart TD
   F -->|olass or opendisplay| G[olass-client]
   F -->|freerdp, Safe graphics, Debug| H[cage with sd-client and FreeRDP]
   G -->|no usable screen, or 5 quick failures| H
-  F --> I[sd-toram: frees the stick]
+  B --> I[In the background: sd-toram, sd-identity watch, sd-power]
 ```
 
 | Part | Runs as | Task |

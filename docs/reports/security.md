@@ -14,6 +14,7 @@ All of this was done by the author with the help of AI tools. **No outside exper
 | Somebody on the same network | see the screen, use the webcam, turn the laptop off | encryption, and keys fixed at pairing |
 | Somebody pretending to be the laptop | receive the picture | the computer accepts only the known key |
 | Somebody pretending to be the computer | take over the laptop's screen, or get the RDP password | known key (OpenDisplay), fixed certificate (RDP) |
+| Somebody with a lost stick | click on the computer | the laptop's input is refused, unless "Its mouse" was turned on |
 | Somebody guessing codes | pair | waits up to an hour: about 130 tries a day out of a million |
 | A paired computer | fill the laptop's memory, run programs on it | limits on every message; two power commands and nothing else |
 

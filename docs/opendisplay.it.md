@@ -48,7 +48,7 @@ schermo di questo computer: se non l'hai acceso tu, la chiavetta ce l'ha qualcun
 | Comando | Cosa fa | All'inizio |
 |---|---|---|
 | Collega | collega questo portatile ogni volta che è acceso | acceso |
-| Il suo mouse | lascia che il mouse o il tocco dello schermo agiscano sul computer. Un portatile OLaSS non ne manda mai, quindi oggi non cambia nulla | spento |
+| Il suo mouse | permette allo schermo di muovere il puntatore, cliccare e scorrere sul computer. I portatili OLaSS non lo fanno mai, quindi lascialo spento: da acceso aiuterebbe solo chi ha la tua chiavetta | spento |
 | La sua webcam | offre la webcam del portatile ai programmi del computer | spento |
 | Spegni o riavvia | chiede conferma, poi spegne o riavvia il portatile. Solo mentre è collegato | |
 | Dimentica questo portatile | toglie l'abbinamento da questo computer | |

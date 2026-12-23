@@ -48,7 +48,7 @@ this computer: if you did not switch it on, somebody else has the stick.
 | Control | What it does | At first |
 |---|---|---|
 | Connect | connects this laptop whenever it is on | on |
-| Its mouse | lets the screen's own mouse or touch act on the computer. An OLaSS laptop never sends any, so it changes nothing today | off |
+| Its mouse | lets the screen move the pointer, click and scroll on the computer. OLaSS laptops never do it, so leave it off: on, it would only help somebody who has your stick | off |
 | Its webcam | offers the laptop's webcam to the programs of the computer | off |
 | Turn off or restart | asks for confirmation, then turns the laptop off or restarts it. Only while it is connected | |
 | Forget this laptop | removes the pairing on this computer | |
