@@ -39,6 +39,8 @@ opendisplay-session = { git = "https://github.com/peetzweg/opendisplay", rev = "
 yuv = { version = "0.8", default-features = false, features = ["sse", "avx"] }
 png = "0.18"
 base64 = "0.22"
+# Pairing by code and mutual TLS, shared with the host.
+olass-secure = { path = "secure" }
 x509-cert = { version = "0.3", default-features = false, features = ["std"] }
 sha2 = "0.10"
 # V4L2 for the webcam: only its bindings of <linux/videodev2.h> (generated with bindgen at build
@@ -52,6 +54,9 @@ plain-listener = []
 
 [dev-dependencies]
 rcgen = "0.13"
+
+[workspace]
+members = ["secure"]
 
 [profile.release]
 lto = "thin"

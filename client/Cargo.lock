@@ -1848,6 +1848,7 @@ dependencies = [
  "ironrdp-rdpecam",
  "libc",
  "libseat",
+ "olass-secure",
  "opendisplay-proto",
  "opendisplay-session",
  "openh264",
@@ -1859,6 +1860,20 @@ dependencies = [
  "v4l",
  "x509-cert",
  "yuv",
+]
+
+[[package]]
+name = "olass-secure"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "crypto-bigint",
+ "rcgen",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "x509-cert",
 ]
 
 [[package]]

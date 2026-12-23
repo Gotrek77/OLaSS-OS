@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
+[package]
+name = "olass-secure"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+description = "Pairing by code and mutual TLS with pinned keys, for both ends of an OLaSS screen (OpenDisplay PROTOCOL.md §11)."
+
+[dependencies]
+base64 = "0.22"
+crypto-bigint = { version = "0.7", default-features = false }
+rcgen = { version = "0.13", default-features = false, features = ["ring"] }
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+x509-cert = { version = "0.3", default-features = false, features = ["std"] }
