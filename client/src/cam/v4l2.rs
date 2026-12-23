@@ -149,6 +149,9 @@ impl Drop for Map {
     }
 }
 
+/// Most bytes mapped for one buffer; a 640x480 YUYV frame, the largest asked for, is 0.6 MB.
+const MAX_BUFFER_LEN: usize = 8 * 1024 * 1024;
+
 /// A YUYV stream from one device, from `start` until dropped.
 pub struct Capture {
     // Dropped in this order after `drop` stops the stream: the mappings, then the node.
@@ -166,6 +169,18 @@ pub struct Capture {
 fn is_whole(flags: u32, bytesused: u32, size: usize, len: usize) -> bool {
     let used = bytesused as usize;
     flags & V4L2_BUF_FLAG_ERROR == 0 && used >= size && used <= len
+}
+
+/// A buffer must hold a frame of `size` bytes, and its length comes from the device: beyond
+/// MAX_BUFFER_LEN it is not believed, and neither is the stride a larger `size` came from.
+fn check_buffer_len(len: usize, size: usize) -> io::Result<()> {
+    if len < size {
+        return Err(invalid("driver buffer smaller than a frame"));
+    }
+    if len > MAX_BUFFER_LEN {
+        return Err(invalid("driver buffer far larger than a frame"));
+    }
+    Ok(())
 }
 
 /// The bytes one frame needs with rows of `stride` bytes, `None` if it overflows.
@@ -205,9 +220,7 @@ impl Capture {
         (buf.index, buf.type_, buf.memory) = (index, CAPTURE, v4l2_memory_V4L2_MEMORY_MMAP);
         self.node.ioctl(vidioc::VIDIOC_QUERYBUF, &mut buf)?;
         let len = buf.length as usize;
-        if len < self.size {
-            return Err(invalid("driver buffer smaller than a frame"));
-        }
+        check_buffer_len(len, self.size)?;
         // SAFETY: QUERYBUF on an MMAP buffer fills `offset`; the kernel checks the offset and
         // length it gave us, and the mapping is read-only and shared with the driver.
         let ptr = unsafe {
@@ -314,6 +327,16 @@ mod tests {
     #[test]
     fn yuyv_is_the_v4l2_fourcc() {
         assert_eq!(YUYV, 0x5659_5559);
+    }
+
+    #[test]
+    fn a_buffer_must_hold_a_frame_and_be_of_a_plausible_size() {
+        const FRAME: usize = 640 * 480 * YUYV_BYTES;
+        assert!(check_buffer_len(FRAME, FRAME).is_ok());
+        assert!(check_buffer_len(MAX_BUFFER_LEN, FRAME).is_ok(), "drivers may round up");
+        assert!(check_buffer_len(FRAME - 1, FRAME).is_err());
+        assert!(check_buffer_len(MAX_BUFFER_LEN + 1, FRAME).is_err());
+        assert!(check_buffer_len(u32::MAX as usize, u32::MAX as usize).is_err(), "an absurd stride");
     }
 
     #[test]
