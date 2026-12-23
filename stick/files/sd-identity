@@ -80,12 +80,16 @@ load() {
 }
 
 watch() {
-    round=0
+    round=0 _seen=
     while [ -z "$MAX_ROUNDS" ] || [ "$round" -lt "$MAX_ROUNDS" ]; do
         round=$((round + 1))
         sleep "$POLL_S"
-        fetch && ! cmp -s "$STATE/new" "$STATE/saved" || continue
-        if save; then log "pairing saved on the stick"; continue; fi
+        # Without opening it (see above): su writes a log line every time.
+        _now=$(stat -c '%i %s %y' "$DIR/identity.json" 2>/dev/null)
+        [ "$_now" != "$_seen" ] || continue
+        fetch || continue
+        if cmp -s "$STATE/new" "$STATE/saved"; then _seen=$_now; continue; fi
+        if save; then log "pairing saved on the stick"; _seen=$_now; continue; fi
         # Tell once per change, then keep trying: the stick may come back.
         cmp -s "$STATE/new" "$STATE/told" && continue
         cp "$STATE/new" "$STATE/told"

@@ -29,7 +29,7 @@ impl StatusPainter {
         let (w, h) = screen.size();
         let stride = screen.stride();
         let full = Rect { x: 0, y: 0, w, h };
-        let line = self.line(text, h);
+        let line = self.line(text, (w, h));
         let origin = ((i64::from(w) - line.width).max(0) / 2, i64::from(h) * 2 / 3);
         let buf = screen.back();
         fill(buf, w, stride, full, STATUS_BG);
@@ -40,7 +40,7 @@ impl StatusPainter {
     /// `text` in white on a STATUS_BG box, centred on a screen of `size` and never larger: where
     /// it goes and its pixels, row by row without padding.
     pub fn panel(&self, text: &str, size: (u32, u32)) -> (Rect, Vec<u32>) {
-        let line = self.line(text, size.1);
+        let line = self.line(text, size);
         let height = line.px as u32;
         let w = (line.width.max(0) as u32).saturating_add(2 * height).min(size.0);
         let h = (3 * height).min(size.1);
@@ -51,9 +51,16 @@ impl StatusPainter {
         (Rect { x: (size.0 - w) / 2, y: (size.1 - h) / 2, w, h }, pixels)
     }
 
-    /// `text` in the size used on a screen of height `screen_h`.
-    fn line(&self, text: &str, screen_h: u32) -> Line {
-        let px = (screen_h / TEXT_HEIGHT_DIV).max(MIN_TEXT_PX) as f32;
+    /// `text` in the size used on a screen of `size`, smaller if it would not fit in its width.
+    fn line(&self, text: &str, (w, h): (u32, u32)) -> Line {
+        let px = (h / TEXT_HEIGHT_DIV).max(MIN_TEXT_PX) as f32;
+        let line = self.line_of(text, px);
+        // A little less than the exact size: every advance is rounded.
+        let fitting = px * w as f32 / line.width.max(1) as f32 * 0.95;
+        if line.width <= i64::from(w) { line } else { self.line_of(text, fitting.max(MIN_TEXT_PX as f32)) }
+    }
+
+    fn line_of(&self, text: &str, px: f32) -> Line {
         let glyphs: Vec<_> = text.chars().map(|c| self.font.rasterize(c, px)).collect();
         let width = glyphs.iter().map(|(m, _)| m.advance_width.round() as i64).sum();
         Line { glyphs, width, px }
@@ -108,6 +115,18 @@ pub(crate) mod tests {
             if let Ok(b) = std::fs::read(p) { return b; }
         }
         panic!("no test font found: set OLASS_TEST_FONT to a TTF file (tried {FONT_PATH} and host DejaVu paths)");
+    }
+
+    #[test]
+    fn a_long_line_is_made_smaller_to_fit() {
+        let painter = StatusPainter::new(&test_font()).unwrap();
+        let long = "OLaSS Standard PC (i440FX + PIIX, 1996) \u{2014} abbinalo dal computer";
+        for size in [(1280, 800), (1024, 768), (1920, 1080)] {
+            let line = painter.line(long, size);
+            assert!(line.width <= i64::from(size.0), "{size:?}: {}", line.width);
+            assert!(line.px > 20.0, "{size:?}: still legible, {}", line.px);
+        }
+        assert_eq!(painter.line("short", (1280, 800)).px, 40.0);
     }
 
     #[test] fn paints_background_and_text() {

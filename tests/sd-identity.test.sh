@@ -49,8 +49,10 @@ assert_eq "{new identity}" "$(cat "$d/ram/identity.json")" "next boot: the same 
 assert_eq "" "$(cat "$d/mounts.log" 2>/dev/null)" "next boot: nothing written"
 assert_eq 600 "$(stat -c %a "$d/ram/identity.json")" "readable by its user only"
 
-run watch
+fake as_user 'echo x >> "$T/reads"; sh -c "$1"'
+ROUNDS=4 run watch
 assert_eq "" "$(cat "$d/mounts.log" 2>/dev/null)" "no change: the stick is left alone"
+assert_eq x "$(cat "$d/reads")" "no change: the file is read only once"
 echo "{paired}" > "$d/ram/identity.json"; : > "$d/mounts"   # sd-toram let the stick go.
 run watch
 assert_eq "{paired}" "$(saved)" "pairing saved on the stick, mounted again"
