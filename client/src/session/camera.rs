@@ -51,19 +51,26 @@ pub struct Activity {
 impl Activity {
     /// A stream is running: the session reads with a timeout to send its samples (M3 D1).
     pub fn is_streaming(&self) -> bool {
-        self.streaming.load(Ordering::Relaxed)
+        self.streaming.load(Ordering::Acquire)
     }
 
     /// True once after the camera failed (unplugged, broken): the host must be told.
     pub fn take_lost(&self) -> bool {
-        self.lost.swap(false, Ordering::Relaxed)
+        self.lost.swap(false, Ordering::AcqRel)
+    }
+
+    /// `(is_streaming, take_lost)` for the session loop. Streaming is read first: `lost` sets
+    /// `lost` before it clears `streaming`, so a stream seen ended is never missed as lost.
+    pub fn state(&self) -> (bool, bool) {
+        let streaming = self.streaming.load(Ordering::Acquire);
+        (streaming, self.take_lost())
     }
 
     fn has_room(&self) -> bool {
         self.queued.load(Ordering::Acquire) < UPLINK_QUEUE
     }
 
-    /// Samples the host received.
+    /// Samples handed to the session queue.
     pub fn samples(&self) -> u64 {
         self.samples.load(Ordering::Relaxed)
     }
@@ -240,16 +247,16 @@ impl CameraBackend for Webcam {
     fn start_streams(&mut self, streams: &[StartStreamInfo], sink: SampleSink) -> Result<(), ErrorCode> {
         let wanted = streams.iter().find(|s| s.stream_index == STREAM).ok_or(ErrorCode::InvalidStreamNumber)?;
         let &(_, mode) = self.offered.iter().find(|(media_type, _)| *media_type == wanted.media_type).ok_or(ErrorCode::InvalidMediaType)?;
-        self.send(Command::Start(mode, sink))?;
-        self.activity.streaming.store(true, Ordering::Relaxed);
-        Ok(())
+        // Before the send: a Start that fails at once must find it set, for `lost` to clear it.
+        self.activity.streaming.store(true, Ordering::Release);
+        self.send(Command::Start(mode, sink)).inspect_err(|_| self.activity.streaming.store(false, Ordering::Release))
     }
 
     /// Infallible: on an error IronRDP would keep the sink, and the device, running. With a
     /// full queue the Stop is lost, but IronRDP stops the sink and the inactive sink ends the stream.
     fn stop_streams(&mut self) -> Result<(), ErrorCode> {
         let _ = self.send(Command::Stop);
-        self.activity.streaming.store(false, Ordering::Relaxed);
+        self.activity.streaming.store(false, Ordering::Release);
         Ok(())
     }
 
@@ -257,7 +264,7 @@ impl CameraBackend for Webcam {
         // Infallible: with a full queue the thread is busy with a Start or a Stop, and it is
         // ended for good when the backend is dropped.
         let _ = self.send(Command::Stop);
-        self.activity.streaming.store(false, Ordering::Relaxed);
+        self.activity.streaming.store(false, Ordering::Release);
     }
 }
 
@@ -350,8 +357,8 @@ fn start(open: &mut Opener, mode: Mode, sink: SampleSink, activity: &Activity) -
 
 fn lost(activity: &Activity, e: &io::Error) {
     log(&format!("olass-client: camera lost: {e}"));
-    activity.streaming.store(false, Ordering::Relaxed);
-    activity.lost.store(true, Ordering::Relaxed);
+    activity.lost.store(true, Ordering::Release);
+    activity.streaming.store(false, Ordering::Release);
 }
 
 #[cfg(test)]
@@ -639,6 +646,22 @@ mod tests {
         }
         assert!(!lb.link.activity.take_lost(), "reported once");
         wait_for(|| (!lb.link.activity.is_streaming()).then_some(())).expect("a lost camera is not streaming");
+    }
+
+    #[test]
+    fn a_lost_camera_is_seen_stopped_and_lost_together_once() {
+        let activity = Activity::default();
+        activity.streaming.store(true, Ordering::Relaxed);
+        lost(&activity, &io::Error::other("unplugged"));
+        assert_eq!(activity.state(), (false, true));
+        assert_eq!(activity.state(), (false, false), "reported once");
+    }
+
+    #[test]
+    fn a_camera_that_cannot_open_ends_the_stream_and_is_reported_lost() {
+        let lb = Loopback::new(Box::new(|_| Err(io::Error::other("busy"))), 1);
+        wait_for(|| (!lb.link.activity.is_streaming()).then_some(())).expect("still streaming after a failed open");
+        assert!(lb.link.activity.take_lost(), "the failed open is not reported");
     }
 
     #[test]

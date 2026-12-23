@@ -266,7 +266,8 @@ impl Session<'_> {
     /// most `CAMERA_POLL` while it streams.
     fn serve_camera(&mut self, framed: &mut Framed) -> Result<(), SessionError> {
         let Some(link) = self.camera else { return Ok(()) };
-        if link.activity.take_lost() {
+        let (streaming, lost) = link.activity.state();
+        if lost {
             let removed = self.stage.get_dvc_mut::<EnumerationClient>().map(|mut e| e.processor_mut().remove_device(&link.channel));
             match removed {
                 Some(Ok(messages)) => self.send_dvc(framed, messages)?,
@@ -275,9 +276,12 @@ impl Session<'_> {
             }
         }
         while let Some(messages) = link.take_sample() {
-            self.send_dvc(framed, messages)?;
+            // Samples queued before a Stop are dropped: the host asked for no more.
+            if streaming {
+                self.send_dvc(framed, messages)?;
+            }
         }
-        self.set_polling(framed, link.activity.is_streaming())
+        self.set_polling(framed, streaming)
     }
 
     /// Encodes DRDYNVC messages and writes them. A message that does not encode is dropped
