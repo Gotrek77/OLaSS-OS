@@ -4,11 +4,12 @@
 //! the back buffer, flip when the session says a frame ended, and say so: the session waits for
 //! that before it reads the next PDU.
 
+use super::notice::Notice;
 use crate::present::cursor::{Cursor, CursorUpdate};
 use crate::present::{Rect, Screen, blit_rgba};
 use crate::session::Frame;
 use std::io;
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 
 /// Capacity of the channel from the session: small, no unbounded queue between threads (spec §4).
 pub const FRAME_QUEUE: usize = 2;
@@ -16,12 +17,31 @@ pub const FRAME_QUEUE: usize = 2;
 /// Draw `frames` until the session hangs up (Ok). A failed flip returns the error at once: the
 /// screen must not be used again, and dropping the receiver and the pending `done` makes the
 /// session, which waits on `done`, end as `Other`.
-pub fn draw_frames(screen: &mut dyn Screen, frames: Receiver<Frame>) -> io::Result<()> {
+pub fn draw_frames(screen: &mut dyn Screen, frames: Receiver<Frame>, notice: &mut Notice) -> io::Result<()> {
     let (w, _) = screen.size();
     let stride = screen.stride();
     let mut damage: Vec<Rect> = Vec::new();
     let mut cursor = Cursor::default();
-    for frame in frames {
+    notice.session_starts();
+    loop {
+        // The desktop may be still: the notice must come and go without a frame to wake us.
+        let received = match notice.wait() {
+            None => frames.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            Some(wait) => frames.recv_timeout(wait),
+        };
+        if let Some(area) = notice.update(screen.size()) {
+            // In the middle of a frame its end flips, as for the pointer.
+            let between_frames = damage.is_empty();
+            damage.push(area);
+            if between_frames {
+                present(screen, &mut cursor, notice, &mut damage).map_err(|e| io::Error::new(e.kind(), format!("flip for the notice: {e}")))?;
+            }
+        }
+        let frame = match received {
+            Ok(frame) => frame,
+            Err(RecvTimeoutError::Timeout) => continue,
+            Err(RecvTimeoutError::Disconnected) => break,
+        };
         match frame {
             Frame::Rgba { rect, data } => {
                 blit_rgba(screen.back(), w, stride, &data, rect);
@@ -31,12 +51,13 @@ pub fn draw_frames(screen: &mut dyn Screen, frames: Receiver<Frame>) -> io::Resu
                 // A software cursor that changed needs a flip of its own, unless a frame is
                 // being drawn: its end flips anyway, and half a frame must not be shown.
                 if cursor.apply(screen, update) && damage.is_empty() {
-                    present(screen, &mut cursor, &mut damage).map_err(|e| io::Error::new(e.kind(), format!("flip for the pointer: {e}")))?;
+                    present(screen, &mut cursor, notice, &mut damage).map_err(|e| io::Error::new(e.kind(), format!("flip for the pointer: {e}")))?;
                 }
             }
             Frame::End { frame_id, done } => {
                 if !damage.is_empty() {
-                    present(screen, &mut cursor, &mut damage).map_err(|e| io::Error::new(e.kind(), format!("flip of frame {frame_id}: {e}")))?;
+                    present(screen, &mut cursor, notice, &mut damage).map_err(|e| io::Error::new(e.kind(), format!("flip of frame {frame_id}: {e}")))?;
+                    notice.frame_shown();
                 }
                 // An error means the session already ended; it hangs up the channel too.
                 let _ = done.send(());
@@ -46,17 +67,20 @@ pub fn draw_frames(screen: &mut dyn Screen, frames: Receiver<Frame>) -> io::Resu
     // The session is over: its pointer must not stay on the cursor plane or in the front
     // buffer, where the next session (a new `Cursor`) or the status screen would not know it.
     if cursor.apply(screen, CursorUpdate::Hide) {
-        present(screen, &mut cursor, &mut damage).map_err(|e| io::Error::new(e.kind(), format!("flip to remove the pointer: {e}")))?;
+        present(screen, &mut cursor, notice, &mut damage).map_err(|e| io::Error::new(e.kind(), format!("flip to remove the pointer: {e}")))?;
     }
     Ok(())
 }
 
-/// Flip with the software cursor, if there is one, on the buffer that becomes visible.
-fn present(screen: &mut dyn Screen, cursor: &mut Cursor, damage: &mut Vec<Rect>) -> io::Result<()> {
+/// Flip with the notice and the software cursor over it, if there are any, on the buffer that
+/// becomes visible.
+fn present(screen: &mut dyn Screen, cursor: &mut Cursor, notice: &mut Notice, damage: &mut Vec<Rect>) -> io::Result<()> {
+    notice.paint(screen, damage);
     cursor.paint(screen, damage);
     screen.flip(damage)?;
     damage.clear();
     cursor.unpaint(screen);
+    notice.unpaint(screen);
     Ok(())
 }
 
@@ -64,7 +88,14 @@ fn present(screen: &mut dyn Screen, cursor: &mut Cursor, damage: &mut Vec<Rect>)
 pub(super) mod tests {
     use super::*;
     use crate::present::MemScreen;
+    use crate::app::notice::{Timing, tests::{Note, none}};
     use std::sync::mpsc::{sync_channel, SyncSender};
+    use std::time::Duration;
+
+    /// Without a notice, as in every test but its own.
+    fn draw_frames(screen: &mut dyn Screen, frames: Receiver<Frame>) -> io::Result<()> {
+        super::draw_frames(screen, frames, &mut none())
+    }
 
     /// Flips always fail; counts the attempts.
     pub(in crate::app) struct BrokenScreen(pub MemScreen, pub u32);
@@ -175,6 +206,48 @@ pub(super) mod tests {
         let mut s = BrokenScreen(MemScreen::new(2, 1), 0);
         draw_frames(&mut s, rx).unwrap();
         assert_eq!(s.1, 0, "no flip of half a frame");
+    }
+
+    #[test] fn the_notice_comes_and_goes_over_a_still_desktop() {
+        let note = Note::new("still", "Hi\n");
+        let mut notice = note.notice(Timing { poll: Duration::from_millis(1), settle: Duration::from_millis(1), show: Duration::from_millis(20) });
+        let (tx, rx) = sync_channel(8);
+        let mut s = Filmed(MemScreen::new(120, 60), Vec::new());
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                let _done = frame(&tx, true);
+                // No more frames, but the session stays up until the notice must be gone.
+                std::thread::sleep(Duration::from_millis(500));
+            });
+            super::draw_frames(&mut s, rx, &mut notice).unwrap();
+        });
+        let [desktop, with_notice, after] = &s.1[..] else { panic!("{} flips", s.1.len()) };
+        assert_eq!(desktop[1], 0x112233);
+        assert!(with_notice.contains(&crate::status::STATUS_BG));
+        assert_eq!(after, desktop);
+        assert_eq!(s.0.back(), &desktop[..], "both buffers end without the notice");
+    }
+
+    #[test] fn a_frame_under_the_notice_is_there_when_it_goes() {
+        let note = Note::new("under", "Hi\n");
+        let mut notice = note.notice(Timing { poll: Duration::ZERO, settle: Duration::ZERO, show: Duration::from_millis(100) });
+        let (tx, rx) = sync_channel(8);
+        let mut s = Filmed(MemScreen::new(120, 60), Vec::new());
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                let _ = frame(&tx, true).recv();
+                std::thread::sleep(Duration::from_millis(30));
+                // The whole screen, notice included, turns to another colour.
+                let rect = Rect { x: 0, y: 0, w: 120, h: 60 };
+                tx.send(Frame::Rgba { rect, data: [0x44, 0x55, 0x66, 0xff].repeat(120 * 60) }).unwrap();
+                let _ = frame(&tx, false).recv();
+                std::thread::sleep(Duration::from_millis(500));
+            });
+            super::draw_frames(&mut s, rx, &mut notice).unwrap();
+        });
+        let [_, _, under, after] = &s.1[..] else { panic!("{} flips", s.1.len()) };
+        assert!(under[0] == 0x445566 && under.contains(&crate::status::STATUS_BG), "the notice stays on top");
+        assert!(after.iter().all(|&p| p == 0x445566));
     }
 
     #[test] fn ends_when_the_session_hangs_up() {

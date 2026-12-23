@@ -3,6 +3,7 @@
 //! The main loop, the same as stick/files/sd-client (lines 47-71) with an `Env` in place of the
 //! external commands: check the network, find the host, run the session, show the state, wait.
 
+mod notice;
 mod real;
 mod screen;
 

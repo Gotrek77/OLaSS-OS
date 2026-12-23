@@ -27,16 +27,47 @@ impl StatusPainter {
     /// text or screen size: glyph pixels outside the visible area are clipped.
     pub fn draw(&self, screen: &mut dyn Screen, text: &str) -> std::io::Result<()> {
         let (w, h) = screen.size();
-        let stride = screen.stride() as usize;
+        let stride = screen.stride();
         let full = Rect { x: 0, y: 0, w, h };
-        let px = (h / TEXT_HEIGHT_DIV).max(MIN_TEXT_PX) as f32;
-        let glyphs: Vec<_> = text.chars().map(|c| self.font.rasterize(c, px)).collect();
-        let line_w: i64 = glyphs.iter().map(|(m, _)| m.advance_width.round() as i64).sum();
-        let base_y = i64::from(h) * 2 / 3;
+        let line = self.line(text, h);
+        let origin = ((i64::from(w) - line.width).max(0) / 2, i64::from(h) * 2 / 3);
         let buf = screen.back();
-        fill(buf, w, stride as u32, full, STATUS_BG);
-        let mut pen_x = (i64::from(w) - line_w).max(0) / 2;
-        for (m, bitmap) in &glyphs {
+        fill(buf, w, stride, full, STATUS_BG);
+        line.draw(buf, (w, h), stride, origin);
+        screen.flip(&[full])
+    }
+
+    /// `text` in white on a STATUS_BG box, centred on a screen of `size` and never larger: where
+    /// it goes and its pixels, row by row without padding.
+    pub fn panel(&self, text: &str, size: (u32, u32)) -> (Rect, Vec<u32>) {
+        let line = self.line(text, size.1);
+        let height = line.px as u32;
+        let w = (line.width.max(0) as u32).saturating_add(2 * height).min(size.0);
+        let h = (3 * height).min(size.1);
+        let mut pixels = vec![STATUS_BG; w as usize * h as usize];
+        // The baseline a little below the middle: most of a line's ink is above it.
+        let origin = ((i64::from(w) - line.width).max(0) / 2, i64::from(h) * 3 / 5);
+        line.draw(&mut pixels, (w, h), w, origin);
+        (Rect { x: (size.0 - w) / 2, y: (size.1 - h) / 2, w, h }, pixels)
+    }
+
+    /// `text` in the size used on a screen of height `screen_h`.
+    fn line(&self, text: &str, screen_h: u32) -> Line {
+        let px = (screen_h / TEXT_HEIGHT_DIV).max(MIN_TEXT_PX) as f32;
+        let glyphs: Vec<_> = text.chars().map(|c| self.font.rasterize(c, px)).collect();
+        let width = glyphs.iter().map(|(m, _)| m.advance_width.round() as i64).sum();
+        Line { glyphs, width, px }
+    }
+}
+
+/// One line of rasterized text.
+struct Line { glyphs: Vec<(fontdue::Metrics, Vec<u8>)>, width: i64, px: f32 }
+
+impl Line {
+    /// Blend the text over `buf` (`stride` pixels per row, `w`x`h` visible) from `pen_x` on the
+    /// baseline `base_y`; what falls outside is clipped.
+    fn draw(&self, buf: &mut [u32], (w, h): (u32, u32), stride: u32, (mut pen_x, base_y): (i64, i64)) {
+        for (m, bitmap) in &self.glyphs {
             let top = base_y - m.height as i64 - i64::from(m.ymin);
             for gy in 0..m.height {
                 for gx in 0..m.width {
@@ -45,13 +76,12 @@ impl StatusPainter {
                     let y = top + gy as i64;
                     if a == 0 || x < 0 || y < 0 || x >= i64::from(w) || y >= i64::from(h) { continue; }
                     // Rows are `stride` pixels apart, which may exceed the width.
-                    let Some(p) = buf.get_mut(y as usize * stride + x as usize) else { continue };
+                    let Some(p) = buf.get_mut(y as usize * stride as usize + x as usize) else { continue };
                     *p = blend(*p, TEXT, a);
                 }
             }
             pen_x += m.advance_width.round() as i64;
         }
-        screen.flip(&[full])
     }
 }
 
@@ -102,6 +132,18 @@ pub(crate) mod tests {
             let mut s = MemScreen::new(w, h);
             p.draw(&mut s, "A very long line of text that cannot possibly fit… 日本語 \u{0}\u{301}").unwrap();
             p.draw(&mut s, "").unwrap();
+        }
+    }
+
+    #[test] fn the_panel_is_centred_holds_the_text_and_fits_the_screen() {
+        let p = StatusPainter::new(&test_font()).unwrap();
+        let (r, px) = p.panel("Remove it", (640, 400));
+        assert_eq!(px.len(), (r.w * r.h) as usize);
+        assert!((r.x * 2 + r.w).abs_diff(640) <= 1 && (r.y * 2 + r.h).abs_diff(400) <= 1, "{r:?}");
+        assert!(px.contains(&0xffffff) && px[0] == STATUS_BG);
+        for size in [(0, 0), (1, 1), (30, 30), (640, 3)] {
+            let (r, px) = p.panel("A line that is far too long for this screen", size);
+            assert!(r.x + r.w <= size.0 && r.y + r.h <= size.1 && px.len() == (r.w * r.h) as usize);
         }
     }
 

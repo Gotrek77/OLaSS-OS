@@ -4,6 +4,7 @@
 //! the RDP session, and the KMS screen with the status text. External commands get a fixed argv
 //! and no shell; nothing here ever formats the password.
 
+use super::notice::{NOTE_PATH, Notice, TIMING};
 use super::screen::{FRAME_QUEUE, draw_frames};
 use super::{Env, run_loop};
 use crate::config::{self, Config};
@@ -19,6 +20,7 @@ use crate::{EXIT_ERROR, EXIT_NO_KMS, EXIT_OK};
 use std::net::Ipv4Addr;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::rc::Rc;
 use std::sync::mpsc::sync_channel;
 use std::time::Duration;
 
@@ -38,7 +40,7 @@ pub fn run(conf: &Path, record: Option<&Path>, timing: bool) -> i32 {
     };
     // Without the font there is no status text: FreeRDP's session can still show it.
     let painter = match std::fs::read(FONT_PATH).map_err(|e| e.to_string()).and_then(|b| StatusPainter::new(&b)) {
-        Ok(p) => p,
+        Ok(p) => Rc::new(p),
         Err(e) => { log(&format!("olass-client: font {FONT_PATH}: {e}; falling back to FreeRDP")); return EXIT_NO_KMS }
     };
     // The config may be invalid; its SD_LANG still picks the language, as sd_lang_from_conf.
@@ -50,7 +52,8 @@ pub fn run(conf: &Path, record: Option<&Path>, timing: bool) -> i32 {
     };
     match config::load(conf) {
         Ok(cfg) => {
-            let mut env = RealEnv { cfg: &cfg, screen: &mut screen, painter, messages, recorder, options: session::Options { avc: session::Avc::Hardware, timing } };
+            let notice = Notice::new(NOTE_PATH, Rc::clone(&painter), TIMING);
+            let mut env = RealEnv { cfg: &cfg, screen: &mut screen, notice, painter, messages, recorder, options: session::Options { avc: session::Avc::Hardware, timing } };
             run_loop(&mut env, &cfg, None);
             EXIT_OK
         }
@@ -78,7 +81,8 @@ fn idle_on_bad_config(screen: &mut dyn Screen, painter: &StatusPainter, messages
 struct RealEnv<'a> {
     cfg: &'a Config,
     screen: &'a mut KmsScreen,
-    painter: StatusPainter,
+    painter: Rc<StatusPainter>,
+    notice: Notice,
     messages: Messages,
     /// Only the first connection attempt of the process is recorded: `session::run` consumes it.
     recorder: Option<Recorder>,
@@ -103,10 +107,10 @@ impl Env for RealEnv<'_> {
     fn connect(&mut self, addr: Ipv4Addr) -> (SessionEnd, Duration) {
         let (tx, rx) = sync_channel(FRAME_QUEUE);
         let (cfg, recorder, size, options) = (self.cfg, self.recorder.take(), self.screen.size(), self.options);
-        let screen = &mut *self.screen;
+        let (screen, notice) = (&mut *self.screen, &mut self.notice);
         let (joined, drawn) = std::thread::scope(|s| {
             let session = s.spawn(move || session::run(cfg, addr, size, tx, recorder, options));
-            let drawn = draw_frames(screen, rx);
+            let drawn = draw_frames(screen, rx, notice);
             (session.join(), drawn)
         });
         // A panic aborts the release build; in a debug build it is just a failed session.
