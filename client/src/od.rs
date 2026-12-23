@@ -4,5 +4,9 @@
 //! that wants a second screen connects to it (PROTOCOL.md, `pv` 3).
 
 mod cursor;
+mod link;
 mod picture;
+#[cfg(feature = "plain-listener")]
+pub mod plain;
+mod serve;
 mod video;

@@ -18,6 +18,7 @@ mod cam;
 mod config;
 mod i18n;
 mod logic;
+#[cfg(any(test, feature = "plain-listener"))]
 mod od;
 mod pin;
 mod record;
@@ -60,9 +61,21 @@ fn main() {
             }
             _ => { eprintln!("{USAGE}"); EXIT_USAGE }
         },
+        #[cfg(feature = "plain-listener")]
+        ["od-plain", port, w, h, secs, out] => od_plain([port, w, h, secs], out),
         _ => { eprintln!("{USAGE}"); EXIT_USAGE }
     };
     std::process::exit(code);
+}
+
+/// `od-plain PORT WIDTH HEIGHT SECONDS OUT.ppm`: see `od::plain`.
+#[cfg(feature = "plain-listener")]
+fn od_plain(numbers: [&str; 4], out: &str) -> i32 {
+    let [Ok(port), Ok(w), Ok(h), Ok(secs)] = numbers.map(str::parse::<u32>) else { return EXIT_USAGE };
+    match od::plain::run(port as u16, (w, h), secs.into(), out) {
+        Ok(()) => EXIT_OK,
+        Err(e) => { eprintln!("olass-client: {e}"); EXIT_ERROR }
+    }
 }
 
 /// Replay a recording into an in-memory screen and print what it shows.

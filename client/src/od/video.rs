@@ -219,15 +219,16 @@ pub(super) mod tests {
     use ironrdp_egfx::decode::{DecodedFrame, DecoderError, DecoderResult};
     use std::sync::atomic::{AtomicU32, Ordering};
 
-    /// Decodes a unit of three bytes `[luma, milliseconds to take, _]` into a 4x2 grey picture;
+    /// Decodes a unit that ends with `[luma, milliseconds to take, _]` into a 4x2 grey picture;
     /// luma 0 is an error, and so is everything on the hardware level.
     pub struct Fake(Avc);
     impl H264Decoder for Fake {
         fn decode(&mut self, _: &[u8]) -> DecoderResult<DecodedFrame> { unreachable!() }
         fn decode_yuv420_into(&mut self, data: &[u8], out: &mut Yuv420Frame) -> DecoderResult<()> {
-            std::thread::sleep(Duration::from_millis(data[1].into()));
-            if data[0] == 0 || self.0 == Avc::Hardware { return Err(DecoderError::msg("broken")) }
-            *out = solid(4, 2, [data[0], 128, 128]);
+            let &[.., luma, ms, _] = data else { panic!("a unit too short") };
+            std::thread::sleep(Duration::from_millis(ms.into()));
+            if luma == 0 || self.0 == Avc::Hardware { return Err(DecoderError::msg("broken")) }
+            *out = solid(4, 2, [luma, 128, 128]);
             Ok(())
         }
         fn supports_yuv420(&self) -> bool { true }
