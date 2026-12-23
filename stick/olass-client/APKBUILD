@@ -48,7 +48,7 @@ build() {
 
 check() {
 	cd "$builddir/client"
-	CARGO_HOME="$srcdir/cargo-home" cargo test --locked --offline --target-dir "$builddir/target"
+	CARGO_HOME="$srcdir/cargo-home" cargo test --workspace --locked --offline --target-dir "$builddir/target"
 }
 
 package() {
@@ -72,7 +72,8 @@ _linked_crates() {
 	cd "$builddir/client"
 	CARGO_HOME="$srcdir/cargo-home" cargo tree --locked --offline -e normal,no-proc-macro \
 		--target "$target" --prefix none --format '{p}' > "$srcdir/tree.txt" || die "cargo tree failed"
-	awk '{ print $1 "-" substr($2, 2) }' "$srcdir/tree.txt" | grep -v "^$pkgname-" | LC_ALL=C sort -u
+	# Our own crates are the ones with a local path; the rest is in vendor/.
+	awk '$3 !~ /^\(\// { print $1 "-" substr($2, 2) }' "$srcdir/tree.txt" | LC_ALL=C sort -u
 }
 
 # The licence texts of the crates named on stdin (the binary links them in

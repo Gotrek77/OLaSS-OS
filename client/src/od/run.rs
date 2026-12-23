@@ -131,17 +131,25 @@ mod tests {
     use std::rc::Rc;
     use std::sync::Mutex as StdMutex;
 
-    const FONT: &str = "/usr/share/fonts/dejavu/DejaVuSans.ttf";
-
-    fn messages() -> Messages { Messages::load(Path::new("../lang"), Some("en")) }
+    /// A catalog of its own: the package is tested without the repository's lang/.
+    fn messages() -> Messages {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("olass-od-lang-{}-{n}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("en.lang"), "client_nonet=offline\nclient_od_code=code %s\nclient_od_waiting=%s waits\nclient_od_unpaired=pair %s\n").unwrap();
+        let messages = Messages::load(&dir, Some("en"));
+        std::fs::remove_dir_all(&dir).unwrap();
+        messages
+    }
 
     #[test] fn the_line_says_what_to_do() {
         let m = messages();
         let code = Prompt { code: "042137".into(), name: "PC".into() };
-        assert_eq!(status(&m, Some(&code), false, false), "Pairing code: 042 137 (PC)");
-        assert_eq!(status(&m, None, false, true), m.get("client_nonet", ""));
-        assert!(status(&m, None, true, false).contains("pair it"));
-        assert!(status(&m, None, true, true).contains("waiting for"));
+        assert_eq!(status(&m, Some(&code), false, false), "code 042 137 (PC)");
+        assert_eq!(status(&m, None, false, true), "offline");
+        assert!(status(&m, None, true, false).starts_with("pair OLaSS"));
+        assert!(status(&m, None, true, true).ends_with(" waits"));
     }
 
     /// The whole laptop on local ports: a computer pairs with the code, connects, and while it
@@ -184,8 +192,7 @@ mod tests {
     }
 
     #[test] fn the_code_is_drawn_and_taken_away() {
-        let Ok(font) = std::fs::read(FONT) else { return };
-        let painter = Rc::new(StatusPainter::new(&font).unwrap());
+        let painter = Rc::new(StatusPainter::new(&crate::status::tests::test_font()).unwrap());
         let mut screen = MemScreen::new(640, 360);
         let (events, heard) = channel();
         let me = StdMutex::new(Identity::generate().unwrap());
