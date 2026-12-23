@@ -108,7 +108,7 @@ pub struct Pipeline {
 
 /// The best decoder that starts, not above `avc`: VA-API when a GPU decodes H.264 (never in
 /// a VM), then the system's OpenH264, then none.
-fn open_decoder(avc: Avc, health: &Health) -> (Avc, Option<Box<dyn H264Decoder>>) {
+pub fn open_decoder(avc: Avc, health: &Health) -> (Avc, Option<Box<dyn H264Decoder>>) {
     if avc == Avc::Hardware
         && let Some((backend, driver)) = Va::open()
     {

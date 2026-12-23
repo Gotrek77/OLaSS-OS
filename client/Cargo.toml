@@ -31,11 +31,24 @@ cros-codecs = { git = "https://github.com/chromeos/cros-codecs", rev = "a050c6cd
 # does not build with libva 2.24 (Alpine 3.25). Its build generates the bindings from the
 # libva headers with bindgen (needs libva-dev and libclang).
 cros-libva = { git = "https://github.com/chromeos/cros-libva", rev = "e5d3c84716e8822af628f07f8508027b30bbea41" }
+# The OpenDisplay protocol, from its Linux receiver and sender: sans-I/O, no network code in them.
+# Pinned to v1.37.1, like IronRDP to a commit.
+opendisplay-proto = { git = "https://github.com/peetzweg/opendisplay", rev = "b9a70fa0157f3e9c06d36234acf67363409dc682" }
+opendisplay-session = { git = "https://github.com/peetzweg/opendisplay", rev = "b9a70fa0157f3e9c06d36234acf67363409dc682" }
+# YUV to RGB with SIMD (IronRDP uses it already), PNG pointer sprites in base64.
+yuv = { version = "0.8", default-features = false, features = ["sse", "avx"] }
+png = "0.18"
+base64 = "0.22"
 x509-cert = { version = "0.3", default-features = false, features = ["std"] }
 sha2 = "0.10"
 # V4L2 for the webcam: only its bindings of <linux/videodev2.h> (generated with bindgen at build
 # time) and its ioctl and mmap wrappers. Pinned: release 0.14.0 is from 2023 and unmaintained.
 v4l = { version = "=0.14.0", default-features = false, features = ["v4l2"] }
+
+[features]
+# The OpenDisplay receiver without encryption, for tests in a container. Never in the package:
+# tests/apkbuild.test.sh checks that its build enables no feature.
+plain-listener = []
 
 [dev-dependencies]
 rcgen = "0.13"
