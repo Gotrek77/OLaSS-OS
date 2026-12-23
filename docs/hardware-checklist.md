@@ -87,4 +87,5 @@ To be noted along the way (known points):
 | pairing with the code, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | OK | wifi, from the window on the computer |
 | pairings kept when the stick is written again | HP Pavilion dv6700 | 2026-12-23 | OK | reconnected without a code |
 | full-screen video with the mouse moving, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | OK | wifi, YouTube: 25-50 fps sent, pointer smooth. CPU of the laptop not measured |
-| webcam, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | KO | one picture, then nothing. Cause found and fixed on the computer side; to be tried again |
+| webcam, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | KO | one picture, then nothing. Cause found and fixed on the computer side: see the next row |
+| webcam after the fix, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | OK | GNOME's Camera, wifi, also with full-screen YouTube and the mouse moving; the light goes off when the program stops using it |

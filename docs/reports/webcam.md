@@ -58,7 +58,11 @@ and a simulated webcam:
 
 **Lesson.** The webcam is now tested with programs that follow the clock, as the real ones do.
 
-The fix is installed on the author's computer. **It has not been tried yet with the real webcam.**
+The same day it was tried with the real webcam, on the HP Pavilion dv6700 over wifi: GNOME's Camera shows moving video, and stays smooth
+together with a full-screen YouTube video and the mouse moving, by the author's eye. Meanwhile the computer sent the screen at 30-59 frames
+per second, never had to send a new key frame, and its sender used 27% of a core.
+
+GNOME's Camera stops the webcam by itself when its window is no longer visible, and starts it again when it is: the light follows.
 
 ## Limits
 

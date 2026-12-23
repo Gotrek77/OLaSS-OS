@@ -87,4 +87,5 @@ Da annotare insieme (punti noti):
 | abbinamento con il codice, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | OK | wifi, dalla finestra sul computer |
 | abbinamenti conservati riscrivendo la chiavetta | HP Pavilion dv6700 | 2026-12-23 | OK | ricollegato senza codice |
 | video a schermo intero con il mouse in movimento, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | OK | wifi, YouTube: 25-50 fps mandati, puntatore fluido. CPU del portatile non misurata |
-| webcam, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | KO | un'immagine, poi nulla. Causa trovata e corretta sul lato computer; da riprovare |
+| webcam, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | KO | un'immagine, poi nulla. Causa trovata e corretta sul lato computer: vedi la riga dopo |
+| webcam dopo la correzione, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | OK | Fotocamera di GNOME, wifi, anche con YouTube a schermo intero e il mouse in movimento; la luce si spegne quando il programma smette di usarla |

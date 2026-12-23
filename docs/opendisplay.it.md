@@ -87,7 +87,7 @@ desktop viene ricordata per ogni portatile. Provato con due portatili virtuali, 
 Accendi "La sua webcam", poi nel programma che ti serve scegli la telecamera con il nome del portatile. La webcam
 è accesa solo mentre un programma la usa, fino a 640x480 a 30 fotogrammi al secondo, senza audio.
 
-I programmi la vedono tramite PipeWire. Quelli che leggono solo `/dev/video*` non la vedono.
+Fotocamera di GNOME la spegne anche mentre la sua finestra non è visibile. I programmi la vedono tramite PipeWire. Quelli che leggono solo `/dev/video*` non la vedono.
 
 ## Spegnere o riavviare un portatile
 

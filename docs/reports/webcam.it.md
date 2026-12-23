@@ -58,7 +58,11 @@ e una webcam simulata:
 
 **Lezione.** Ora la webcam si prova con programmi che seguono l'orologio, come quelli veri.
 
-La correzione è installata sul computer dell'autore. **Non è ancora stata provata con la webcam vera.**
+Lo stesso giorno è stata provata con la webcam vera, sull'HP Pavilion dv6700 in wifi: Fotocamera di GNOME mostra il video in movimento, e resta
+fluida insieme a un video di YouTube a schermo intero e al mouse in movimento, a giudizio dell'autore. Intanto il computer mandava lo schermo a 30-59
+fotogrammi al secondo, non ha mai dovuto mandare un nuovo fotogramma chiave, e il suo programma usava il 27% di un core.
+
+Fotocamera di GNOME ferma da sola la webcam quando la sua finestra non è più visibile, e la riaccende quando torna visibile: la luce la segue.
 
 ## Limiti
 

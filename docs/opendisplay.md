@@ -87,7 +87,7 @@ settings is remembered for each laptop. This was tried with two virtual laptops,
 Turn on "Its webcam", then choose the camera named after the laptop in the program that needs it. The webcam
 is on only while a program uses it, up to 640x480 at 30 frames per second, without sound.
 
-Programs see it through PipeWire. Those that only read `/dev/video*` do not see it.
+GNOME's Camera also turns it off while its window is not visible. Programs see it through PipeWire. Those that only read `/dev/video*` do not see it.
 
 ## Turning a laptop off or restarting it
 
