@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! OLaSS's own channel beside the screen, over the same mutual TLS on a port of its own: what
-//! OpenDisplay has no message for. Now the laptop's webcam.
+//! OpenDisplay has no message for: the laptop's webcam, and turning the laptop off.
 //!
 //! A message is its kind (one byte), the length of its body (four, big endian) and the body.
 //! Unknown kinds are skipped, so that either end may be newer than the other.
@@ -14,10 +14,15 @@ pub const CAMERA: u8 = 1;
 /// Laptop to computer: one picture, an H.264 access unit (Annex B). The first after
 /// [`CAMERA_ON`] is a key frame, and none is ever left out.
 pub const PICTURE: u8 = 2;
+/// Laptop to computer: it is about to do what [`POWER_OFF`] or [`RESTART`] asked.
+pub const GOING: u8 = 3;
 /// Computer to laptop: a program uses the webcam.
 pub const CAMERA_ON: u8 = 1;
 /// Computer to laptop: nobody uses it any more.
 pub const CAMERA_OFF: u8 = 2;
+/// Computer to laptop: the user wants it off, or started again.
+pub const POWER_OFF: u8 = 3;
+pub const RESTART: u8 = 4;
 
 /// Longest body the laptop accepts, and the computer.
 pub const MAX_TO_LAPTOP: usize = 1024;

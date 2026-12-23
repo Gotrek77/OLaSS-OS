@@ -1,0 +1,21 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
+# Power off or restart when the computer asks (SD_CLIENT=opendisplay).
+#
+# olass-client checks that it is the paired computer that uses the screen, but
+# it runs as the display user, which may not do this: it writes one word in
+# FILE and this, as root, does what it says. Two words are known and nothing
+# else in the file is used.
+set -u
+FILE=${SD_POWER_FILE:-/run/olass/power}
+SLEEP=${SD_SLEEP:-sleep}
+
+while "$SLEEP" 1; do
+    [ -f "$FILE" ] || continue
+    word=$(timeout 1 head -c 16 "$FILE" 2>/dev/null)   # It may be anything, even a pipe.
+    rm -f "$FILE"
+    case $word in
+        poweroff | reboot) logger -t sd-power "$word"; "$word"; exit ;;
+    esac
+done

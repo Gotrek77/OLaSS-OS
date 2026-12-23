@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
-//! The webcam thread: OLaSS's own channel (`olass_secure::side`) to the computer that uses the
-//! screen, and to no other. The webcam is open only while that computer asks for it.
+//! OLaSS's own channel (`olass_secure::side`) to the computer that uses the screen, and to no
+//! other: the webcam, open only while that computer asks for it, and turning the laptop off.
 
 use super::serve::{Security, Signal};
 use super::link::Link;
@@ -13,7 +13,8 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::net::sockopt::set_socket_send_buffer_size;
 use std::io;
 use std::net::TcpListener;
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 /// How often to check that the session is still there.
@@ -26,6 +27,11 @@ const READ_SIZE: usize = 16 * 1024;
 /// What the kernel may hold back on a slow network: a few pictures, not seconds of them.
 const SEND_BUFFER: usize = 128 * 1024;
 
+/// Where sd-power, which is root, reads `poweroff` or `reboot`.
+pub const POWER_PATH: &str = "/run/olass/power";
+/// Connections at the same time: the webcam's, and one for a command.
+const MAX_CONNECTIONS: usize = 4;
+
 /// A webcam to offer and how to open it.
 pub struct Found {
     pub name: String,
@@ -34,7 +40,7 @@ pub struct Found {
 }
 
 /// Looks for the webcam.
-pub type Find = Box<dyn Fn() -> Option<Found> + Send>;
+pub type Find = Box<dyn Fn() -> Option<Found> + Send + Sync>;
 
 /// The webcam of this laptop, looked for at every connection.
 pub fn find() -> Option<Found> {
@@ -43,39 +49,49 @@ pub fn find() -> Option<Found> {
     Some(Found { name: camera.name.clone(), mode, open: cam::opener_of(camera.path) })
 }
 
-pub struct Webcam {
+pub struct Side {
     pub listener: TcpListener,
     pub security: Security,
     pub signal: Arc<Signal>,
     pub find: Find,
+    /// Usually [`POWER_PATH`].
+    pub power: PathBuf,
 }
 
-impl Webcam {
-    /// Serves one connection at a time, for as long as the client runs.
-    /// shortcut: somebody who connects and says nothing holds the place for `PROVE_WITHIN`;
-    /// take several at a time, as `serve` does, if that is ever a problem.
+impl Side {
+    /// Serves for as long as the client runs, a thread for each connection.
     pub fn run(self) {
+        let (me, webcam) = (Arc::new(self), Arc::new(Mutex::new(())));
         loop {
-            let link = self.listener.accept().and_then(|(sock, _)| {
-                set_socket_send_buffer_size(&sock, SEND_BUFFER)?;
-                self.security.link(sock)
-            });
-            match link {
-                Ok(link) => {
-                    if let Err(e) = self.serve(link) {
+            me.accept(&webcam);
+        }
+    }
+
+    /// `webcam` is held by the connection that has it on, and shared by all of them.
+    fn accept(self: &Arc<Self>, webcam: &Arc<Mutex<()>>) {
+        let link = self.listener.accept().and_then(|(sock, _)| {
+            set_socket_send_buffer_size(&sock, SEND_BUFFER)?;
+            self.security.link(sock)
+        });
+        match link {
+            Ok(_) if Arc::strong_count(self) > MAX_CONNECTIONS => {}
+            Ok(link) => {
+                let (me, webcam) = (self.clone(), webcam.clone());
+                std::thread::spawn(move || {
+                    if let Err(e) = me.serve(link, &webcam) {
                         log(&format!("olass-client: webcam: {e}"));
                     }
-                }
-                Err(e) => {
-                    log(&format!("olass-client: webcam: {e}"));
-                    std::thread::sleep(ACCEPT_PAUSE);
-                }
+                });
+            }
+            Err(e) => {
+                log(&format!("olass-client: webcam: {e}"));
+                std::thread::sleep(ACCEPT_PAUSE);
             }
         }
     }
 
     /// Until the computer hangs up, its session ends or the webcam fails.
-    fn serve(&self, mut link: Link) -> io::Result<()> {
+    fn serve(&self, mut link: Link, webcam: &Mutex<()>) -> io::Result<()> {
         let mut heard = Heard { reader: Reader::new(side::MAX_TO_LAPTOP), buf: vec![0; READ_SIZE], is_over: false };
         let Some((peer, session)) = self.wait_for_session(&mut link, &mut heard)? else { return Ok(()) };
         let mut camera = (self.find)();
@@ -83,7 +99,7 @@ impl Webcam {
             let about = side::Camera { name: c.name.clone(), width: c.mode.width, height: c.mode.height, fps: c.mode.fps() };
             link.send(&about.message())?;
         }
-        let mut stream: Option<Stream> = None;
+        let mut stream: Option<Stream<'_>> = None;
         while !heard.is_over && self.signal.session_of(&peer) == Some(session) {
             link.flush()?;
             if stream.is_none() {
@@ -92,18 +108,21 @@ impl Webcam {
             heard.read(&mut link)?;
             // A program that starts turns it on, off and on again in a moment: only the last
             // word counts, but the computer starts decoding anew, from a key frame.
+            let is_live = || self.signal.session_of(&peer) == Some(session);
             let (mut is_wanted, mut is_new) = (stream.is_some(), false);
             while let Some((kind, _)) = heard.reader.take()? {
                 match kind {
                     side::CAMERA_ON => is_wanted = true,
                     side::CAMERA_OFF => (is_wanted, is_new) = (false, true),
+                    side::POWER_OFF if is_live() => self.go(&mut link, "poweroff")?,
+                    side::RESTART if is_live() => self.go(&mut link, "reboot")?,
                     _ => {}
                 }
             }
             match (&mut stream, &mut camera) {
                 (Some(_), _) if !is_wanted => stream = None,
                 (Some(s), _) if is_new => s.encoder.force_key_frame(),
-                (None, Some(c)) if is_wanted => stream = Some(Stream::open(c)?),
+                (None, Some(c)) if is_wanted => stream = Some(Stream::open(c, webcam)?),
                 _ => {}
             }
             if let Some(s) = &mut stream {
@@ -116,6 +135,17 @@ impl Webcam {
             }
         }
         Ok(())
+    }
+
+    /// Asks sd-power for `what`, and tells the computer.
+    fn go(&self, link: &mut Link, what: &str) -> io::Result<()> {
+        log(&format!("olass-client: the computer asks for {what}"));
+        // In one step: sd-power may look at any moment.
+        let new = self.power.with_extension("new");
+        std::fs::write(&new, what)?;
+        std::fs::rename(&new, &self.power)?;
+        link.send(&side::message(side::GOING, b""))?;
+        link.flush()
     }
 
     /// The computer at the other end and the number of its live session. The computer dials as
@@ -156,18 +186,20 @@ impl Heard {
 }
 
 /// The webcam while it is on; dropping it turns it off.
-struct Stream {
+struct Stream<'a> {
     source: Box<dyn Source>,
     encoder: H264,
+    _alone: MutexGuard<'a, ()>,
 }
 
-impl Stream {
-    fn open(camera: &mut Found) -> io::Result<Stream> {
+impl<'a> Stream<'a> {
+    fn open(camera: &mut Found, webcam: &'a Mutex<()>) -> io::Result<Stream<'a>> {
+        let alone = webcam.try_lock().map_err(|_| io::Error::other("another connection uses it"))?;
         let Mode { width, height, .. } = camera.mode;
         let encoder = H264::new(width as usize, height as usize).map_err(io::Error::other)?;
         let source = (camera.open)(camera.mode)?;
         log("olass-client: the webcam is on");
-        Ok(Stream { source, encoder })
+        Ok(Stream { source, encoder, _alone: alone })
     }
 
     /// Waits for the next picture; `None` if it is not to be sent.
@@ -178,7 +210,7 @@ impl Stream {
     }
 }
 
-impl Drop for Stream {
+impl Drop for Stream<'_> {
     fn drop(&mut self) {
         log("olass-client: the webcam is off");
     }
@@ -210,9 +242,9 @@ mod tests {
 
     const PACE: Duration = Duration::from_millis(5);
 
-    struct Laptop { addr: SocketAddr, signal: Arc<Signal>, spki: Vec<u8> }
+    struct Laptop { addr: SocketAddr, signal: Arc<Signal>, spki: Vec<u8>, power: PathBuf }
 
-    fn laptop(known: &Identity, find: impl Fn() -> Option<Found> + Send + 'static) -> Laptop {
+    fn laptop(known: &Identity, find: impl Fn() -> Option<Found> + Send + Sync + 'static) -> Laptop {
         let mut me = Identity::generate().unwrap();
         me.add(Peer { id: known.id.clone(), name: "PC".into(), spki: known.spki().unwrap() });
         let spki = me.spki().unwrap();
@@ -220,9 +252,10 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let (addr, signal) = (listener.local_addr().unwrap(), Arc::new(Signal::new().unwrap()));
         let security = Security::Paired { config: tls::server(&me).unwrap(), me };
-        let webcam = Webcam { listener, security, signal: signal.clone(), find: Box::new(find) };
-        std::thread::spawn(move || webcam.run());
-        Laptop { addr, signal, spki }
+        let power = std::env::temp_dir().join(format!("olass-power-{}-{}", std::process::id(), addr.port()));
+        let side = Side { listener, security, signal: signal.clone(), find: Box::new(find), power: power.clone() };
+        std::thread::spawn(move || side.run());
+        Laptop { addr, signal, spki, power }
     }
 
     struct Computer { link: rustls::StreamOwned<rustls::ClientConnection, TcpStream>, reader: Reader }
@@ -331,6 +364,32 @@ mod tests {
             assert!(computer.is_hung_up());
             assert_eq!(open.load(Ordering::SeqCst), 0);
         }
+    }
+
+    #[test] fn the_computer_with_the_screen_turns_the_laptop_off_while_it_uses_the_webcam() {
+        let pc = Identity::generate().unwrap();
+        let laptop = laptop(&pc, || Some(Found { name: "Fake".into(), mode: MODE, open: fake::opener(PACE, None, Arc::default(), Arc::default()) }));
+        let mut early = Computer::dial(&pc, &laptop);
+        early.say(side::POWER_OFF);
+        assert!(early.hear().is_err());
+        assert!(!laptop.power.exists(), "no screen, no commands");
+        drop(early);
+
+        laptop.signal.begin(Some(pc.id.clone()));
+        let (mut camera, mut command) = (Computer::dial(&pc, &laptop), Computer::dial(&pc, &laptop));
+        camera.hear().unwrap();
+        camera.say(side::CAMERA_ON);
+        camera.hear().unwrap();
+        command.hear().unwrap();
+        for (kind, word) in [(side::RESTART, "reboot"), (side::POWER_OFF, "poweroff")] {
+            command.say(kind);
+            assert_eq!(command.hear().unwrap().0, side::GOING);
+            assert_eq!(std::fs::read_to_string(&laptop.power).unwrap(), word);
+        }
+        std::fs::remove_file(&laptop.power).unwrap();
+        command.say(side::CAMERA_ON);
+        assert!(command.is_hung_up(), "one webcam, one connection");
+        assert_eq!(camera.hear().unwrap().0, side::PICTURE);
     }
 
     #[test] fn a_laptop_without_a_webcam_stays_connected_and_silent() {

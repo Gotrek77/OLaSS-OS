@@ -5,7 +5,7 @@
 //! with the feature `plain-listener`.
 
 use super::serve::{Event, Security, Server, Setup, Signal};
-use super::webcam::Found;
+use super::side::Found;
 use crate::cam::{Mode, fake};
 use crate::app::notice::{NOTE_PATH, Notice, TIMING};
 use crate::app::screen::draw_frames;

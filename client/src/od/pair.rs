@@ -65,6 +65,10 @@ impl Pairing {
             return Err(io::Error::other("the screen is in use"));
         }
         let mut me = self.me.lock().expect("identity lock");
+        // A computer that lost its key has a new id too.
+        if me.peers.iter().any(|p| p.id == peer.id && p.spki != peer.spki) {
+            return Err(io::Error::other("another computer has this id"));
+        }
         let mut new = me.clone();
         new.add(peer);
         new.save(&self.path).inspect_err(|e| log(&format!("olass-client: {}: {e}", self.path.display())))?;
@@ -89,9 +93,12 @@ mod tests {
         };
         let key_of_a = a.spki().unwrap();
         pairing.keep(Peer { id: a.id.clone(), name: "A".into(), spki: key_of_a.clone() }).unwrap();
+        assert!(pairing.keep(Peer { id: a.id.clone(), name: "B".into(), spki: b.spki().unwrap() }).is_err(), "the id is taken");
         signal.begin(Some(a.id.clone()));
-        assert!(pairing.keep(Peer { id: a.id.clone(), name: "B".into(), spki: b.spki().unwrap() }).is_err());
-        assert_eq!(pairing.me.lock().unwrap().peers[0].spki, key_of_a);
+        assert!(pairing.keep(Peer { id: b.id.clone(), name: "B".into(), spki: b.spki().unwrap() }).is_err());
+        let me = pairing.me.lock().unwrap();
+        assert_eq!((me.peers.len(), &me.peers[0].spki), (1, &key_of_a));
+        drop(me);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

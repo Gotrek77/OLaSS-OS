@@ -8,7 +8,7 @@ use super::announce::{machine_name, services};
 use super::pair::Pairing;
 use super::serve::{Event, Security, Server, Setup, Signal};
 use super::video::Opener;
-use super::webcam::{Find, Webcam};
+use super::side::{Find, POWER_PATH, Side};
 use crate::app::notice::Notice;
 use crate::app::screen::draw_frames;
 use crate::i18n::Messages;
@@ -72,10 +72,10 @@ pub fn run(mut view: View<'_>, path: &Path, open: Opener, find: Find) -> io::Res
     let signal = Arc::new(Signal::new()?);
     let (events, heard) = channel();
     let pairing = Pairing { listener: bind(PAIR_PORT_OFFSET)?, me: me.clone(), path: path.into(), name: setup.name.clone(), signal: signal.clone(), events: events.clone() };
-    let webcam = Webcam { listener: bind(SIDE_PORT_OFFSET)?, security: security(), signal: signal.clone(), find };
+    let side = Side { listener: bind(SIDE_PORT_OFFSET)?, security: security(), signal: signal.clone(), find, power: POWER_PATH.into() };
     let server = Server { listener: bind(TLS_PORT_OFFSET)?, security: security(), setup, signal, events };
     std::thread::spawn(move || pairing.run());
-    std::thread::spawn(move || webcam.run());
+    std::thread::spawn(move || side.run());
     std::thread::spawn(move || {
         // Without this thread the laptop is deaf: start again.
         let end = server.run();

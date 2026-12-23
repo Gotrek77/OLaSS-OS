@@ -44,7 +44,7 @@ assert_contains "$(tar -xzOf "$d/o.tar.gz" etc/conf.d/udev-settle)" "udev_settle
 us=$(tar -xzOf "$d/o.tar.gz" etc/local.d/sd-user.start)
 # modloop to RAM: started in the background on every boot; the kiosk shows the note on top of FreeRDP
 assert_contains "$us" "setsid /usr/bin/sd-toram </dev/null >/dev/null 2>&1 &" "sd-toram started in the background"
-for p in usr/bin/sd-identity usr/lib/olass/sd-identity-lib.sh usr/bin/sd-toram usr/bin/sd-notice usr/lib/olass/sd-toram-lib.sh; do
+for p in usr/bin/sd-identity usr/bin/sd-power usr/lib/olass/sd-identity-lib.sh usr/bin/sd-toram usr/bin/sd-notice usr/lib/olass/sd-toram-lib.sh; do
     assert_contains "$l" " $p" "$p in the overlay"
 done
 assert_contains "$ss" "/usr/bin/sd-notice &" "sd-notice runs in the kiosk"
