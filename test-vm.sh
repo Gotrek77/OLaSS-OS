@@ -66,7 +66,8 @@ CONF="${XDG_CONFIG_HOME:-$HOME/.config}/olass/sd.conf"
 [ -s "$CONF" ] || die "run host/host-setup.sh first"
 IMG="$BUILD_DIR/vmtest.img" QMP="$BUILD_DIR/vmtest.qmp" TCONF="$BUILD_DIR/vmtest.conf" SER="$BUILD_DIR/vmtest.serial"
 SLOG="$BUILD_DIR/vmtest-serial.log" PPM="$BUILD_DIR/vmtest.ppm" RUN=$(date +%Y%m%d-%H%M%S) QPID=
-STATUS_BG=242424   # foot background of the status window, sampled at (10,10)
+# Background of the status screen, sampled at (10,10): foot's, or STATUS_BG in client/src/status.rs
+if [ "$CLIENT" = freerdp ]; then STATUS_BG=242424; else STATUS_BG=1d0a24; fi
 cleanup() {
     [ -z "$QPID" ] || kill "$QPID" 2>/dev/null || true
     rm -f "$IMG" "$TCONF" "$SER" "$QMP" "$PPM"

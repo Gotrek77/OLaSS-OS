@@ -31,7 +31,7 @@ vendor_sha=$(cut -d' ' -f1 "$BUILD_DIR/repo/olass-client-vendor.tar.gz.sha256" 2
     die "no olass-client-vendor.tar.gz.sha256 in $BUILD_DIR/repo: run ./build-freerdp.sh again"
 cp "$KEY_DIR/sd-repo.rsa" "$KEY_DIR/sd-repo.rsa.pub" "$ROOT_DIR/stick/overlay/etc/apk/world" \
    "$BUILD_DIR/olass.apkovl.tar.gz" "$ROOT_DIR/stick/jobs/boot-entries.sh" \
-   "$ROOT_DIR/stick/jobs/sources-list.sh" "$in/"
+   "$ROOT_DIR/stick/jobs/sources-list.sh" "$ROOT_DIR/stick/art/boot-menu.png" "$in/"
 printf 'ALPINE_RELEASE=%s\nOLASS_VERSION=%s\nAPORTS_COMMIT=%s\nVENDOR_SHA256=%s\n' \
     "$ALPINE_RELEASE" "$(cat "$ROOT_DIR/VERSION")" "$APORTS_COMMIT" "$vendor_sha" > "$in/build-info"
 rm -f "$BUILD_DIR/olass-os.img" "$BUILD_DIR/SOURCES.txt"

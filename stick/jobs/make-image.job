@@ -4,7 +4,7 @@
 # $1 is the output disk. Runs as root in the diskless builder VM, with the
 # job inputs on /mnt/job: repo/ (our FreeRDP and olass-client, and
 # olass-client-crates.txt), the signing key pair, the
-# apk world, olass.apkovl.tar.gz, boot-entries.sh, sources-list.sh and
+# apk world, olass.apkovl.tar.gz, boot-entries.sh, boot-menu.png, sources-list.sh and
 # build-info (ALPINE_RELEASE, OLASS_VERSION, APORTS_COMMIT, VENDOR_SHA256).
 #
 # The result boots on both BIOS (syslinux) and UEFI, and carries its own
@@ -57,7 +57,7 @@ cp /mnt/job/olass.apkovl.tar.gz /stick/
 # Boot menus (syslinux and grub): OLaSS-OS, Safe graphics, Debug. The
 # menu modules must come from the same syslinux as ldlinux, or it refuses
 # to load them.
-cp /usr/share/syslinux/menu.c32 /usr/share/syslinux/libutil.c32 /usr/share/syslinux/libcom32.c32 /stick/boot/syslinux/
+cp /usr/share/syslinux/vesamenu.c32 /usr/share/syslinux/libutil.c32 /usr/share/syslinux/libcom32.c32 /mnt/job/boot-menu.png /stick/boot/syslinux/
 for f in /stick/boot/syslinux/syslinux.cfg /stick/boot/grub/grub.cfg; do [ -f "$f" ] && cp "$f" "$f.orig"; done
 sh /mnt/job/boot-entries.sh /stick
 # What follows only feeds the build log.

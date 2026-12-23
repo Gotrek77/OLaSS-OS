@@ -31,7 +31,8 @@ GRUB="$1/boot/grub/grub.cfg"
 SAFE_ARGS="sd.safe"   # pixman on the native KMS driver; nomodeset would leave BIOS without a DRM device
 DEBUG_ARGS="sd.debug"
 
-# First LABEL block, emitted as lts/safe/debug; header kept with TIMEOUT 30 (tenths) and a menu UI.
+# First LABEL block, emitted as lts/safe/debug; header kept with TIMEOUT 30 (tenths) and a menu over boot-menu.png
+# (vesamenu.c32 shows the entries as text where it finds no graphics mode).
 syslinux_cfg() {
     awk -v safe="$SAFE_ARGS" -v dbg="$DEBUG_ARGS" '
         function emit(label, title, extra,   i, l) {
@@ -52,7 +53,19 @@ syslinux_cfg() {
         END {
             if (n == 0) { print "no LABEL block" > "/dev/stderr"; exit 1 }
             if (!def) print "DEFAULT " first
-            print "UI menu.c32"
+            print "UI vesamenu.c32"
+            print "MENU BACKGROUND boot-menu.png"
+            # Text cells of 8x16 on 640x480: the entries go below the picture.
+            print "MENU WIDTH 32"; print "MENU MARGIN 4"; print "MENU HSHIFT 24"; print "MENU VSHIFT 17"
+            print "MENU ROWS 3"; print "MENU TABMSGROW 9"; print "MENU TIMEOUTROW 10"; print "MENU CMDLINEROW 9"
+            print "MENU COLOR screen 37;40 #ffd9caf7 #00000000 none"
+            print "MENU COLOR border 30;40 #00000000 #00000000 none"
+            print "MENU COLOR title 37;40 #ffd9caf7 #00000000 none"
+            print "MENU COLOR unsel 37;40 #ffd9caf7 #00000000 none"
+            print "MENU COLOR sel 30;47 #ff1d0a24 #ffffc72e none"
+            print "MENU COLOR tabmsg 37;40 #ff8f869c #00000000 none"
+            print "MENU COLOR timeout_msg 37;40 #ff8f869c #00000000 none"
+            print "MENU COLOR timeout 37;40 #ffffffff #00000000 none"
             emit(first, "OLaSS-OS", "")
             emit("safe", "Safe graphics", safe)
             emit("debug", "Debug", dbg)

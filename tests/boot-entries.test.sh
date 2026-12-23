@@ -14,7 +14,8 @@ sy=$(cat "$s/boot/syslinux/syslinux.cfg"); gr=$(cat "$s/boot/grub/grub.cfg")
 assert_eq 3 "$(grep -c '^LABEL ' "$s/boot/syslinux/syslinux.cfg")" "three syslinux entries"
 assert_contains "$sy" "TIMEOUT 30" "syslinux 3 s timeout"
 assert_contains "$sy" "DEFAULT lts" "syslinux default kept"
-assert_contains "$sy" "UI menu.c32" "syslinux menu UI"
+assert_contains "$sy" "UI vesamenu.c32
+MENU BACKGROUND boot-menu.png" "syslinux menu UI over the picture"
 assert_contains "$sy" "LABEL lts
 MENU LABEL OLaSS-OS" "default entry renamed"
 assert_contains "$sy" "MENU LABEL Safe graphics" "safe entry"

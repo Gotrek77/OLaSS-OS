@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
-//! The status screen (what foot + sd-status showed with FreeRDP): one big line of text.
+//! The status screen (what foot + sd-status showed with FreeRDP): one big line of text under
+//! the picture of the boot menu.
 
 use crate::present::{Rect, Screen, fill};
 
 /// Background colour; test-vm.sh reads it at pixel (10,10) to tell the status screen apart.
-pub const STATUS_BG: u32 = 0x242424;
+/// The edges of the picture have it too, so that no border shows around it.
+pub const STATUS_BG: u32 = 0x1d0a24;
+/// Rendered from client/art/status.svg.
+const PICTURE: &[u8] = include_bytes!("../art/status.png");
+/// Where the baseline is, as a fraction of the screen height: below the drawing.
+const BASELINE: (i64, i64) = (81, 100);
 const TEXT: u32 = 0xffffff;
 /// font-dejavu is already in the stick's world file.
 pub const FONT_PATH: &str = "/usr/share/fonts/dejavu/DejaVuSans.ttf";
@@ -14,25 +20,71 @@ const TEXT_HEIGHT_DIV: u32 = 20;
 /// Smallest text height in pixels, so tiny screens still get legible glyphs.
 const MIN_TEXT_PX: u32 = 12;
 
-pub struct StatusPainter { font: fontdue::Font }
+pub struct StatusPainter { font: fontdue::Font, picture: Option<Picture> }
+
+/// An opaque picture, three bytes per pixel.
+struct Picture { w: u32, h: u32, rgb: Vec<u8> }
+
+impl Picture {
+    /// None if `bytes` is not an 8-bit RGB PNG: the status screen works without a picture.
+    fn decode(bytes: &[u8]) -> Option<Picture> {
+        let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().ok()?;
+        let mut rgb = vec![0; reader.output_buffer_size()?];
+        let info = reader.next_frame(&mut rgb).ok()?;
+        let is_rgb = (info.color_type, info.bit_depth) == (png::ColorType::Rgb, png::BitDepth::Eight);
+        is_rgb.then_some(Picture { w: info.width, h: info.height, rgb })
+    }
+
+    /// As large as fits in `buf` (`stride` pixels per row, `w`x`h` visible), whole and centred.
+    fn draw(&self, buf: &mut [u32], (w, h): (u32, u32), stride: u32) {
+        let scale = (f64::from(w) / f64::from(self.w)).min(f64::from(h) / f64::from(self.h));
+        let size = |n: u32, max: u32| ((f64::from(n) * scale).round() as u32).min(max);
+        let (dw, dh) = (size(self.w, w), size(self.h, h));
+        let (left, top) = ((w - dw) / 2, (h - dh) / 2);
+        let columns: Vec<_> = (0..dw).map(|x| between(x, dw, self.w)).collect();
+        for y in 0..dh {
+            let (y0, y1, fy) = between(y, dh, self.h);
+            let start = ((top + y) * stride + left) as usize;
+            let Some(row) = buf.get_mut(start..start + dw as usize) else { return };
+            for (p, &(x0, x1, fx)) in row.iter_mut().zip(&columns) {
+                let channel = |c: usize| {
+                    let at = |x: usize, y: usize| u32::from(self.rgb[(y * self.w as usize + x) * 3 + c]);
+                    let across = |y| at(x0, y) * (256 - fx) + at(x1, y) * fx;
+                    (across(y0) * (256 - fy) + across(y1) * fy) >> 16
+                };
+                *p = channel(0) << 16 | channel(1) << 8 | channel(2);
+            }
+        }
+    }
+}
+
+/// The two source pixels that pixel `i` of `n` falls between when `from` pixels become `n`, and
+/// the weight of the second, in 256ths.
+fn between(i: u32, n: u32, from: u32) -> (usize, usize, u32) {
+    let last = u64::from(from) - 1;
+    let at = ((u64::from(i) * 2 + 1) * u64::from(from) * 128 / u64::from(n)).saturating_sub(128);
+    let first = (at / 256).min(last);
+    (first as usize, (first + 1).min(last) as usize, (at % 256) as u32)
+}
 
 impl StatusPainter {
     pub fn new(font_bytes: &[u8]) -> Result<StatusPainter, String> {
         fontdue::Font::from_bytes(font_bytes, fontdue::FontSettings::default())
-            .map(|font| StatusPainter { font }).map_err(str::to_owned)
+            .map(|font| StatusPainter { font, picture: Picture::decode(PICTURE) }).map_err(str::to_owned)
     }
 
-    /// Fill the screen with STATUS_BG, write `text` in white centred horizontally on the baseline
-    /// at two thirds of the height, and flip the whole screen. Never panics, whatever the
+    /// Fill the screen with STATUS_BG and the picture, write `text` in white centred below the
+    /// drawing, and flip the whole screen. Never panics, whatever the
     /// text or screen size: glyph pixels outside the visible area are clipped.
     pub fn draw(&self, screen: &mut dyn Screen, text: &str) -> std::io::Result<()> {
         let (w, h) = screen.size();
         let stride = screen.stride();
         let full = Rect { x: 0, y: 0, w, h };
         let line = self.line(text, (w, h));
-        let origin = ((i64::from(w) - line.width).max(0) / 2, i64::from(h) * 2 / 3);
+        let origin = ((i64::from(w) - line.width).max(0) / 2, i64::from(h) * BASELINE.0 / BASELINE.1);
         let buf = screen.back();
         fill(buf, w, stride, full, STATUS_BG);
+        if let Some(picture) = &self.picture { picture.draw(buf, (w, h), stride); }
         line.draw(buf, (w, h), stride, origin);
         screen.flip(&[full])
     }
@@ -129,20 +181,41 @@ pub(crate) mod tests {
         assert_eq!(painter.line("short", (1280, 800)).px, 40.0);
     }
 
-    #[test] fn paints_background_and_text() {
-        let mut s = MemScreen::new(640, 400);
-        StatusPainter::new(&test_font()).unwrap().draw(&mut s, "Connecting to pc…").unwrap();
-        assert_eq!(s.front()[10 * 640 + 10], STATUS_BG, "test-vm.sh samples (10,10)");
-        assert!(s.front().iter().any(|&p| p != STATUS_BG), "some text drawn");
+    fn drawn(painter: &StatusPainter, (w, h): (u32, u32), text: &str) -> Vec<u32> {
+        let mut s = MemScreen::new(w, h);
+        painter.draw(&mut s, text).unwrap();
+        s.front().to_vec()
     }
 
-    #[test] fn text_sits_in_lower_third_and_is_white_somewhere() {
-        let mut s = MemScreen::new(640, 400);
-        StatusPainter::new(&test_font()).unwrap().draw(&mut s, "Searching for the host…").unwrap();
-        let f = s.front();
-        let rows: Vec<usize> = (0..400).filter(|&y| f[y * 640..(y + 1) * 640].iter().any(|&p| p != STATUS_BG)).collect();
-        assert!(rows.iter().all(|&y| (400 * 2 / 3 - 40..400 * 2 / 3 + 20).contains(&y)), "rows {rows:?}");
-        assert!(f.contains(&0xffffff), "fully covered pixels are pure white");
+    #[test] fn the_picture_meets_the_background_without_a_border_on_any_screen() {
+        let painter = StatusPainter::new(&test_font()).unwrap();
+        for (w, h) in [(1280, 800), (1024, 768), (1366, 768), (1920, 1080), (1024, 600)] {
+            let f = drawn(&painter, (w, h), "");
+            let at = |x: u32, y: u32| f[(y * w + x) as usize];
+            assert_eq!(at(10, 10), STATUS_BG, "test-vm.sh samples (10,10)");
+            assert!((0..w).all(|x| at(x, 0) == STATUS_BG && at(x, h - 1) == STATUS_BG), "{w}x{h}");
+            assert!((0..h).all(|y| at(0, y) == STATUS_BG && at(w - 1, y) == STATUS_BG), "{w}x{h}");
+            assert!(f.iter().any(|&p| p != STATUS_BG), "{w}x{h}: the picture is there");
+        }
+    }
+
+    #[test] fn text_is_white_and_below_the_drawing() {
+        let painter = StatusPainter::new(&test_font()).unwrap();
+        for (w, h) in [(1280, 800), (1024, 768), (1920, 1080), (1024, 600)] {
+            let (empty, f) = (drawn(&painter, (w, h), ""), drawn(&painter, (w, h), "Searching for the host…"));
+            let changed: Vec<usize> = (0..f.len()).filter(|&i| f[i] != empty[i]).collect();
+            let rows = (changed[0] / w as usize, changed[changed.len() - 1] / w as usize);
+            // The laptops end at 524 of 800; on a taller screen the picture is centred.
+            assert!(rows.0 > h as usize * 7 / 10 && rows.1 < h as usize * 9 / 10, "{w}x{h}: rows {rows:?}");
+            assert!(changed.iter().any(|&i| f[i] == TEXT), "fully covered pixels are pure white");
+        }
+    }
+
+    #[test] fn a_bad_picture_leaves_the_plain_background() {
+        assert!(Picture::decode(b"not a picture").is_none() && Picture::decode(&PICTURE[..2000]).is_none());
+        let painter = StatusPainter { picture: None, ..StatusPainter::new(&test_font()).unwrap() };
+        assert!(drawn(&painter, (640, 400), "").iter().all(|&p| p == STATUS_BG));
+        assert!(drawn(&painter, (640, 400), "text").contains(&TEXT));
     }
 
     #[test] fn never_panics_on_tiny_or_degenerate_screens_or_odd_text() {
