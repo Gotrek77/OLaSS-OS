@@ -238,7 +238,7 @@ mod tests {
     }
 
     #[allow(deprecated)] // ring is the client's only provider, see pin.rs
-    fn server(sock: UnixStream, cert: rcgen::CertifiedKey) -> std::thread::JoinHandle<()> {
+    fn server_config(cert: &rcgen::CertifiedKey) -> Arc<rustls::ServerConfig> {
         use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
         let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(cert.key_pair.serialize_der()));
         let config = rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
@@ -247,8 +247,13 @@ mod tests {
             .with_no_client_auth()
             .with_single_cert(vec![CertificateDer::from(cert.cert.der().to_vec())], key)
             .unwrap();
+        Arc::new(config)
+    }
+
+    fn server(sock: UnixStream, cert: rcgen::CertifiedKey) -> std::thread::JoinHandle<()> {
+        let config = server_config(&cert);
         std::thread::spawn(move || {
-            let mut conn = rustls::ServerConnection::new(Arc::new(config)).unwrap();
+            let mut conn = rustls::ServerConnection::new(config).unwrap();
             let mut sock = sock;
             while conn.is_handshaking() {
                 if conn.complete_io(&mut sock).is_err() {
@@ -281,5 +286,76 @@ mod tests {
         let (result, verifier, _) = handshake(|_| [0xbb; 32]);
         assert!(result.is_err());
         assert!(verifier.mismatched());
+    }
+
+    /// One TPKT-framed PDU (what `Framed::read_pdu` cuts the stream into) of `len` bytes.
+    fn tpkt(len: u16, fill: u8) -> Vec<u8> {
+        let mut pdu = vec![fill; usize::from(len)];
+        pdu[..4].copy_from_slice(&[3, 0, (len >> 8) as u8, len as u8]);
+        pdu
+    }
+
+    /// Spike for the camera uplink (M3 D1): the session reads with a short timeout while a
+    /// camera streams, and writes samples between reads. A timeout can hit anywhere in a TLS
+    /// record; the bytes read so far must stay in rustls and in `Framed`.
+    #[test]
+    fn a_read_timeout_mid_record_loses_nothing_and_a_write_in_between_arrives() {
+        const POLL: Duration = Duration::from_millis(10);
+        const PAUSE: Duration = Duration::from_millis(40);
+        let cert = rcgen::generate_simple_self_signed(vec!["host".into()]).unwrap();
+        let verifier = PinVerifier::new(Sha256::digest(cert.cert.der()).into());
+        let config = server_config(&cert);
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        // A PDU across two TLS records, then two PDUs in one record.
+        let pdus = [tpkt(20_000, 0xaa), tpkt(300, 0xbb), tpkt(40, 0xcc)];
+        let sample = vec![0x5a; 9000];
+        let (expected, wanted) = (pdus.clone(), sample.len());
+        let server = std::thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let mut conn = rustls::ServerConnection::new(config).unwrap();
+            while conn.is_handshaking() {
+                conn.complete_io(&mut sock).unwrap();
+            }
+            conn.writer().write_all(&expected[0]).unwrap();
+            conn.writer().write_all(&[expected[1].as_slice(), &expected[2]].concat()).unwrap();
+            let mut wire = Vec::new();
+            while conn.wants_write() {
+                conn.write_tls(&mut wire).unwrap();
+            }
+            // Cut inside the first record header, inside its body, and inside the second record.
+            let mut at = 0;
+            for cut in [2, 7, 1000, 16_500, wire.len() - 10, wire.len()] {
+                sock.write_all(&wire[at..cut]).unwrap();
+                at = cut;
+                std::thread::sleep(PAUSE);
+            }
+            let mut got = vec![0; wanted];
+            let mut filled = 0;
+            while filled < wanted {
+                conn.complete_io(&mut sock).unwrap();
+                filled += conn.reader().read(&mut got[filled..]).unwrap_or(0);
+            }
+            got
+        });
+        let (stream, _) = tls_upgrade(client, Ipv4Addr::LOCALHOST, client_config(verifier)).unwrap();
+        stream.sock.set_read_timeout(Some(POLL)).unwrap();
+        let mut framed = ironrdp_blocking::Framed::new(stream);
+        let (mut received, mut timeouts) = (Vec::new(), 0);
+        while received.len() < pdus.len() {
+            match framed.read_pdu() {
+                Ok((_, pdu)) => received.push(pdu.to_vec()),
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                    timeouts += 1;
+                    if timeouts == 3 {
+                        framed.write_all(&sample).unwrap();
+                    }
+                }
+                Err(e) => panic!("read failed after {timeouts} timeouts: {e}"),
+            }
+        }
+        assert_eq!(received, pdus);
+        assert!(timeouts >= 5, "every pause should time out at least once: {timeouts}");
+        assert_eq!(server.join().unwrap(), sample, "the sample written between two timeouts arrives whole");
     }
 }
