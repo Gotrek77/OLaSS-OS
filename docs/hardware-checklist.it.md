@@ -89,3 +89,7 @@ Da annotare insieme (punti noti):
 | video a schermo intero con il mouse in movimento, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | OK | wifi, YouTube: 25-50 fps mandati, puntatore fluido. CPU del portatile non misurata |
 | webcam, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | KO | un'immagine, poi nulla. Causa trovata e corretta sul lato computer: vedi la riga dopo |
 | webcam dopo la correzione, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | OK | Fotocamera di GNOME, wifi, anche con YouTube a schermo intero e il mouse in movimento; la luce si spegne quando il programma smette di usarla |
+| riavvio dalla finestra, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | OK | di nuovo schermo da solo dopo 66 s, senza codice |
+| spegnimento dalla finestra, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | KO | "is not on the network" mentre era collegato: il comando cercava di nuovo il portatile, e in wifi una ricerca può non trovarlo |
+| spegnimento dopo la correzione, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | OK | il comando usa l'indirizzo del collegamento aperto |
+| immagine del menu di boot | HP Pavilion dv6700 | 2026-12-23 | OK | BIOS; chiavetta riscritta, abbinamento conservato |

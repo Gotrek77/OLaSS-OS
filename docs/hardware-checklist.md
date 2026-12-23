@@ -89,3 +89,7 @@ To be noted along the way (known points):
 | full-screen video with the mouse moving, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | OK | wifi, YouTube: 25-50 fps sent, pointer smooth. CPU of the laptop not measured |
 | webcam, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | KO | one picture, then nothing. Cause found and fixed on the computer side: see the next row |
 | webcam after the fix, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | OK | GNOME's Camera, wifi, also with full-screen YouTube and the mouse moving; the light goes off when the program stops using it |
+| restart from the window, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | OK | back as a screen by itself after 66 s, without a code |
+| turn off from the window, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | KO | "is not on the network" while connected: the command searched for the laptop again, and over wifi a search can miss it |
+| turn off after the fix, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | OK | the command uses the address of the open connection |
+| picture of the boot menu | HP Pavilion dv6700 | 2026-12-23 | OK | BIOS; stick written again, pairing kept |

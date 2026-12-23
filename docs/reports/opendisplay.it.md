@@ -80,7 +80,7 @@ Il progetto è passato a GPL-3.0-only, perché lo sono le librerie Rust di OpenD
 | Client, cifratura, abbinamento, identità sulla chiavetta | fatto, provato in container, in una macchina virtuale e su un portatile |
 | Lato computer Linux | fatto, provato su GNOME |
 | Webcam | fatta, provata su un portatile con la sua webcam vera ([relazione](webcam.it.md)) |
-| Spegnimento e riavvio | fatti, provati in una macchina virtuale |
+| Spegnimento e riavvio | fatti, provati su un portatile |
 | Due portatili veri insieme | da fare |
 | Windows, poi macOS | da fare |
 | Rilascio | decide l'autore |

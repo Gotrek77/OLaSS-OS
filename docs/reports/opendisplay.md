@@ -80,7 +80,7 @@ The project became GPL-3.0-only, because OpenDisplay's Rust libraries are.
 | Client, encryption, pairing, identity on the stick | done, tried in containers, in a virtual machine and on one laptop |
 | Linux computer side | done, tried on GNOME |
 | Webcam | done, tried on a laptop with its real webcam ([report](webcam.md)) |
-| Power commands | done, tried in a virtual machine |
+| Power commands | done, tried on a laptop |
 | Two real laptops together | to do |
 | Windows, then macOS | to do |
 | Release | the author decides |
