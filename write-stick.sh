@@ -107,6 +107,22 @@ ws_recheck() {
     [ "$(identity "$1")" = "$2" ] && [ "$(field "$1" TRAN)" = usb ] && ! lsblk -nlo TYPE "$1" | ws_stacked
 }
 
+# ws_take_pairings DISK DIR: copy the laptops' identities (olass/<key>.json,
+# see sd-identity) from an OLaSS stick to DIR; false if there are none. What
+# is on the stick is not trusted: only names that sd-identity makes.
+ws_take_pairings() {
+    mkdir -p "$2/olass" || return 1
+    for _f in $(mdir -b -i "$1@@$FAT_OFFSET" ::olass 2>/dev/null | sed -n 's/\r$//; s#^::/olass/\([0-9a-f]\{16\}\.json\)$#\1#p'); do
+        mcopy -n -i "$1@@$FAT_OFFSET" "::olass/$_f" "$2/olass/$_f" </dev/null || return 1
+    done
+    [ -n "$(ls "$2/olass")" ]
+}
+
+# ws_put_pairings DISK DIR: copy them to the new stick.
+ws_put_pairings() {
+    mmd -i "$1@@$FAT_OFFSET" ::olass && mcopy -i "$1@@$FAT_OFFSET" "$2"/olass/*.json ::olass/
+}
+
 # Length in bytes (not characters) of $1, and the number of its bytes that
 # fall outside the tr set $2. Both are used to validate wifi credentials.
 ws_bytes() { printf %s "$1" | LC_ALL=C wc -c | tr -d ' '; }
@@ -275,10 +291,12 @@ ws_recheck "$dev" "$who" || die ws_changed
 # say so explicitly, instead of a bare error.
 unusable() { die ws_unusable "$(msg "$1")"; }   # Argument: a message KEY.
 trap 'unusable ws_interrupted' INT TERM HUP
+if (umask 077; ws_take_pairings "$dev" "$t"); then has_pairings=1; msg ws_pairings_kept; else has_pairings=; fi
 msg ws_writing
 dd if="$IMG" of="$dev" bs=4M conv=fsync status=progress || unusable ws_write_failed
 mcopy -o -i "$dev@@$FAT_OFFSET" "$t/sd.conf" ::sd.conf || unusable ws_copy_conf_failed
 [ -z "$KEY" ] || mcopy -o -i "$dev@@$FAT_OFFSET" "$KEY" ::sd-debug.pub || unusable ws_copy_key_failed
+[ -z "$has_pairings" ] || ws_put_pairings "$dev" "$t" || msg ws_pairings_lost
 sync
 msg ws_verifying
 # Drop the page cache, or cmp would read back our own writes from memory

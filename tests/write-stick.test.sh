@@ -189,6 +189,22 @@ assert_status 1 "unknown client refused in =" -- ws_parse_args --client=x
 assert_status 1 "unknown option refused" -- ws_parse_args --force /dev/sdb
 assert_status 1 "two disks refused" -- ws_parse_args /dev/sdb /dev/sdc
 
+# --- pairings: kept when a stick is written again ---
+fat() { truncate -s 40M "$1" && mformat -i "$1@@$FAT_OFFSET" -T 65536 -F ::; }
+if command -v mformat >/dev/null; then
+    fat "$d/old.img"; fat "$d/new.img"; key=0123456789abcdef.json
+    mkdir "$d/t0" "$d/t1"
+    assert_status 1 "a stick without pairings" -- ws_take_pairings "$d/old.img" "$d/t0"
+    echo mine > "$d/$key"; echo other > "$d/evil.json"
+    mmd -i "$d/old.img@@$FAT_OFFSET" ::olass
+    mcopy -i "$d/old.img@@$FAT_OFFSET" "$d/$key" "$d/evil.json" ::olass/
+    assert_status 0 "pairings taken" -- ws_take_pairings "$d/old.img" "$d/t1"
+    assert_eq "$key" "$(ls "$d/t1/olass")" "only the names of sd-identity"
+    assert_status 0 "pairings put back" -- ws_put_pairings "$d/new.img" "$d/t1"
+    assert_eq mine "$(mtype -i "$d/new.img@@$FAT_OFFSET" "::olass/$key")" "the same content"
+    assert_status 1 "not a FAT disk" -- ws_take_pairings "$d/src" "$d/t0"
+fi
+
 # --- ws_pubkey_ok: one OpenSSH public key line, copied to the stick for the Debug boot ---
 printf 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKey0123456789abcdefghijklmnopqr me@host\n' > "$d/k1"
 assert_status 0 "ed25519 key accepted" -- ws_pubkey_ok "$d/k1"
