@@ -12,7 +12,7 @@ use ironrdp::connector::{self, ClientConnector, ConnectionResult, Credentials, s
 use ironrdp::dvc::DrdynvcClient;
 use ironrdp::pdu::gcc::{ConnectionType, KeyboardType, RdpVersion};
 use ironrdp::pdu::rdp::capability_sets::{MajorPlatformType, RailSupportLevel};
-use ironrdp::pdu::rdp::client_info::{CompressionType, PerformanceFlags, TimezoneInfo};
+use ironrdp::pdu::rdp::client_info::{PerformanceFlags, TimezoneInfo};
 use rustls::pki_types::ServerName;
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
@@ -72,7 +72,9 @@ pub fn build_config(cfg: &Config, size: (u32, u32)) -> connector::Config {
         enable_audio_capture: false,
         redirect_multiple_audio_devices: false,
         audio_playback_mode: None,
-        compression_type: Some(CompressionType::Rdp61),
+        // The bulk history is shared by all PDUs, so they could only be handled in order; the
+        // graphics have their own compression.
+        compression_type: None,
         pointer_software_rendering: false,
         multitransport_flags: None,
         support_dyn_vc_gfx_protocol: true,
@@ -183,7 +185,7 @@ pub fn connect(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::pin::{PinVerifier, client_config};
     use sha2::{Digest, Sha256};
@@ -237,7 +239,7 @@ mod tests {
     }
 
     #[allow(deprecated)] // ring is the client's only provider, see pin.rs
-    fn server_config(cert: &rcgen::CertifiedKey) -> Arc<rustls::ServerConfig> {
+    pub(in crate::session) fn server_config(cert: &rcgen::CertifiedKey) -> Arc<rustls::ServerConfig> {
         use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
         let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(cert.key_pair.serialize_der()));
         let config = rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))

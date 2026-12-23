@@ -4,26 +4,28 @@
 //! CredSSP, then the EGFX graphics pipeline: H.264 (AVC420) decoded by VA-API or OpenH264 when
 //! `Options::avc` asks for it, RemoteFX progressive otherwise. Decoded RGBA rectangles go to
 //! the screen thread; a frame is acknowledged to the server once it is drawn and queued for its
-//! flip, and the session waits for that flip before it reads the next PDU. A webcam, when there
-//! is one, is offered to the host over RDPECAM (`camera`).
+//! flip, and the session waits for that flip before it handles the next PDU. The network has a
+//! thread of its own (`net`), so the pointer does not wait for frames. A webcam, when there is
+//! one, is offered to the host over RDPECAM (`camera`).
 
 mod active;
 pub mod camera;
 mod connect;
 pub mod egfx;
 pub mod h264;
-mod inbox;
+mod net;
 pub mod vaapi;
 
 use crate::config::Config;
 use crate::logic::SessionEnd;
 use crate::pin::{PinVerifier, client_config};
 use crate::present::Rect;
-use crate::present::cursor::CursorUpdate;
+use crate::present::cursor::{CursorUpdate, Shape};
 use crate::record::Recorder;
 use crate::syslog::log;
 use ironrdp::connector::sspi::{self, credssp::NStatusCode};
 use ironrdp::connector::{ConnectorError, ConnectorErrorKind};
+use ironrdp::graphics::pointer::DecodedPointer;
 use std::net::Ipv4Addr;
 use std::sync::mpsc::SyncSender;
 use std::time::{Duration, Instant};
@@ -35,9 +37,15 @@ pub enum Frame {
     /// The host changed its pointer (shape, position, hidden).
     Cursor(CursorUpdate),
     /// The rectangles sent so far form a frame: flip, then send `done`. The session waits for
-    /// `done` before it reads the next PDU, which paces the server to the screen with at most
+    /// `done` before it handles the next PDU, which paces the server to the screen with at most
     /// one frame waiting for its flip.
     End { frame_id: u32, done: SyncSender<()> },
+}
+
+/// The pointer IronRDP decoded (RGBA, straight alpha: the `Accelerated` target, which the
+/// session asks for with `pointer_software_rendering: false`) as a shape for the screen.
+fn shape_of(pointer: &DecodedPointer) -> Option<Shape> {
+    Shape::from_rgba(pointer.width, pointer.height, pointer.hotspot_x, pointer.hotspot_y, &pointer.bitmap_data)
 }
 
 /// Why a session failed, reduced to what decides the next state.
