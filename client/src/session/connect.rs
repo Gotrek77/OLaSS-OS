@@ -290,41 +290,42 @@ mod tests {
     /// One TPKT-framed PDU (what `Framed::read_pdu` cuts the stream into) of `len` bytes.
     fn tpkt(len: u16, fill: u8) -> Vec<u8> {
         let mut pdu = vec![fill; usize::from(len)];
-        pdu[..4].copy_from_slice(&[3, 0, (len >> 8) as u8, len as u8]);
+        pdu[..2].copy_from_slice(&[3, 0]);
+        pdu[2..4].copy_from_slice(&len.to_be_bytes());
         pdu
     }
 
-    /// Spike for the camera uplink (M3 D1): the session reads with a short timeout while a
-    /// camera streams, and writes samples between reads. A timeout can hit anywhere in a TLS
-    /// record; the bytes read so far must stay in rustls and in `Framed`.
-    #[test]
-    fn a_read_timeout_mid_record_loses_nothing_and_a_write_in_between_arrives() {
-        const POLL: Duration = Duration::from_millis(10);
-        const PAUSE: Duration = Duration::from_millis(40);
-        let cert = rcgen::generate_simple_self_signed(vec!["host".into()]).unwrap();
-        let verifier = PinVerifier::new(Sha256::digest(cert.cert.der()).into());
-        let config = server_config(&cert);
-        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-        let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-        // A PDU across two TLS records, then two PDUs in one record.
-        let pdus = [tpkt(20_000, 0xaa), tpkt(300, 0xbb), tpkt(40, 0xcc)];
-        let sample = vec![0x5a; 9000];
-        let (expected, wanted) = (pdus.clone(), sample.len());
-        let server = std::thread::spawn(move || {
+    /// Where the TLS bytes are cut: inside the first record header, inside its body, and
+    /// inside the second record (the last cuts are `wire.len()` minus `LAST_CUT`, then the end).
+    const CUTS: [usize; 4] = [2, 7, 1000, 16_500];
+    const LAST_CUT: usize = 10;
+    /// The sample the client writes between two timeouts.
+    const SAMPLE_LEN: usize = 9000;
+    /// How long the server waits after each cut: longer than the client's read timeout.
+    const PAUSE: Duration = Duration::from_millis(40);
+
+    /// The server of the spike: sends `pdus` (the first in one record, the others together in
+    /// a second one) cut at `CUTS`, then returns the `wanted` bytes the client wrote.
+    fn serve_cut_records(
+        listener: std::net::TcpListener,
+        config: Arc<rustls::ServerConfig>,
+        pdus: Vec<Vec<u8>>,
+        wanted: usize,
+    ) -> std::thread::JoinHandle<Vec<u8>> {
+        std::thread::spawn(move || {
             let (mut sock, _) = listener.accept().unwrap();
             let mut conn = rustls::ServerConnection::new(config).unwrap();
             while conn.is_handshaking() {
                 conn.complete_io(&mut sock).unwrap();
             }
-            conn.writer().write_all(&expected[0]).unwrap();
-            conn.writer().write_all(&[expected[1].as_slice(), &expected[2]].concat()).unwrap();
+            conn.writer().write_all(&pdus[0]).unwrap();
+            conn.writer().write_all(&pdus[1..].concat()).unwrap();
             let mut wire = Vec::new();
             while conn.wants_write() {
                 conn.write_tls(&mut wire).unwrap();
             }
-            // Cut inside the first record header, inside its body, and inside the second record.
             let mut at = 0;
-            for cut in [2, 7, 1000, 16_500, wire.len() - 10, wire.len()] {
+            for cut in CUTS.into_iter().chain([wire.len() - LAST_CUT, wire.len()]) {
                 sock.write_all(&wire[at..cut]).unwrap();
                 at = cut;
                 std::thread::sleep(PAUSE);
@@ -333,10 +334,31 @@ mod tests {
             let mut filled = 0;
             while filled < wanted {
                 conn.complete_io(&mut sock).unwrap();
-                filled += conn.reader().read(&mut got[filled..]).unwrap_or(0);
+                match conn.reader().read(&mut got[filled..]) {
+                    Ok(0) => panic!("the client closed after {filled} of {wanted} bytes"),
+                    Ok(n) => filled += n,
+                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
+                    Err(e) => panic!("server read: {e}"),
+                }
             }
             got
-        });
+        })
+    }
+
+    /// Spike for the camera uplink (M3 D1): the session reads with a short timeout while a
+    /// camera streams, and writes samples between reads. A timeout can hit anywhere in a TLS
+    /// record; the bytes read so far must stay in rustls and in `Framed`.
+    #[test]
+    fn a_read_timeout_mid_record_loses_nothing_and_a_write_in_between_arrives() {
+        const POLL: Duration = Duration::from_millis(10);
+        let cert = rcgen::generate_simple_self_signed(vec!["host".into()]).unwrap();
+        let verifier = PinVerifier::new(Sha256::digest(cert.cert.der()).into());
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        // A PDU across two TLS records, then two PDUs in one record.
+        let pdus = vec![tpkt(20_000, 0xaa), tpkt(300, 0xbb), tpkt(40, 0xcc)];
+        let sample = vec![0x5a; SAMPLE_LEN];
+        let server = serve_cut_records(listener, server_config(&cert), pdus.clone(), SAMPLE_LEN);
         let (stream, _) = tls_upgrade(client, Ipv4Addr::LOCALHOST, client_config(verifier)).unwrap();
         stream.sock.set_read_timeout(Some(POLL)).unwrap();
         let mut framed = ironrdp_blocking::Framed::new(stream);

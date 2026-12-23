@@ -70,28 +70,7 @@ pub fn run(
     camera: Option<&Link>,
     timing: bool,
 ) -> Result<(), SessionError> {
-    // No read timeout while active (but see `serve_camera`): an idle desktop sends nothing. A
-    // vanished host is caught by the keepalive and TCP_USER_TIMEOUT set in connect::tcp (about
-    // 11 s), as a TimedOut error: only WouldBlock is the camera's timeout.
-    let sock = &framed.get_inner_mut().0.sock;
-    sock.set_read_timeout(None).and_then(|()| sock.set_write_timeout(None)).map_err(|e| io_error("socket", &e))?;
-    let size = result.desktop_size;
-    let stage = ActiveStageBuilder {
-        static_channels: result.static_channels,
-        user_channel_id: result.user_channel_id,
-        io_channel_id: result.io_channel_id,
-        message_channel_id: result.message_channel_id,
-        share_id: result.share_id,
-        compression_type: result.compression_type,
-        enable_server_pointer: result.enable_server_pointer,
-        pointer_software_rendering: result.pointer_software_rendering,
-    }
-    .build();
-    let image = new_image(size.width, size.height)?;
-    let mut session = Session {
-        stage, image, factory: result.activation_factory, completed, pipeline, frames, pending_reset: false, pending_flip: None,
-        camera, polling: false,
-    };
+    let mut session = Session::new(result, framed, completed, pipeline, frames, camera)?;
     let mut decoding = Duration::ZERO;
     loop {
         session.serve_camera(framed)?;
@@ -103,26 +82,7 @@ pub fn run(
             Err(e) if is_disconnect(e.kind()) => return Ok(()),
             Err(e) => return Err(io_error("read", &e)),
         };
-        let received = Instant::now();
-        let outputs = session
-            .stage
-            .process(&mut session.image, action, &payload, framed.last_read_at())
-            .map_err(|e| other("process", &e))?;
-        let decoded = Instant::now();
-        // A frame may span several PDUs: their decoding adds up until it is presented.
-        decoding += decoded - received;
-        if let Some(frame_id) = session.present()? {
-            if timing {
-                // To stderr only: the system log costs a process per line.
-                eprintln!("{}", timing_line(frame_id, decoding, decoded.elapsed()));
-            }
-            decoding = Duration::ZERO;
-        }
-        if session.pipeline.h264_broken() {
-            log("olass-client: session: H.264 pictures keep failing to decode");
-            return Err(SessionError::Decoder);
-        }
-        if session.reply(framed, outputs)? {
+        if session.handle(framed, action, &payload, timing, &mut decoding)? {
             return Ok(());
         }
         // Here, not before the next frame: a failed flip must end the session even when an idle
@@ -195,7 +155,69 @@ fn screen_gone() -> SessionError {
     SessionError::Other
 }
 
-impl Session<'_> {
+impl<'a> Session<'a> {
+    /// The active stage on `result`, with the socket set up for it.
+    fn new(
+        result: ConnectionResult,
+        framed: &mut Framed,
+        completed: &'a egfx::Completed,
+        pipeline: &'a egfx::Pipeline,
+        frames: &'a SyncSender<Frame>,
+        camera: Option<&'a Link>,
+    ) -> Result<Session<'a>, SessionError> {
+        // No read timeout while active (but see `serve_camera`): an idle desktop sends nothing. A
+        // vanished host is caught by the keepalive and TCP_USER_TIMEOUT set in connect::tcp (about
+        // 11 s), as a TimedOut error: only WouldBlock is the camera's timeout.
+        let sock = &framed.get_inner_mut().0.sock;
+        sock.set_read_timeout(None).and_then(|()| sock.set_write_timeout(None)).map_err(|e| io_error("socket", &e))?;
+        let size = result.desktop_size;
+        let stage = ActiveStageBuilder {
+            static_channels: result.static_channels,
+            user_channel_id: result.user_channel_id,
+            io_channel_id: result.io_channel_id,
+            message_channel_id: result.message_channel_id,
+            share_id: result.share_id,
+            compression_type: result.compression_type,
+            enable_server_pointer: result.enable_server_pointer,
+            pointer_software_rendering: result.pointer_software_rendering,
+        }
+        .build();
+        let image = new_image(size.width, size.height)?;
+        Ok(Session {
+            stage, image, factory: result.activation_factory, completed, pipeline, frames, pending_reset: false, pending_flip: None,
+            camera, polling: false,
+        })
+    }
+
+    /// Decodes one PDU, presents what it completed (and times it for `run --timing`) and
+    /// writes the replies, once the frame is drawn. Returns true when the server ended the session.
+    fn handle(
+        &mut self,
+        framed: &mut Framed,
+        action: ironrdp::pdu::Action,
+        payload: &[u8],
+        timing: bool,
+        decoding: &mut Duration,
+    ) -> Result<bool, SessionError> {
+        let received = Instant::now();
+        let outputs = self.stage.process(&mut self.image, action, payload, framed.last_read_at()).map_err(|e| other("process", &e))?;
+        let decoded = Instant::now();
+        // A frame may span several PDUs: their decoding adds up until it is presented.
+        *decoding += decoded - received;
+        if let Some(frame_id) = self.present()? {
+            if timing {
+                // To stderr only: the system log costs a process per line.
+                eprintln!("{}", timing_line(frame_id, *decoding, decoded.elapsed()));
+            }
+            *decoding = Duration::ZERO;
+        }
+        if self.pipeline.h264_broken() {
+            log("olass-client: session: H.264 pictures keep failing to decode");
+            return Err(SessionError::Decoder);
+        }
+        self.reply(framed, outputs)
+    }
+
     /// Send the damaged rectangles (EGFX output from the pipeline, anything else from the
     /// stage); when a frame ended (or anything was painted), queue its flip in `pending_flip`
     /// and return its id: the server is acknowledged while the frame waits for vblank.
