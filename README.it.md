@@ -16,6 +16,36 @@ Funziona con `gnome-remote-desktop` (RDP, modalità `extend`) sull'host e FreeRD
 Solo visione: tastiera e touchpad del portatile vecchio sono ignorati. Niente audio. Niente SSH (tranne
 all'avvio Debug, vedi sotto).
 
+## Versione 2.0, in sviluppo
+
+Questo branch (`feature/v2-rust-client`) è il lavoro verso la 2.0.0. **Non è rilasciata**: l'ultima
+release è quella in [Releases](https://github.com/Gotrek77/OLaSS-OS/releases), ed è descritta in `main`.
+
+La novità è il programma che mostra l'immagine sul portatile vecchio. Ora la chiavetta contiene tre modi
+di farlo, da scegliere quando la si scrive (`--client`, vedi il [passo 3](#3-scrivere-la-chiavetta)):
+
+| `--client` | Programma sul portatile | Lato computer | Stato |
+|---|---|---|---|
+| `freerdp` (predefinito) | FreeRDP | GNOME Remote Desktop | come nelle versioni rilasciate |
+| `olass` | `olass-client`, nostro, in Rust | GNOME Remote Desktop | funziona; provato su un portatile e in VM |
+| `opendisplay` | sempre `olass-client` | `od-sender`, la nostra copia modificata di [OpenDisplay](https://github.com/peetzweg/opendisplay) | funziona su GNOME con un portatile vero. **Il lato computer non è ancora pubblicato**, quindi oggi può usarlo solo l'autore |
+
+Con `opendisplay` il portatile si abbina con un codice di sei cifre, tutto viaggia cifrato, un computer
+può usare più portatili, e può usarne la webcam e spegnerli. È la strada su cui verrà costruita la
+2.0.0; i computer Windows e macOS sono previsti e non ancora iniziati.
+
+## Documentazione
+
+- [Usarlo con OpenDisplay](docs/opendisplay.it.md): abbinamento, finestra sul computer, webcam, problemi
+- [Architettura](docs/architecture.it.md): le parti della chiavetta e come lavorano insieme
+- [Protocollo](docs/protocol.it.md): abbinamento, cifratura e canale della webcam, byte per byte
+- [Sviluppo](docs/development.it.md): costruire, provare, misurare, e come si tengono questi documenti
+- [Checklist hardware](docs/hardware-checklist.it.md): cosa è stato provato su portatili veri
+- Relazioni tecniche: [prestazioni](docs/reports/performance.it.md), [perché OpenDisplay](docs/reports/opendisplay.it.md),
+  [webcam](docs/reports/webcam.it.md), [sicurezza](docs/reports/security.it.md)
+
+Il resto di questa pagina riguarda GNOME Remote Desktop (`freerdp` e `olass`), salvo dove è scritto altro.
+
 ## Requisiti dell'host
 
 - GNOME 51 o successivo su Wayland, con `gnome-remote-desktop` 51 (`grdctl`), NetworkManager (`nmcli`),
@@ -35,6 +65,8 @@ all'avvio Debug, vedi sotto).
   su Arch (CachyOS).
 
 ## 1. Configurare l'host (una volta)
+
+Non serve per una chiavetta scritta con `--client opendisplay`.
 
 ```sh
 sh host/host-setup.sh --lan 192.168.1.0/24@wlan0 [--lan CIDR@IFACE ...]
@@ -61,7 +93,7 @@ Se cambi il nome host: rilancia `host-setup.sh`, poi riscrivi la chiavetta (la c
 ## 2. Costruire l'immagine
 
 ```sh
-./build-freerdp.sh   # una volta: FreeRDP personalizzato (FFmpeg/VAAPI, webcam) → build/repo/
+./build-freerdp.sh   # una volta, e dopo una modifica in client/: FreeRDP personalizzato e olass-client → build/repo/
 ./build-stick.sh     # → build/olass-os.img e build/SOURCES.txt
 ```
 
@@ -72,15 +104,22 @@ Entrambi avviano una VM Alpine usa-e-getta in QEMU/KVM; non scrivono mai su un d
 ```sh
 sudo ./write-stick.sh            # l'unica chiavetta USB collegata
 sudo ./write-stick.sh /dev/sdX   # se ce n'è più di una
+sudo ./write-stick.sh --client olass   # sceglie il client: freerdp, olass o opendisplay
 ```
 
 (Lanciato senza `sudo` si rilancia da solo con `sudo`.)
 
+- `--client` viene salvato come `SD_CLIENT` nel `sd.conf` della chiavetta. Senza l'opzione vale la riga in
+  `~/.config/olass/sd.conf` dell'host, e senza quella `freerdp`. Il riepilogo mostra il client prima della
+  conferma.
+- `--client opendisplay` non ha bisogno della configurazione dell'host, e lascia fuori dalla chiavetta nome
+  e password dell'host. Per tenere FreeRDP come ripiego su una chiavetta così, scrivi
+  `SD_CLIENT=opendisplay` nel `sd.conf` dell'host invece di usare l'opzione.
 - Accetta solo dischi USB interi fino a 300 GB, non montati dal sistema, senza volumi cifrati, LVM o
   RAID.
 - Mostra modello, dimensione, numero di serie e partizioni, poi chiede di scrivere la parola di
   conferma (`SCRIVI` in italiano, `WRITE` in inglese). **Tutto il contenuto della chiavetta viene
-  cancellato.**
+  cancellato**, tranne gli abbinamenti dei portatili (`opendisplay`), che vengono letti prima e rimessi.
 - Chiede la lingua della chiavetta (vedi [Lingue](#lingue)); Invio tiene la lingua del desktop.
 - Poi chiede nome e password del wifi; nome vuoto = solo cavo. Nome fino a 32 byte; password WPA da
   8 a 63 caratteri ASCII stampabili, senza virgolette `"`. Le reti aperte (senza password) non sono
@@ -92,13 +131,17 @@ Da rifare dopo ogni `host-setup.sh --rotate`, dopo un cambio di wifi o di nome h
 
 ## 4. Usarla
 
-Avvia il portatile vecchio dalla chiavetta. Menu di boot (3 s):
+Avvia il portatile vecchio dalla chiavetta. Menu di boot (3 s; con un'immagine sui BIOS, semplice su UEFI):
 
 | Voce | Quando |
 |---|---|
 | **OLaSS-OS** (predefinita) | uso normale |
 | **Safe graphics** (`sd.safe`) | grafica rotta o accelerazione GPU che non va: stesso driver video, rendering software (`pixman`) invece di OpenGL |
 | **Debug** (`sd.debug`) | console root su tty1 (e sulla porta seriale) per capire cosa non va (log in `/var/log/messages`) |
+
+"Safe graphics" e "Debug" usano sempre FreeRDP. Una chiavetta con il solo OpenDisplay non ha la
+configurazione di FreeRDP: lì queste due voci mostrano "Nessuno schermo utilizzabile per OLaSS in questo
+avvio" e nessuna immagine dal computer. Debug dà comunque la sua console e l'SSH.
 
 Accesso SSH all'avvio Debug (solo lì, solo con chiave, mai con password): se esiste
 `~/.config/olass/debug_ed25519.pub` (oppure il file indicato da `SD_DEBUG_KEY`), `write-stick.sh` lo copia
@@ -134,6 +177,8 @@ Mostrati nella lingua della chiavetta; qui il testo italiano.
 | Certificato host cambiato — riscrivi la chiavetta | l'host non ha il certificato atteso (rotazione, un host diverso, o qualcuno sulla LAN che lo impersona) | riscrivi la chiavetta. Riprova ogni 60 s, senza mai mandare la password a un host con un altro certificato |
 | Configurazione della chiavetta non valida — riscrivila | `sd.conf` mancante o malformato | rilancia `host-setup.sh` se serve, poi riscrivi la chiavetta |
 
+I messaggi di una chiavetta per OpenDisplay sono nella [sua pagina](docs/opendisplay.it.md#messaggi-sul-portatile).
+
 ## Lingue
 
 Ogni messaggio per l'utente (script dell'host, `write-stick.sh`, schermo della chiavetta) viene da un
@@ -155,12 +200,15 @@ chiavetta. `sh tests/run.sh` controlla che ogni catalogo abbia le stesse chiavi 
 sh tests/run.sh               # unitari, nessuna dipendenza
 sh test-vm.sh [--keep]        # integrazione: immagine in QEMU contro il grd reale dell'host
 sh test-vm.sh --bad-cert      # impronta del certificato sbagliata: la chiavetta non deve mai collegarsi
+sh test-vm.sh --client olass  # le stesse verifiche con olass-client
+sh test-vm.sh --measure=60    # poi misura CPU e memoria del client per 60 s
 ```
 
 `test-vm.sh` richiede `host-setup.sh` già fatto e una sessione GNOME attiva; ferma e riavvia
 `gnome-remote-desktop`. Non bloccare lo schermo durante le verifiche. Con `--keep` la VM resta
 collegata fino a Invio, per le verifiche manuali. `--bad-cert` non ferma grd e non deve far comparire
-nessun monitor.
+nessun monitor. Per OpenDisplay non c'è ancora un `test-vm.sh`. I test del codice Rust sono in
+[Sviluppo](docs/development.it.md#test).
 
 ## Da verificare su hardware reale
 
@@ -201,10 +249,29 @@ Checklist completa in [docs/hardware-checklist.it.md](docs/hardware-checklist.it
   nelle impostazioni schermo di GNOME (non verificato).
   Chiavetta persa vuol dire `host-setup.sh --rotate`, subito.
 
+Con `--client opendisplay` i rischi sono altri:
+
+- La chiavetta non contiene nome né password del computer, ma contiene la **chiave privata di ogni
+  portatile** che ha avviato (`olass/*.json`, leggibile come il resto) e la password del wifi. Chi la trova
+  può fingersi quel portatile e ricevere ciò che metti su quello schermo. Non può scrivere né cliccare sul
+  tuo computer. Chiavetta persa → "Dimentica questo portatile" nella finestra sul computer, e cambia la
+  password del wifi.
+- Chiunque sia sulla rete può chiedere a un portatile libero di abbinarsi: compare un codice con un nome
+  scelto da chi lo chiede. Senza leggere lo schermo del portatile deve indovinare, e le attese dopo i
+  codici sbagliati lo limitano a circa 130 tentativi al giorno su un milione. Scrivi un codice solo se
+  l'abbinamento l'hai avviato tu.
+- Il computer che sta usando un portatile come schermo può accenderne la webcam, spegnerlo e riavviarlo.
+- La cifratura segue una proposta fatta a OpenDisplay che il progetto non ha ancora accettato
+  ([pull request 464](https://github.com/peetzweg/opendisplay/pull/464)). Può cambiare, e allora portatili
+  e computer andrebbero aggiornati insieme.
+
 Restano a protezione il certificato fissato, la password casuale di 32 caratteri, il firewall e la
 modalità view-only (niente tastiera né mouse).
 
 ## Limiti noti
+
+Questi riguardano GNOME Remote Desktop; i limiti di OpenDisplay sono nella
+[sua pagina](docs/opendisplay.it.md#limiti).
 
 - **Le finestre tornano sullo schermo principale** ogni volta che la sessione cade (host bloccato, cambio
   di rete): ogni riconnessione crea un monitor virtuale nuovo, che GNOME non riconosce come quello di
@@ -221,15 +288,25 @@ modalità view-only (niente tastiera né mouse).
   dell'host condivisa da NetworkManager ("shared", `10.42.0.0/24`) richiede di scegliere quella rete in
   `host-setup.sh`, altrimenti la chiavetta mostra "Host bloccato o disconnesso" per sempre.
 - Sul portatile di prova (4 GB) FreeRDP è arrivato a circa 1,7 GB di memoria dopo qualche minuto di video
-  a schermo intero. Un portatile con 2 GB potrebbe esaurirla: da misurare.
+  a schermo intero. Un portatile con 2 GB potrebbe esaurirla: da misurare. `olass-client` è rimasto a
+  108-125 MB sullo stesso portatile ([prestazioni](docs/reports/performance.it.md)).
+- **Con `olass` o FreeRDP il puntatore fa parte del video**, perché è GNOME a disegnarlo lì: si muove al
+  ritmo dei fotogrammi.
+- **Sui computer con una GPU Intel recente** (da Meteor Lake in poi) GNOME Remote Desktop 51.1 non riesce a
+  codificare in H.264 e ripiega su RemoteFX, molto più pesante per un portatile vecchio
+  ([issue 384](https://gitlab.gnome.org/GNOME/gnome-remote-desktop/-/work_items/384)).
 
 ## Struttura
 
 - `alpine/` — chiave di firma delle release di Alpine, per controllare l'ISO da cui partono le build
+- `bench/` — il misuratore di CPU e memoria usato da `test-vm.sh --measure`
+- `client/` — `olass-client`, in Rust; `client/secure/` è l'abbinamento e la cifratura, in comune con il
+  lato computer; `client/art/` il sorgente delle immagini
+- `docs/` — i documenti elencati sopra
 - `host/` — configurazione dell'host
 - `lang/` — cataloghi dei messaggi (un file per lingua) e il loro caricatore
-- `stick/` — contenuto della chiavetta (apkovl, `sd-client`, rete, voci di boot)
-- `tests/` — test unitari in shell
+- `stick/` — contenuto della chiavetta (apkovl, `sd-client`, `sd-identity`, `sd-power`, rete, voci di boot)
+- `tests/` — test unitari in shell, e il controllo che i documenti corrispondano nelle due lingue
 
 Il prefisso `sd` (`sd-client`, `sd.conf`, `SD_*`) sta per "second display", il primo nome del progetto.
 
@@ -237,8 +314,8 @@ Il prefisso `sd` (`sd-client`, `sd.conf`, `SD_*`) sta per "second display", il p
 
 La versione sta in `VERSION` ([semver](https://semver.org): PATCH per le correzioni, MINOR per le
 funzioni nuove, MAJOR per i cambi che richiedono di riconfigurare l'host o riscrivere la chiavetta).
-Ogni release è un tag git `v<VERSION>`. La chiavetta mostra la sua versione nella schermata di stato,
-accanto al nome.
+Ogni release è un tag git `v<VERSION>`. Con FreeRDP la chiavetta mostra la sua versione nella schermata di
+stato, accanto al nome; `olass-client` non la mostra ancora.
 
 Passi di una release: aggiorna `VERSION` e fai commit, esegui `./build-freerdp.sh` e
 `./build-stick.sh`, crea il tag `v<VERSION>` e allega alla release GitHub `build/olass-os.img`,
@@ -252,7 +329,7 @@ della stessa build.
 
 ### Brevetti H.264
 
-La chiavetta decodifica il video H.264 con software libero, così come lo compila Alpine Linux: per `olass-client`, il decoder della GPU tramite VA-API quando c'è e OpenH264 (BSD-2-Clause) altrimenti; per FreeRDP, OpenH264 e FFmpeg. La licenza di brevetto di Cisco per OpenH264 copre solo i binari distribuiti da Cisco, non queste build. In alcuni paesi H.264 è coperto da brevetti: se dai chiavette ad altre persone, controlla se dove vivi serve una licenza. Senza un decoder `olass-client` funziona lo stesso, con il codec RemoteFX.
+La chiavetta decodifica il video H.264 con software libero, così come lo compila Alpine Linux: per `olass-client`, il decoder della GPU tramite VA-API quando c'è e OpenH264 (BSD-2-Clause) altrimenti; per FreeRDP, OpenH264 e FFmpeg. La licenza di brevetto di Cisco per OpenH264 copre solo i binari distribuiti da Cisco, non queste build. In alcuni paesi H.264 è coperto da brevetti: se dai chiavette ad altre persone, controlla se dove vivi serve una licenza. Senza un decoder `olass-client` funziona lo stesso con GNOME Remote Desktop, con il codec RemoteFX; con OpenDisplay non mostra nulla, perché lì H.264 è l'unico codec. Anche la webcam del portatile è codificata in H.264, con OpenH264.
 
 ### Dare una chiavetta a qualcun altro
 

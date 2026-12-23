@@ -26,6 +26,17 @@ Voci aggiunte (non coperte dalla VM):
 - [ ] chiudere il coperchio non sospende il portatile
 - [ ] la schermata di stato mostra il nome con la versione (`OLaSS-OS` seguito dal contenuto di `VERSION`)
 
+Con OpenDisplay (`--client opendisplay`, versione 2.0 in sviluppo):
+
+- [ ] abbinamento con il codice, poi riconnessione senza codice dopo un riavvio
+- [ ] abbinamenti conservati quando si riscrive la chiavetta
+- [ ] video a schermo intero con il mouse in movimento: fluidità e CPU del portatile
+- [ ] webcam in Fotocamera di GNOME e in una videochiamata nel browser; la luce si spegne chiudendo il programma
+- [ ] spegnimento e riavvio dalla finestra sul computer
+- [ ] immagine del menu di boot su un BIOS, e della schermata di attesa
+- [ ] due portatili veri insieme, per un'ora
+- [ ] un'ora senza interruzioni
+
 Da annotare insieme (punti noti):
 
 - audio solo sull'host, nessuna eco;
@@ -71,3 +82,9 @@ Da annotare insieme (punti noti):
 | popup "puoi togliere la chiavetta" sopra lo schermo esteso | HP Pavilion dv6700 | 2026-12-18 | OK | 0.1.2, avvio normale; la schermata di stato mostra "OLaSS-OS 0.1.2". Con la 0.1.1 il popup veniva coperto dalla finestra di FreeRDP quando la copia in RAM finiva prima |
 | password di root bloccata, accesso Debug invariato | HP Pavilion dv6700 | 2026-12-18 | OK | 0.1.3: l'avvio normale si collega come prima ("OLaSS-OS 0.1.3"); Debug: campo di root `*`, `login -f root` su tty1, SSH con chiave funzionante. tty2-6 chiedono una password che nessuno ha |
 | password RDP su nessuna riga di comando | HP Pavilion dv6700 | 2026-12-18 | OK | 0.1.4: FreeRDP riceve gli argomenti da stdin (`/args-from:stdin`, `/cert:deny`); si collega all'host come prima |
+| webcam visibile sull'host, `--client olass` | HP Pavilion dv6700 | 2026-12-23 | OK | Snapshot di GNOME, 640x480 a 24 fps, si ferma chiudendo il programma |
+| video a schermo intero, `--client olass` | HP Pavilion dv6700 | 2026-12-23 | OK | fluido, anche il puntatore, con un GNOME Remote Desktop modificato in locale che non viene distribuito |
+| abbinamento con il codice, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | OK | wifi, dalla finestra sul computer |
+| abbinamenti conservati riscrivendo la chiavetta | HP Pavilion dv6700 | 2026-12-23 | OK | ricollegato senza codice |
+| video a schermo intero con il mouse in movimento, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | OK | wifi, YouTube: 25-50 fps mandati, puntatore fluido. CPU del portatile non misurata |
+| webcam, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | KO | un'immagine, poi nulla. Causa trovata e corretta sul lato computer; da riprovare |

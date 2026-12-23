@@ -26,6 +26,17 @@ Added items (not covered by the VM):
 - [ ] closing the lid does not suspend the laptop
 - [ ] the status screen shows the name with the version (`OLaSS-OS` followed by the content of `VERSION`)
 
+With OpenDisplay (`--client opendisplay`, version 2.0 in development):
+
+- [ ] pairing with the code, then reconnection without it after a restart
+- [ ] pairings kept when the stick is written again
+- [ ] full-screen video with the mouse moving: smoothness and CPU of the laptop
+- [ ] webcam in GNOME's Camera and in a video call in the browser; its light goes off when the program is closed
+- [ ] turn off and restart from the window on the computer
+- [ ] picture of the boot menu on a BIOS, and of the waiting screen
+- [ ] two real laptops together, one hour
+- [ ] one hour without interruptions
+
 To be noted along the way (known points):
 
 - audio on the host only, no echo;
@@ -71,3 +82,9 @@ To be noted along the way (known points):
 | "you can remove the stick" popup on top of the extended screen | HP Pavilion dv6700 | 2026-12-18 | OK | 0.1.2, normal boot; status screen shows "OLaSS-OS 0.1.2". With 0.1.1 the popup was covered by FreeRDP's window when the copy to RAM finished first |
 | root password locked, Debug access unchanged | HP Pavilion dv6700 | 2026-12-18 | OK | 0.1.3: normal boot connects as before ("OLaSS-OS 0.1.3"); Debug: root field `*`, `login -f root` on tty1, SSH with the key works. tty2-6 ask for a password nobody has |
 | RDP password not on any command line | HP Pavilion dv6700 | 2026-12-18 | OK | 0.1.4: FreeRDP gets its arguments on stdin (`/args-from:stdin`, `/cert:deny`); connects to the host as before |
+| webcam visible on the host, `--client olass` | HP Pavilion dv6700 | 2026-12-23 | OK | GNOME Snapshot, 640x480 at 24 fps, stops when the program is closed |
+| full-screen video, `--client olass` | HP Pavilion dv6700 | 2026-12-23 | OK | smooth, pointer too, with a locally modified GNOME Remote Desktop that is not distributed |
+| pairing with the code, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | OK | wifi, from the window on the computer |
+| pairings kept when the stick is written again | HP Pavilion dv6700 | 2026-12-23 | OK | reconnected without a code |
+| full-screen video with the mouse moving, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | OK | wifi, YouTube: 25-50 fps sent, pointer smooth. CPU of the laptop not measured |
+| webcam, `--client opendisplay` | HP Pavilion dv6700 | 2026-12-23 | KO | one picture, then nothing. Cause found and fixed on the computer side; to be tried again |
