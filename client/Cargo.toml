@@ -31,6 +31,9 @@ cros-codecs = { git = "https://github.com/chromeos/cros-codecs", rev = "a050c6cd
 cros-libva = { git = "https://github.com/chromeos/cros-libva", rev = "e5d3c84716e8822af628f07f8508027b30bbea41" }
 x509-cert = { version = "0.3", default-features = false, features = ["std"] }
 sha2 = "0.10"
+# V4L2 for the webcam: only its bindings of <linux/videodev2.h> (generated with bindgen at build
+# time) and its ioctl and mmap wrappers. Pinned: release 0.14.0 is from 2023 and unmaintained.
+v4l = { version = "=0.14.0", default-features = false, features = ["v4l2"] }
 
 [dev-dependencies]
 rcgen = "0.13"

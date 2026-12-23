@@ -14,6 +14,8 @@ pub const EXIT_ERROR: i32 = 1;
 pub const EXIT_NO_KMS: i32 = 3;
 
 mod app;
+#[allow(dead_code)] // shortcut: wired into the session by Task 7 of M3, which removes this line
+mod cam;
 mod config;
 mod i18n;
 mod logic;
