@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # The kiosk session, started by greetd as the display user.
 #
-# With SD_CLIENT=olass in sd.conf, olass-client draws everything on its own
+# With SD_CLIENT=olass or opendisplay in sd.conf, olass-client draws everything on its own
 # (DRM/KMS, no compositor); otherwise, or if it finds no usable screen:
 #
 # cage is a Wayland compositor that shows one application full screen,
@@ -34,8 +34,9 @@ vt=; grep -qw sd.debug "$CMDLINE" && vt=-s
 olass_boot=1
 grep -qw sd.safe "$CMDLINE" && olass_boot=0
 grep -qw sd.debug "$CMDLINE" && ! grep -qw sd.olass "$CMDLINE" && olass_boot=0
-if [ -x "$OLASS" ] && [ "$olass_boot" = 1 ] &&
-    [ "$(sed -n 's/^SD_CLIENT=//p' "$CONF" 2>/dev/null | tail -n 1)" = olass ]; then
+# The same program for both: it reads SD_CLIENT too.
+case $(sed -n 's/^SD_CLIENT=//p' "$CONF" 2>/dev/null | tail -n 1) in olass|opendisplay) ;; *) olass_boot=0 ;; esac
+if [ -x "$OLASS" ] && [ "$olass_boot" = 1 ]; then
     quick=0
     while :; do
         started=$(date +%s)

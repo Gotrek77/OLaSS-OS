@@ -7,9 +7,13 @@
 #
 # Usage: ./write-stick.sh            when exactly one USB disk is attached
 #        ./write-stick.sh /dev/sdX   when there are more
-#        --client freerdp|olass      the program that shows the host's screen, stored in sd.conf
+#        --client freerdp|olass|opendisplay
+#                                    the program that shows the host's screen, stored in sd.conf
 #                                    as SD_CLIENT (without it: as in the host configuration,
-#                                    else freerdp)
+#                                    else freerdp). opendisplay needs no host configuration, and
+#                                    leaves the host's name and password out of the stick: the
+#                                    laptop is paired with a code. To keep FreeRDP as a fallback,
+#                                    put SD_CLIENT=opendisplay in the host configuration instead.
 #
 # This is the only script in the project that writes a real disk, as root,
 # so most of it is guards. The rule is: refuse anything that is not clearly
@@ -73,9 +77,9 @@ ws_parse_args() {
     WS_CLIENT="" WS_DISK=""
     while [ $# -gt 0 ]; do
         case $1 in
-            --client=freerdp|--client=olass) WS_CLIENT=${1#--client=} ;;
+            --client=freerdp|--client=olass|--client=opendisplay) WS_CLIENT=${1#--client=} ;;
             --client)
-                case ${2:-} in freerdp|olass) WS_CLIENT=$2; shift ;; *) return 1 ;; esac ;;
+                case ${2:-} in freerdp|olass|opendisplay) WS_CLIENT=$2; shift ;; *) return 1 ;; esac ;;
             -*) return 1 ;;
             *) [ -z "$WS_DISK" ] || return 1; WS_DISK=$1 ;;
         esac
@@ -126,13 +130,15 @@ ws_make_conf() {
     fi
     [ -r "$1" ] || return 1
     case ${5:-} in ''|[a-z][a-z]) ;; *) return 1 ;; esac
-    case ${6:-} in ''|freerdp|olass) ;; *) return 1 ;; esac
+    case ${6:-} in ''|freerdp|olass|opendisplay) ;; *) return 1 ;; esac
     # The stick reads every key as "last line wins", so stale wifi or
     # language lines in SRC are dropped rather than left to fight with the
     # new ones; the client's only when another one is given. awk also makes sure the last line ends with a newline, which
     # the lines we append rely on.
     (umask 077; awk '!/^(WIFI_SSID|WIFI_PSK|SD_LANG)=/' "$1" > "$4" || exit 1
      if [ -n "${5:-}" ]; then printf 'SD_LANG=%s\n' "$5" >> "$4"; fi
+     # Nothing on the stick about a host that this client does not need.
+     [ "${6:-}" != opendisplay ] || sed -i '/^SD_\(HOST\|HOST_ADDR\|USER\|PASS\|CERT_SHA256\)=/d' "$4" || exit 1
      if [ -n "${6:-}" ]; then
          sed -i '/^SD_CLIENT=/d' "$4" && printf 'SD_CLIENT=%s\n' "$6" >> "$4" || exit 1
      fi
@@ -193,10 +199,11 @@ SRC=${SD_CONF_SRC:-/home/${SUDO_USER:-$USER}/.config/olass/sd.conf}
 [ -f "$IMG" ] || die ws_no_image "$IMG"
 [ "$(stat -c %s "$IMG")" = "$IMG_BYTES" ] || die ws_image_size
 mdir -i "$IMG@@$FAT_OFFSET" :: >/dev/null 2>&1 || die ws_image_foreign
-[ -s "$SRC" ] || die ws_no_conf "$SRC"
+[ -s "$SRC" ] || [ "$WS_CLIENT" != opendisplay ] || SRC=/dev/null
+[ -s "$SRC" ] || [ "$SRC" = /dev/null ] || die ws_no_conf "$SRC"
 # Validate with the very function the stick uses: if it would refuse the
 # configuration at boot, better to know now.
-conf_client=$(. "$DIR/stick/files/sd-client-lib.sh"; sd_conf_load "$SRC" && echo "$SD_CLIENT") || die ws_conf_invalid "$SRC"
+[ "$SRC" = /dev/null ] || conf_client=$(. "$DIR/stick/files/sd-client-lib.sh"; sd_conf_load "$SRC" && echo "$SD_CLIENT") || die ws_conf_invalid "$SRC"
 # Optional: the public key that may log in as root over SSH, only when the
 # stick boots its Debug entry.
 KEY=${SD_DEBUG_KEY:-/home/${SUDO_USER:-$USER}/.config/olass/debug_ed25519.pub}

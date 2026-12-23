@@ -48,6 +48,9 @@ more_rounds() { [ -z "$MAX_ROUNDS" ] && return 0; round=$((round + 1)); [ "$roun
 idle_forever() { while more_rounds; do "$SLEEP" "$IDLE_SLEEP"; done; exit 0; }
 
 sd_conf_load "$CONF" 2>/dev/null || { status badconf; idle_forever; }
+# A stick for OpenDisplay only: olass-client found no screen, or this boot
+# entry does not run it, and there is no host for FreeRDP.
+[ -n "$SD_HOST" ] || { status noscreen; idle_forever; }
 
 backoff=0
 while more_rounds; do

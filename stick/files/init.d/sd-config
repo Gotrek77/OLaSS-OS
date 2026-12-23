@@ -22,5 +22,10 @@ start() {
     # Readable by the display user (FreeRDP needs the password), by nobody
     # else.
     install -m 0640 -o root -g display "$src" /etc/olass/sd.conf
-    eend $?
+    rc=$?
+    # The laptop's own key, needed only by that client. Its failure is not
+    # fatal either: the client says what it can on the screen.
+    [ "$(sed -n 's/^SD_CLIENT=//p' "$src" | tail -n 1)" != opendisplay ] ||
+        /usr/bin/sd-identity load "${src%/*}" || ewarn "no identity for this laptop"
+    eend $rc
 }

@@ -20,7 +20,7 @@ for l in en it; do sd_lang_list | grep -qx "$l" && _t_ok || _t_ko "$l installed"
 # `msg KEY`, `msg_n KEY`, `die KEY` and `unusable KEY` calls, plus sd_message's client_<state> keys.
 used=$(cd "$ROOT" && grep -hoE '\b(msg|msg_n|die|unusable) [a-z][a-z0-9_]+' write-stick.sh host/*.sh stick/files/* \
            2>/dev/null | awk '{print $2}' | sort -u)
-for k in $used $(for s in nonet searching connecting disconnected unreachable auth cert badconf; do echo "client_$s"; done); do
+for k in $used $(for s in nonet searching connecting disconnected unreachable auth cert badconf noscreen od_unpaired od_waiting od_code; do echo "client_$s"; done); do
     grep -q "^$k=" "$ROOT/lang/en.lang" && _t_ok || _t_ko "key used in code but missing from en.lang: $k"
 done
 [ -n "$used" ] && _t_ok || _t_ko "found msg calls in the code"

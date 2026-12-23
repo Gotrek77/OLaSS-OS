@@ -65,4 +65,8 @@ assert_contains "$(cat "$d/stdin")" "/v:192.0.2.10" "network back: connects"
 
 echo 'SD_HOST=bad host' > "$d/sd.conf"; run 1
 assert_contains "$(cat "$d/status")" "Invalid stick configuration" "bad config shown, no crash"
+# A stick for OpenDisplay only, on a boot where olass-client does not run.
+printf 'SD_CLIENT=opendisplay\n' > "$d/sd.conf"; rm "$d/nonet"; : > "$d/args"; run 1
+assert_eq 0 "$(wc -l < "$d/args" | tr -d ' ')" "no host: FreeRDP not started"
+assert_contains "$(cat "$d/status")" "No usable screen" "no host: said on the screen"
 test_done

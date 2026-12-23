@@ -18,7 +18,9 @@ _sd_bad() { msg conf_invalid "$1" >&2; return 1; }
 # metacharacters can get through. SD_HOST_ADDR is optional and skips mDNS
 # (test-vm.sh uses it). The fingerprint is accepted in the colon-separated
 # upper case form openssl prints, and normalised. SD_CLIENT (freerdp, the
-# default, or olass) is the client sd-session starts.
+# default, olass or opendisplay) is the client sd-session starts. With
+# opendisplay the host's keys may all be missing: SD_HOST is then empty, and
+# there is no FreeRDP to fall back to.
 sd_conf_load() {
     [ -r "$1" ] || { msg conf_missing "$1" >&2; return 1; }
     SD_HOST=$(sd_conf_get "$1" SD_HOST)
@@ -26,6 +28,9 @@ sd_conf_load() {
     SD_USER=$(sd_conf_get "$1" SD_USER)
     SD_PASS=$(sd_conf_get "$1" SD_PASS)
     SD_CERT_SHA256=$(sd_conf_get "$1" SD_CERT_SHA256 | tr -d : | tr A-F a-f)
+    SD_CLIENT=$(sd_conf_get "$1" SD_CLIENT)
+    case ${SD_CLIENT:=freerdp} in freerdp|olass|opendisplay) ;; *) _sd_bad SD_CLIENT; return 1 ;; esac
+    [ "$SD_CLIENT$SD_HOST$SD_USER$SD_PASS$SD_CERT_SHA256" != opendisplay ] || return 0
     case $SD_HOST in ''|*[!a-z0-9-]*) _sd_bad SD_HOST; return 1 ;; esac
     case $SD_HOST_ADDR in *[!0-9.]*) _sd_bad SD_HOST_ADDR; return 1 ;; esac
     case $SD_USER in ''|*[!a-z0-9_-]*) _sd_bad SD_USER; return 1 ;; esac
@@ -33,8 +38,6 @@ sd_conf_load() {
     [ "${#SD_PASS}" -ge 16 ] || { _sd_bad SD_PASS; return 1; }
     case $SD_CERT_SHA256 in *[!0-9a-f]*) _sd_bad SD_CERT_SHA256; return 1 ;; esac
     [ "${#SD_CERT_SHA256}" -eq 64 ] || { _sd_bad SD_CERT_SHA256; return 1; }
-    SD_CLIENT=$(sd_conf_get "$1" SD_CLIENT)
-    case ${SD_CLIENT:=freerdp} in freerdp|olass) ;; *) _sd_bad SD_CLIENT; return 1 ;; esac
 }
 
 # Exit codes of xfreerdp3 3.33.1. They were measured against
@@ -88,11 +91,11 @@ sd_retry_delay() {
 }
 
 # Print the status line for STATE (from sd_classify_exit, or nonet,
-# searching, connecting, badconf); $2 is the host name. An unknown state is
+# searching, connecting, badconf, noscreen); $2 is the host name. An unknown state is
 # printed as is: better a cryptic word on screen than a blank one.
 sd_message() {
     case $1 in
-        nonet|searching|connecting|disconnected|unreachable|auth|cert|badconf) msg "client_$1" "$2" ;;
+        nonet|searching|connecting|disconnected|unreachable|auth|cert|badconf|noscreen) msg "client_$1" "$2" ;;
         *) echo "$1" ;;
     esac
 }

@@ -20,10 +20,12 @@ mkdir -p "$t/etc/apk/keys" "$t/etc/greetd" "$t/etc/init.d" "$t/etc/conf.d" "$t/e
 cp "$KEY_PUB" "$t/etc/apk/keys/sd-repo.rsa.pub"
 install -m 644 "$F/greetd.toml" "$t/etc/greetd/config.toml"
 install -m 755 "$F/init.d/sd-net" "$F/init.d/sd-config" "$t/etc/init.d/"
-install -m 755 "$F/sd-client" "$F/sd-status" "$F/sd-session" "$F/sd-net" "$F/sd-toram" "$F/sd-notice" "$t/usr/bin/"
+install -m 755 "$F/sd-client" "$F/sd-status" "$F/sd-session" "$F/sd-net" "$F/sd-toram" "$F/sd-notice" \
+    "$F/sd-identity" "$t/usr/bin/"
 install -m 755 "$ROOT/bench/measure.sh" "$t/usr/bin/sd-measure"
 install -m 755 "$F/zcip.script" "$F/udhcpc-ll.script" "$t/usr/lib/olass/"
-install -m 644 "$F/sd-client-lib.sh" "$F/sd-net-lib.sh" "$F/sd-toram-lib.sh" "$t/usr/lib/olass/"
+install -m 644 "$F/sd-client-lib.sh" "$F/sd-net-lib.sh" "$F/sd-toram-lib.sh" "$F/sd-identity-lib.sh" \
+    "$t/usr/lib/olass/"
 install -m 644 "$ROOT/lang/i18n.sh" "$ROOT"/lang/*.lang "$t/usr/lib/olass/lang/"
 install -m 644 "$ROOT/VERSION" "$t/usr/lib/olass/VERSION"
 # Nothing on a kiosk needs the magic SysRq keys or kernel addresses: off.
@@ -62,6 +64,8 @@ kill -HUP 1
 # Move the modloop to RAM in the background, so that the stick can be
 # pulled out once the note appears on screen.
 setsid /usr/bin/sd-toram </dev/null >/dev/null 2>&1 &
+# Save new pairings on the stick (sd-identity load ran, so they can happen).
+[ ! -e /run/sd-identity/key ] || setsid /usr/bin/sd-identity watch </dev/null >/dev/null 2>&1 &
 exit 0
 EOS
 chmod 755 "$t/etc/local.d/sd-user.start"

@@ -30,6 +30,10 @@ run quiet SD_CLIENT=olass 3
 assert_eq "run --conf $d/sd.conf" "$(log olass.log)" "SD_CLIENT=olass starts olass-client with the config"
 assert_contains "$(log cage.log)" "sd-client" "olass exiting 3 (no DRM/KMS) falls back to cage"
 
+run quiet SD_CLIENT=opendisplay 3
+assert_eq "run --conf $d/sd.conf" "$(log olass.log)" "SD_CLIENT=opendisplay starts olass-client too"
+assert_contains "$(log cage.log)" "sd-client" "opendisplay exiting 3 falls back to cage"
+
 run quiet SD_CLIENT=olass 1 3
 assert_eq 2 "$(log olass.log | wc -l | tr -d ' ')" "olass-client restarted after it died"
 assert_eq 3 "$(log sleeps)" "restarted after 3 s"

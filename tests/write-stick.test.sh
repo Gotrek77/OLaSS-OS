@@ -165,6 +165,15 @@ assert_status 0 "client: stick parser accepts" -- sd_conf_load "$d/o11"
 printf 'SD_CLIENT=olass\n' | cat "$d/src" - > "$d/src6"
 ws_make_conf "$d/src6" "" "" "$d/o12" it
 assert_eq olass "$(sd_conf_get "$d/o12" SD_CLIENT)" "no client given: the source's one kept"
+# opendisplay: the host's name and password stay out of the stick, or there is no host at all.
+ws_make_conf "$d/src5" "Casa" "password123" "$d/o14" it opendisplay
+assert_eq "SD_LANG=it SD_CLIENT=opendisplay WIFI_SSID=Casa WIFI_PSK=password123" "$(paste -sd' ' "$d/o14")" "opendisplay: nothing about the host"
+ws_make_conf /dev/null "" "" "$d/o15" it opendisplay
+assert_eq "SD_LANG=it SD_CLIENT=opendisplay" "$(paste -sd' ' "$d/o15")" "opendisplay without a host configuration"
+assert_status 0 "opendisplay: stick parser accepts" -- sd_conf_load "$d/o15"
+printf 'SD_CLIENT=opendisplay\n' | cat "$d/src" - > "$d/src7"
+ws_make_conf "$d/src7" "" "" "$d/o16" it
+assert_eq h "$(sd_conf_get "$d/o16" SD_HOST)" "opendisplay in the host configuration: FreeRDP kept as a fallback"
 assert_status 1 "unknown client refused" -- ws_make_conf "$d/src" "" "" "$d/o13" it cage
 
 # --- ws_parse_args: [--client freerdp|olass] [DISK], in any order -------------------------
@@ -172,6 +181,7 @@ args() { ws_parse_args "$@" && echo "$WS_CLIENT|$WS_DISK"; }
 assert_eq "|" "$(args)" "no arguments"
 assert_eq "|/dev/sdb" "$(args /dev/sdb)" "disk only"
 assert_eq "olass|/dev/sdb" "$(args --client olass /dev/sdb)" "client before the disk"
+assert_eq "opendisplay|" "$(args --client opendisplay)" "opendisplay client"
 assert_eq "freerdp|/dev/sdb" "$(args /dev/sdb --client=freerdp)" "client after the disk, with ="
 assert_status 1 "client without a value refused" -- ws_parse_args --client
 assert_status 1 "a disk is not a client" -- ws_parse_args --client /dev/sdb

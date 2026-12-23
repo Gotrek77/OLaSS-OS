@@ -1,0 +1,101 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
+# This laptop's key and the computers it is paired with (SD_CLIENT=opendisplay).
+#
+# The same stick may start several laptops, and each must be a screen of its
+# own: the stick holds one file per laptop, olass/<machine key>.json.
+#
+#   sd-identity load MEDIA   at boot, before greetd: copy this laptop's file
+#                            from the stick (mounted on MEDIA) to RAM, or make
+#                            it and save it, and announce the laptop by mDNS
+#   sd-identity watch        in the background: when a pairing changes the
+#                            copy in RAM, save it on the stick, mounting it
+#                            again for a moment if sd-toram has let it go
+#
+# Runs as root, but the copy in RAM belongs to the display user, which talks
+# to the network: root reads it only through that user, so that a symlink
+# there cannot make root copy anything else on the stick.
+set -u
+. "${SD_IDENTITY_LIB:-/usr/lib/olass/sd-identity-lib.sh}"
+. "${SD_LANG_DIR:-/usr/lib/olass/lang}/i18n.sh"
+sd_lang_from_conf "${SD_CONF:-/etc/olass/sd.conf}"
+# Every outside path is behind an SD_* variable, so tests can use fakes.
+DIR=${SD_IDENTITY_DIR:-/var/lib/olass}       # Of the display user.
+STATE=${SD_IDENTITY_STATE:-/run/sd-identity} # Root's.
+SERVICES=${SD_SERVICES:-/etc/avahi/services/olass.service}
+NOTE=${SD_NOTE_FILE:-/run/sd-toram/note}
+OLASS=${SD_OLASS:-/usr/bin/olass-client}
+MOUNTS=${SD_MOUNTS:-/proc/mounts}
+AS_USER=${SD_AS_USER:-as_display}
+MAX_BYTES=65536
+POLL_S=${SD_POLL_S:-2}
+MAX_ROUNDS=${SD_MAX_ROUNDS:-}   # Tests only: stop after this many rounds.
+
+log() { logger -t sd-identity "$*"; }
+as_display() { su -s /bin/sh display -c "$1"; }
+
+# Copy the file in RAM to $STATE/new; false if it is missing or absurd.
+fetch() {
+    "$AS_USER" "head -c $MAX_BYTES '$DIR/identity.json'" > "$STATE/new" 2>/dev/null && [ -s "$STATE/new" ]
+}
+
+# Save $STATE/new on the stick. Its partition is found by UUID: it may have
+# been pulled out and put back in under another name.
+save() {
+    _uuid=$(cat "$STATE/uuid" 2>/dev/null) _key=$(cat "$STATE/key")
+    [ -n "$_uuid" ] || return 1
+    _dev=$(findfs "UUID=$_uuid" 2>/dev/null) || return 1
+    _at=$(awk -v d="$_dev" '$1 == d { print $2; exit }' "$MOUNTS")
+    if [ -n "$_at" ]; then
+        mount -o remount,rw "$_at" || return 1
+        sd_put "$STATE/new" "$_at/olass" "$_key.json"; _rc=$?
+        mount -o remount,ro "$_at"
+    else
+        mkdir -p "$STATE/stick" && mount -t vfat "$_dev" "$STATE/stick" || return 1
+        sd_put "$STATE/new" "$STATE/stick/olass" "$_key.json"; _rc=$?
+        umount "$STATE/stick"
+    fi
+    [ "$_rc" = 0 ] && mv "$STATE/new" "$STATE/saved"
+}
+
+load() {
+    install -d -m 0700 "$STATE"
+    install -d -o display -g display -m 0700 "$DIR"
+    key=$(sd_machine_key "${SD_SYS:-/sys}")
+    printf '%s\n' "$key" > "$STATE/key"
+    dev=$(awk -v m="$1" '$2 == m { print $1; exit }' "$MOUNTS")
+    blkid "$dev" 2>/dev/null | sed -n 's/.* UUID="\([^"]*\)".*/\1/p' > "$STATE/uuid"
+    if [ -s "$1/olass/$key.json" ]; then
+        cp "$1/olass/$key.json" "$STATE/saved"
+        install -m 0600 -o display -g display "$STATE/saved" "$DIR/identity.json"
+    fi
+    # Makes the identity too, if there is none (or a damaged one).
+    "$AS_USER" "'$OLASS' od-services '$DIR/identity.json'" > "$STATE/services" && [ -s "$STATE/services" ] ||
+        { log "no identity: this laptop cannot be found"; return 1; }
+    install -m 0644 "$STATE/services" "$SERVICES"
+    fetch && ! cmp -s "$STATE/new" "$STATE/saved" || return 0
+    if save; then log "new identity saved on the stick"; else log "identity not saved on the stick"; fi
+    return 0
+}
+
+watch() {
+    round=0
+    while [ -z "$MAX_ROUNDS" ] || [ "$round" -lt "$MAX_ROUNDS" ]; do
+        round=$((round + 1))
+        sleep "$POLL_S"
+        fetch && ! cmp -s "$STATE/new" "$STATE/saved" || continue
+        if save; then log "pairing saved on the stick"; continue; fi
+        # Tell once per change, then keep trying: the stick may come back.
+        cmp -s "$STATE/new" "$STATE/told" && continue
+        cp "$STATE/new" "$STATE/told"
+        log "pairing not saved: no stick"
+        mkdir -p "${NOTE%/*}" && msg identity_unsaved > "$NOTE"
+    done
+}
+
+case ${1:-} in
+    load) load "$2" ;;
+    watch) watch ;;
+    *) echo "usage: sd-identity load MEDIA | watch" >&2; exit 2 ;;
+esac
