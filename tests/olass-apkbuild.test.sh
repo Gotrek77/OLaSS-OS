@@ -100,6 +100,7 @@ mkdir -p "$v/opendisplay-proto-1.37.1" "$v/other-gpl3-1.0.0"
 echo "GPL3 TEXT" > "$d/LICENSE"
 echo 'license = "GPL-3.0-only"' | tee "$v/opendisplay-proto-1.37.1/Cargo.toml" > "$v/other-gpl3-1.0.0/Cargo.toml"
 assert_contains "$(third opendisplay-proto-1.37.1)" "GPL3 TEXT
+
 rc=0" "OpenDisplay crate: GPL-3.0 text from our LICENSE"
 assert_contains "$(third other-gpl3-1.0.0)" "rc=1" "any other GPL crate without a licence file stops the build"
 
