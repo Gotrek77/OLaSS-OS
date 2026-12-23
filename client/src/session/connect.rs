@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! Everything before the active stage: TCP, X.224 negotiation, TLS with the certificate pin,
 //! CredSSP and the rest of the connection sequence. Follows `fn connect` in IronRDP's

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! The active stage: read PDUs, let IronRDP decode and composite them into the session image,
 //! hand the damaged rectangles to the screen, and write IronRDP's replies (the EGFX frame

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! User-visible text from lang/*.lang (installed in /usr/lib/olass/lang), the same files
 //! and fallbacks lang/i18n.sh uses.

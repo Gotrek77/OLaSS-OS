@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Rewrite the stick boot menus from the ISO originals (*.orig): default entry renamed
 # "OLaSS-OS", plus "Safe graphics" (sd.safe: pixman renderer) and "Debug" (sd.debug); 3 s timeout.

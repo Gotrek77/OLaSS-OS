@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 // Hero scene. The two screens are two clipped views of one shared desktop (#desk),
 // so a window crosses from one panel to the other as it does on a real extended desktop.

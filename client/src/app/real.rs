@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! The real `Env`: the same external commands sd-client uses (`ip`, `avahi-resolve`, `logger`),
 //! the RDP session, and the KMS screen with the status text. External commands get a fixed argv

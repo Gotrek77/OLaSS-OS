@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! The host certificate is accepted only by its SHA-256 fingerprint (SD_CERT_SHA256), never
 //! through CAs or names. This is what makes mDNS safe: a LAN impostor answering for

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! Webcam frames to H.264: YUYV (4:2:2, what a 2007-2012 webcam gives) to I420, then the
 //! system's OpenH264, the library the decoder already loads. grd takes only H.264 from a

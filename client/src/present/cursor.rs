@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! The pointer the host sends (spec §9): on the hardware cursor plane when the screen has
 //! one and the shape fits, otherwise blended into the frame.

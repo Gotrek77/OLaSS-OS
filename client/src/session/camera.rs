@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! The webcam as an RDPECAM device (spec §4.4): IronRDP's `ironrdp-rdpecam` runs the protocol,
 //! `Webcam` is the device behind it.

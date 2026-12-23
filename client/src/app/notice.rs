@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! The note that the stick can be removed, shown once over the desktop (what sd-notice does with
 //! FreeRDP). sd-toram writes it, in the stick's language, when nothing reads the stick any more,

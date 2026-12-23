@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Build the stick's apkovl, the tarball Alpine's diskless init unpacks over
 # the root filesystem at every boot: it is the whole OLaSS-OS system,

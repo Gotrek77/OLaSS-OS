@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # The logic of host-setup.sh, kept apart so that tests can source it.
 # Nothing here changes the system: functions validate, compute and print,

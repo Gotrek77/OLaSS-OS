@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # sd-session picks the client: olass-client when sd.conf asks for it (not in
 # safe mode), else, or when olass-client finds no DRM/KMS, cage with FreeRDP.

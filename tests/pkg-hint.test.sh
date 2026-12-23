@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # pkg-hint.sh: distribution detection, package names and install commands.
 . "$(dirname "$0")/testlib.sh"

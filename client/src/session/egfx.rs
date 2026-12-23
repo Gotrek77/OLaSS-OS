@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! The EGFX graphics pipeline channel: RemoteFX progressive, and H.264 (AVC420) when the
 //! session asks for it and the decoder is there.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! sd.conf, read the way stick/files/sd-client-lib.sh reads it. The file lives on a FAT
 //! partition anybody can edit: every value is untrusted and checked against the small

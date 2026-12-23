@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! The VA-API side: finding a GPU that decodes H.264, filling libva's buffers from the parsed
 //! headers, and reading the decoded picture back as planes.

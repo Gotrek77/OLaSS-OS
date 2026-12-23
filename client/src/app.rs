@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! The main loop, the same as stick/files/sd-client (lines 47-71) with an `Env` in place of the
 //! external commands: check the network, find the host, run the session, show the state, wait.

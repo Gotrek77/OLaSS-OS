@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! Replays recordings in $OLASS_REPLAY_DIR (never in the repo: they show a real desktop).
 //! Each <name>.rec has a <name>.expect with "WIDTH HEIGHT FNV1A_HEX".

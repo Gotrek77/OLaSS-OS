@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Boot the stick image in QEMU against this host's grd. Needs host-setup.sh done and a GNOME session.
 # Usage: test-vm.sh [--client freerdp|olass] [--expect-avc] [--keep | --bad-cert | --measure=SECONDS]

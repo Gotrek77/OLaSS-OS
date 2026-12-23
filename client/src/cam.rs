@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! The webcam (spec §3 `cam`, §4.4): the first V4L2 capture device that gives YUYV, the modes
 //! it can offer, its frames and their H.264 encoding. Nothing here knows about RDP.

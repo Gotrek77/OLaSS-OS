@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # sd-notice must not pop the note up before FreeRDP's window is on screen:
 # the window would cover it a moment later. Driven with a fake pgrep that

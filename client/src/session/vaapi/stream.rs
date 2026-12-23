@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! From one H.264 access unit (Annex B) to the picture a stateless hardware decoder needs:
 //! the parsed headers, the slot to decode into and the reference pictures.

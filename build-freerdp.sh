@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Build our FreeRDP and olass-client packages into build/repo/.
 #
@@ -53,7 +53,7 @@ cp "$KEY_DIR/sd-repo.rsa" "$KEY_DIR/sd-repo.rsa.pub" "$in/"
 # (a recording) without any check.
 git -C "$ROOT_DIR" rev-parse --git-dir >/dev/null 2>&1 ||
     die "olass-client is packaged from a git checkout only, and $ROOT_DIR is not one"
-git -C "$ROOT_DIR" diff --quiet HEAD -- client VERSION stick/olass-client ||
+git -C "$ROOT_DIR" diff --quiet HEAD -- client VERSION LICENSE stick/olass-client ||
     die "client/, VERSION or stick/olass-client/ has uncommitted changes: commit them first, the package must match the version"
 ver=$(cat "$ROOT_DIR/VERSION")
 mkdir -p "$in/olass-client"
@@ -62,7 +62,7 @@ grep -qx "pkgver=$ver" "$in/olass-client/APKBUILD" || die "pkgver not set in the
 cp "$ROOT_DIR/stick/olass-client/vendor.sh" "$in/olass-client/"
 src_tar="$in/olass-client/olass-client-$ver.tar"
 # To a file first: in a pipeline, a failing git archive would go unnoticed.
-git -C "$ROOT_DIR" archive --format=tar --prefix="olass-client-$ver/" -o "$src_tar" HEAD client VERSION ||
+git -C "$ROOT_DIR" archive --format=tar --prefix="olass-client-$ver/" -o "$src_tar" HEAD client VERSION LICENSE ||
     die "olass-client source tarball failed"
 gzip -n -f "$src_tar" || die "olass-client source tarball compression failed"
 rm -f "$BUILD_DIR/freerdp-out.img"

@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # fetch_iso must refuse an ISO whose signature does not check out against the
 # release key in the repository. A throw-away key stands in for Alpine's, and

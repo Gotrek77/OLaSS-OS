@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # olass-client, the Rust RDP client of OLaSS-OS (client/ in the repository).
 #
@@ -15,7 +15,7 @@ pkgrel=0
 pkgdesc="OLaSS-OS RDP client drawing on DRM/KMS"
 url="https://github.com/Gotrek77/OLaSS-OS"
 arch="x86_64"
-license="GPL-3.0-or-later"
+license="GPL-3.0-only"
 # openh264: olass-client loads /usr/lib/libopenh264.so.8 at run time (dlopen), which abuild
 # cannot trace; the tests decode with it too.
 # libva (VA-API) is linked, so abuild finds it by itself. The VA-API drivers are packages
@@ -106,7 +106,7 @@ _third_party() {
 # ironrdp-core: every IronRDP crate ships the same two files, and its MIT
 # text names no copyright holder, so it holds for any MIT crate (whose
 # authors the header lists). Only MIT, Apache-2.0 or a choice between the
-# two are known, plus BSD-2-Clause for the openh264 crates (_bsd2_text)
+# two are known, plus GPL-3.0-only for the OpenDisplay crates (_gpl3_text), BSD-2-Clause for the openh264 ones (_bsd2_text)
 # and BSD-3-Clause for cros-libva (_bsd3_text): any other expression (an
 # AND, a third licence) stops the build, so that no licence text goes
 # missing.
@@ -117,6 +117,7 @@ _licence_text() {
 		MIT) texts=MIT ;;
 		Apache-2.0) texts=APACHE ;;
 		"MIT OR Apache-2.0"|"Apache-2.0 OR MIT"|MIT/Apache-2.0|Apache-2.0/MIT) texts="MIT APACHE" ;;
+		GPL-3.0-only) _gpl3_text "$1"; return ;;
 		BSD-2-Clause) _bsd2_text "$1"; return ;;
 		BSD-3-Clause) _bsd3_text "$1"; return ;;
 		*) die "crate $1 ships no licence file and declares '$lic': add its text" ;;
@@ -129,6 +130,20 @@ _licence_text() {
 		cat "$ref/LICENSE-$f" || die "cannot read $ref/LICENSE-$f"
 		echo
 	done
+}
+
+# The GPL-3.0 text for the OpenDisplay crates (cargo vendors only their own
+# directories; the LICENSE of their repository sits above): the same text as
+# our own LICENSE, which the source tarball carries. Any other GPL crate
+# without a licence file stops the build.
+_gpl3_text() {
+	case $1 in
+		opendisplay-proto-[0-9]*|opendisplay-session-[0-9]*) ;;
+		*) die "crate $1 ships no licence file and declares 'GPL-3.0-only': add its text" ;;
+	esac
+	echo '---- GPL-3.0 licence text'
+	cat "$builddir/LICENSE" || die "cannot read $builddir/LICENSE"
+	echo
 }
 
 # The BSD-2-Clause text for the openh264 crates (the Rust bindings to the

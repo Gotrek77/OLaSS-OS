@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! H.264 decoding in software with the system's OpenH264 (Alpine package `openh264`), loaded
 //! at run time: no C++ is built into the client, and the library gets Alpine's security fixes.

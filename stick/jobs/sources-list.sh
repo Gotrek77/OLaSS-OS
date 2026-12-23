@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Print SOURCES.txt: which source code builds every package on the stick.
 # Whoever gives a stick or the image to someone else conveys these binaries,
@@ -24,7 +24,7 @@ cat <<EOF
 OLaSS-OS $3 - sources of the software on this stick
 
 The OLaSS-OS system (the apkovl, olass.apkovl.tar.gz) is free software under
-GPL-3.0-or-later. Its source is the OLaSS-OS repository, at the tag v$3
+GPL-3.0-only. Its source is the OLaSS-OS repository, at the tag v$3
 or at the commit this image was built from:
   https://github.com/Gotrek77/OLaSS-OS
 

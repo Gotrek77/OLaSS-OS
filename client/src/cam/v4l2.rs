@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! The V4L2 calls the webcam needs, on the `v4l` crate's bindings of <linux/videodev2.h> and
 //! its ioctl wrapper. Its higher-level types are not used: they unwrap the device's strings

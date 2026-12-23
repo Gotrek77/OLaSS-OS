@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # test-vm.sh's argument parsing and per-client settings, sourced with TV_LIB=1:
 # no VM, no grd, nothing touched on the host.

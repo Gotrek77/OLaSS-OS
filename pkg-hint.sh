@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Which programs are missing, and which packages provide them on this
 # distribution (sourced by lib.sh and write-stick.sh). POSIX sh.

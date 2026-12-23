@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # stick/jobs/sources-list.sh against a small APKINDEX in Alpine's format.
 . "$(dirname "$0")/testlib.sh"
@@ -34,7 +34,7 @@ o:freerdp
 
 P:olass-client
 V:0.1.5-r0
-L:GPL-3.0-or-later
+L:GPL-3.0-only
 o:olass-client
 EOF
 out=$(sh "$GEN" "$d/APKINDEX" 3.25.0 0.1.5 fc2fffaa)
@@ -45,7 +45,7 @@ assert_contains "$out" "aports/-/tree/v3.25.0" "boot files point to the ISO's ap
 assert_eq 1 "$(echo "$out" | grep -c '^busybox  1.38.0-r13  GPL-2.0-only  4d62dac8$')" "one row per origin and version"
 assert_contains "$out" "busybox  1.38.0-r9  GPL-2.0-only  670c4c33" "older version listed too"
 assert_contains "$out" "freerdp  3.33.1-r100  Apache-2.0  fc2fffaa (rebuilt)" "our FreeRDP points to our aports commit"
-assert_contains "$out" "olass-client  0.1.5-r0  GPL-3.0-or-later  OLaSS-OS v0.1.5 (client/)" "olass-client points to the repository"
+assert_contains "$out" "olass-client  0.1.5-r0  GPL-3.0-only  OLaSS-OS v0.1.5 (client/)" "olass-client points to the repository"
 assert_eq "" "$(echo "$out" | grep 'crates.io-index')" "no crate section without a crate list"
 # The crate list build-freerdp.job writes (vendor.sh): name, version, licence, source.
 cat > "$d/crates" <<'EOF'

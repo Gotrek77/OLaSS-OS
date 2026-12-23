@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Messaggi di OLaSS-OS, italiano. KEY=formato printf: %s = argomento, %% = % letterale.
 # Stesse chiavi di en.lang (tests/i18n.test.sh lo controlla).
@@ -16,7 +16,7 @@ status_starting=Avvio…
 toram_remove=Adesso puoi rimuovere la chiavetta
 conf_invalid=Configurazione non valida: %s
 conf_missing=Configurazione mancante: %s
-legal_notice=OLaSS-OS, Copyright (C) 2026 Giuseppe Patanè. Software libero sotto GPL-3.0-or-later, SENZA ALCUNA GARANZIA: vedi LICENSE.
+legal_notice=OLaSS-OS, Copyright (C) 2026 Giuseppe Patanè. Software libero sotto GPL-3.0-only, SENZA ALCUNA GARANZIA: vedi LICENSE.
 
 # --- host/host-setup.sh -------------------------------------------------------------------------
 yes_letter=s

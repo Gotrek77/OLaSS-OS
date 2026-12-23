@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Publish site/ on GitHub Pages whenever it changes on main. Pages can serve a
 # branch only from / or /docs, hence a workflow. Actions are pinned by commit.

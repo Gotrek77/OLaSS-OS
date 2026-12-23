@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Builder job (see builder_run in lib.sh): build our FreeRDP and
 # olass-client packages. $1 is the output disk. The inputs on /mnt/job are

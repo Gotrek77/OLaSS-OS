@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! Diagnostics for the system log, through `logger` as sd-client does: sd-session does not keep
 //! the client's stderr. Callers pass messages that never hold the password: errors from IronRDP,

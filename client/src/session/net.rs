@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! The network side of a session, on its own thread: it reads what arrives while the session
 //! thread decodes. Pointer updates go straight to the screen, so the pointer does not wait for

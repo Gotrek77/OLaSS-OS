@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! The screen as two full-size XRGB8888 buffers: draw in the back one, flip, copy only the
 //! damaged rectangles forward. kms.rs is the real screen (drawing in a shadow frame, shadow.rs);

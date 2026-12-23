@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 # Average CPU (% of one core) and final RSS of processes, by name, over SECONDS.
 # Runs on the stick (busybox ash). Usage: measure.sh SECONDS NAME...

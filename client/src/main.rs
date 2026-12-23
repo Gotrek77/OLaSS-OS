@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! olass-client: the OLaSS-OS stick's RDP client. It draws on DRM/KMS without a compositor and
 //! runs the session with gnome-remote-desktop on IronRDP; sd-session falls back to FreeRDP.

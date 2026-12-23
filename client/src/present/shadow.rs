@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! A frame in system RAM that every drawing goes to, written forward into two scanout buffers.
 //! KMS dumb buffers are often VRAM mapped write-combined or uncached (nouveau, most discrete

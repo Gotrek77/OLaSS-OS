@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
 //! The real screen: DRM/KMS through libseat (seatd on the stick), two XRGB8888 dumb buffers
 //! and page flips. Drawing goes to a shadow frame in RAM (see shadow.rs): the CPU never reads
