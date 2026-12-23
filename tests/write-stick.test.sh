@@ -154,6 +154,31 @@ assert_eq it "$(printf '\n' | ws_ask_lang it 2>/dev/null)" "language: empty answ
 assert_eq en "$(printf 'xx\nen\n' | ws_ask_lang it 2>/dev/null)" "language: asked again until valid"
 assert_status 1 "language: EOF cancels" -- ws_ask_lang it </dev/null
 
+# The client: written as SD_CLIENT over a stale one; without it the source's line stays.
+{ cat "$d/src"; printf 'SD_CLIENT=freerdp\n'; } > "$d/src5"
+ws_make_conf "$d/src5" "Casa" "password123" "$d/o11" it olass
+assert_eq olass "$(sd_conf_get "$d/o11" SD_CLIENT)" "client written"
+assert_eq 1 "$(grep -c '^SD_CLIENT=' "$d/o11")" "stale client dropped"
+assert_eq Casa "$(sd_conf_get "$d/o11" WIFI_SSID)" "client: wifi still written"
+assert_eq "600" "$(stat -c %a "$d/o11")" "client: conf still mode 600"
+assert_status 0 "client: stick parser accepts" -- sd_conf_load "$d/o11"
+printf 'SD_CLIENT=olass\n' | cat "$d/src" - > "$d/src6"
+ws_make_conf "$d/src6" "" "" "$d/o12" it
+assert_eq olass "$(sd_conf_get "$d/o12" SD_CLIENT)" "no client given: the source's one kept"
+assert_status 1 "unknown client refused" -- ws_make_conf "$d/src" "" "" "$d/o13" it cage
+
+# --- ws_parse_args: [--client freerdp|olass] [DISK], in any order -------------------------
+args() { ws_parse_args "$@" && echo "$WS_CLIENT|$WS_DISK"; }
+assert_eq "|" "$(args)" "no arguments"
+assert_eq "|/dev/sdb" "$(args /dev/sdb)" "disk only"
+assert_eq "olass|/dev/sdb" "$(args --client olass /dev/sdb)" "client before the disk"
+assert_eq "freerdp|/dev/sdb" "$(args /dev/sdb --client=freerdp)" "client after the disk, with ="
+assert_status 1 "client without a value refused" -- ws_parse_args --client
+assert_status 1 "a disk is not a client" -- ws_parse_args --client /dev/sdb
+assert_status 1 "unknown client refused in =" -- ws_parse_args --client=x
+assert_status 1 "unknown option refused" -- ws_parse_args --force /dev/sdb
+assert_status 1 "two disks refused" -- ws_parse_args /dev/sdb /dev/sdc
+
 # --- ws_pubkey_ok: one OpenSSH public key line, copied to the stick for the Debug boot ---
 printf 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKey0123456789abcdefghijklmnopqr me@host\n' > "$d/k1"
 assert_status 0 "ed25519 key accepted" -- ws_pubkey_ok "$d/k1"

@@ -7,6 +7,9 @@
 #
 # Usage: ./write-stick.sh            when exactly one USB disk is attached
 #        ./write-stick.sh /dev/sdX   when there are more
+#        --client freerdp|olass      the program that shows the host's screen, stored in sd.conf
+#                                    as SD_CLIENT (without it: as in the host configuration,
+#                                    else freerdp)
 #
 # This is the only script in the project that writes a real disk, as root,
 # so most of it is guards. The rule is: refuse anything that is not clearly
@@ -64,6 +67,22 @@ ws_pick_disk() {
 # the running system on a USB disk, and we must not touch it.
 ws_foreign_mounts() { sed 's/^ *//; s/ *$//; /^$/d' | grep -vE '^(/run/media|/media|/mnt)/'; }
 
+# ws_parse_args ARGS...: set WS_CLIENT and WS_DISK, empty when not given. The client is one the
+# stick knows: anything else would only show up as an invalid sd.conf at boot.
+ws_parse_args() {
+    WS_CLIENT="" WS_DISK=""
+    while [ $# -gt 0 ]; do
+        case $1 in
+            --client=freerdp|--client=olass) WS_CLIENT=${1#--client=} ;;
+            --client)
+                case ${2:-} in freerdp|olass) WS_CLIENT=$2; shift ;; *) return 1 ;; esac ;;
+            -*) return 1 ;;
+            *) [ -z "$WS_DISK" ] || return 1; WS_DISK=$1 ;;
+        esac
+        shift
+    done
+}
+
 # ws_confirm WORD: true only if the user types exactly WORD. Pressing Enter,
 # "y" or anything else cancels.
 ws_confirm() {
@@ -89,10 +108,10 @@ ws_recheck() {
 ws_bytes() { printf %s "$1" | LC_ALL=C wc -c | tr -d ' '; }
 ws_count_bad() { printf %s "$1" | LC_ALL=C tr -d "$2" | wc -c | tr -d ' '; }
 
-# ws_make_conf SRC SSID PSK OUT [LANG]
+# ws_make_conf SRC SSID PSK OUT [LANG] [CLIENT]
 #
 # Write the stick's sd.conf to OUT: the host configuration SRC, plus the
-# language and the wifi network if given. Fail on invalid input.
+# language, the client and the wifi network if given. Fail on invalid input.
 #
 # The wifi credentials end up inside a quoted wpa_supplicant.conf on the
 # stick (see sd_net_wpa_conf), so they are checked here, where the user can
@@ -107,12 +126,16 @@ ws_make_conf() {
     fi
     [ -r "$1" ] || return 1
     case ${5:-} in ''|[a-z][a-z]) ;; *) return 1 ;; esac
+    case ${6:-} in ''|freerdp|olass) ;; *) return 1 ;; esac
     # The stick reads every key as "last line wins", so stale wifi or
     # language lines in SRC are dropped rather than left to fight with the
-    # new ones. awk also makes sure the last line ends with a newline, which
+    # new ones; the client's only when another one is given. awk also makes sure the last line ends with a newline, which
     # the lines we append rely on.
     (umask 077; awk '!/^(WIFI_SSID|WIFI_PSK|SD_LANG)=/' "$1" > "$4" || exit 1
      if [ -n "${5:-}" ]; then printf 'SD_LANG=%s\n' "$5" >> "$4"; fi
+     if [ -n "${6:-}" ]; then
+         sed -i '/^SD_CLIENT=/d' "$4" && printf 'SD_CLIENT=%s\n' "$6" >> "$4" || exit 1
+     fi
      if [ -n "$2" ]; then printf 'WIFI_SSID=%s\nWIFI_PSK=%s\n' "$2" "$3" >> "$4"; fi)
 }
 
@@ -141,6 +164,8 @@ ws_pubkey_ok() {
 
 # Print "Error:" and the message for KEY with ARGS, then exit.
 die() { printf '%s %s\n' "$(msg ws_error)" "$(msg "$@")" >&2; exit 1; }
+
+ws_parse_args "$@" || die ws_usage
 
 # From here on we need root. sudo resets the environment, so the few
 # variables we honour are carried across explicitly.
@@ -171,7 +196,7 @@ mdir -i "$IMG@@$FAT_OFFSET" :: >/dev/null 2>&1 || die ws_image_foreign
 [ -s "$SRC" ] || die ws_no_conf "$SRC"
 # Validate with the very function the stick uses: if it would refuse the
 # configuration at boot, better to know now.
-(. "$DIR/stick/files/sd-client-lib.sh"; sd_conf_load "$SRC") || die ws_conf_invalid "$SRC"
+conf_client=$(. "$DIR/stick/files/sd-client-lib.sh"; sd_conf_load "$SRC" && echo "$SD_CLIENT") || die ws_conf_invalid "$SRC"
 # Optional: the public key that may log in as root over SSH, only when the
 # stick boots its Debug entry.
 KEY=${SD_DEBUG_KEY:-/home/${SUDO_USER:-$USER}/.config/olass/debug_ed25519.pub}
@@ -184,7 +209,7 @@ fi
 
 # --- The stick ---------------------------------------------------------------
 
-dev=$(ws_pick_disk "${1:-}") || die ws_no_disk
+dev=$(ws_pick_disk "$WS_DISK") || die ws_no_disk
 [ -b "$dev" ] || die ws_not_disk "$dev"
 size=$(field "$dev" SIZE)
 who=$(identity "$dev")
@@ -204,6 +229,7 @@ trap 'exit 130' INT TERM HUP
 echo
 msg ws_stick "$dev"
 msg ws_stick_info "$(field "$dev" MODEL)" "$((size / 1000000000))" "$(field "$dev" SERIAL)"
+msg ws_client "${WS_CLIENT:-$conf_client}"
 msg ws_image "$(date -r "$IMG" "+$(msg ws_date_fmt)")"
 msg ws_erase
 lsblk -o NAME,SIZE,FSTYPE,LABEL "$dev"
@@ -220,7 +246,7 @@ if [ -n "$ssid" ]; then
     IFS= read -r psk || psk=""
     stty echo; echo
 fi
-ws_make_conf "$SRC" "$ssid" "$psk" "$t/sd.conf" "$stick_lang" || die ws_bad_wifi
+ws_make_conf "$SRC" "$ssid" "$psk" "$t/sd.conf" "$stick_lang" "$WS_CLIENT" || die ws_bad_wifi
 unset psk
 
 # --- Write -------------------------------------------------------------------
