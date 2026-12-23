@@ -68,9 +68,21 @@ fn main() {
         },
         #[cfg(feature = "plain-listener")]
         ["od-plain", port, w, h, secs, out] => od_plain([port, w, h, secs], out),
+        #[cfg(feature = "plain-listener")]
+        ["od-paired", identity, w, h, secs, out] => od_paired(identity, [w, h, secs], out),
         _ => { eprintln!("{USAGE}"); EXIT_USAGE }
     };
     std::process::exit(code);
+}
+
+/// `od-paired IDENTITY WIDTH HEIGHT SECONDS OUT.ppm`: see `od::plain`.
+#[cfg(feature = "plain-listener")]
+fn od_paired(identity: &str, numbers: [&str; 3], out: &str) -> i32 {
+    let [Ok(w), Ok(h), Ok(secs)] = numbers.map(str::parse::<u32>) else { return EXIT_USAGE };
+    match od::plain::run_paired(identity, (w, h), secs.into(), out) {
+        Ok(()) => EXIT_OK,
+        Err(e) => { eprintln!("olass-client: {e}"); EXIT_ERROR }
+    }
 }
 
 /// `od-plain PORT WIDTH HEIGHT SECONDS OUT.ppm`: see `od::plain`.

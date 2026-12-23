@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Giuseppe Patanè <https://www.pataneconsulting.com/>
-//! `olass-client od-plain`: the receiver without encryption and on a screen in memory, to run
-//! it against real senders in a container. Compiled only with the feature `plain-listener`.
+//! `olass-client od-plain` and `od-paired`: the receiver, without encryption or as it is on a
+//! laptop, on a screen in memory, to run it against real senders in a container. Compiled only
+//! with the feature `plain-listener`.
 
 use super::serve::{Event, Security, Server, Setup, Signal};
 use crate::app::notice::{NOTE_PATH, Notice, TIMING};
 use crate::app::screen::draw_frames;
 use crate::present::{MemScreen, Rect, Screen, cursor::Shape};
+use crate::i18n::Messages;
 use crate::session::egfx::open_decoder;
 use crate::status::{FONT_PATH, StatusPainter};
 use std::io;
 use std::net::TcpListener;
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::channel;
@@ -30,15 +33,39 @@ pub fn run(port: u16, size: (u32, u32), secs: u64, out: &str) -> io::Result<()> 
         std::thread::sleep(Duration::from_secs(secs));
         signal.stop();
     });
-    let mut screen = Counted { screen: MemScreen::new(size.0, size.1), flips: 0, moves: 0, shapes: 0, since: Instant::now() };
+    let mut screen = Counted { screen: MemScreen::new(size.0, size.1), flips: 0, moves: 0, shapes: 0, since: Instant::now(), out: None };
     while let Ok(event) = sessions.recv() {
         let Event::Session(frames) = event else { continue };
         println!("session");
         draw_frames(&mut screen, frames, &mut notice)?;
     }
     network.join().expect("the network thread")?;
-    let mut ppm = format!("P6\n{} {}\n255\n", size.0, size.1).into_bytes();
-    ppm.extend(screen.screen.front().iter().flat_map(|px| [(px >> 16) as u8, (px >> 8) as u8, *px as u8]));
+    write_ppm(&screen.screen, out)
+}
+
+/// The laptop itself, with the identity in `path`, for `secs` seconds: says the status line and
+/// the pairing code too, and writes the picture every second.
+pub fn run_paired(path: &str, size: (u32, u32), secs: u64, out: &str) -> io::Result<()> {
+    let painter = Rc::new(StatusPainter::new(&std::fs::read(FONT_PATH)?).map_err(io::Error::other)?);
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(secs));
+        std::process::exit(crate::EXIT_OK);
+    });
+    let mut screen = Counted { screen: MemScreen::new(size.0, size.1), flips: 0, moves: 0, shapes: 0, since: Instant::now(), out: Some(out.into()) };
+    let view = super::run::View {
+        screen: &mut screen,
+        painter: &painter,
+        messages: &Messages::load(Path::new(crate::i18n::LANG_DIR), Some("en")),
+        notice: Notice::new(NOTE_PATH, painter.clone(), TIMING),
+        is_online: &|| true,
+    };
+    match super::run::run(view, Path::new(path), |avc| open_decoder(avc, &Default::default()))? {}
+}
+
+fn write_ppm(screen: &MemScreen, out: &str) -> io::Result<()> {
+    let (w, h) = screen.size();
+    let mut ppm = format!("P6\n{w} {h}\n255\n").into_bytes();
+    ppm.extend(screen.front().iter().flat_map(|px| [(px >> 16) as u8, (px >> 8) as u8, *px as u8]));
     std::fs::write(out, ppm)
 }
 
@@ -49,12 +76,17 @@ struct Counted {
     moves: u32,
     shapes: u32,
     since: Instant,
+    /// Where to write the picture at every report.
+    out: Option<String>,
 }
 
 impl Counted {
     fn report(&mut self) {
         if self.since.elapsed() >= Duration::from_secs(1) {
             println!("flips={} moves={} shapes={}", self.flips, self.moves, self.shapes);
+            if let Some(Err(e)) = self.out.as_ref().map(|out| write_ppm(&self.screen, out)) {
+                println!("picture: {e}");
+            }
             (self.flips, self.moves, self.shapes, self.since) = (0, 0, 0, Instant::now());
         }
     }

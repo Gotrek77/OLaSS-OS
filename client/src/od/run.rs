@@ -94,6 +94,8 @@ impl View<'_> {
             let text = status(self.messages, code.as_ref(), (self.is_online)(), is_paired);
             if text != shown {
                 self.painter.draw(self.screen, &text)?;
+                #[cfg(feature = "plain-listener")]
+                println!("status: {text}");
                 shown = text;
             }
             match events.recv_timeout(POLL) {
