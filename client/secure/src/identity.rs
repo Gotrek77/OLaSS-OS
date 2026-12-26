@@ -6,6 +6,7 @@ use crate::srp::random;
 use rcgen::{CertificateParams, DnType, IsCa, KeyPair, PKCS_ECDSA_P256_SHA256};
 use serde::{Deserialize, Serialize};
 use std::io::{self, Write as _};
+#[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
 use x509_cert::der::{Decode as _, Encode as _};
@@ -110,11 +111,16 @@ impl Identity {
         }
     }
 
-    /// Replaces the file in one step, readable by its owner only.
+    /// Replaces the file in one step, readable by its owner only. Windows has no mode: there the
+    /// file gets the permissions of its directory, which must be one of the user's own.
     pub fn save(&self, path: &Path) -> io::Result<()> {
         let new = path.with_extension("new");
         let _ = std::fs::remove_file(&new); // left over from a crash
-        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&new)?;
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        options.mode(0o600);
+        let mut file = options.open(&new)?;
         file.write_all(&serde_json::to_vec_pretty(self)?)?;
         file.sync_all()?;
         std::fs::rename(&new, path)
@@ -169,7 +175,6 @@ pub(crate) mod tests {
     }
 
     #[test] fn the_file_keeps_identity_and_peers_and_is_private() {
-        use std::os::unix::fs::PermissionsExt as _;
         let dir = Dir::new("keep");
         let path = dir.0.join("identity.json");
         let mut i = Identity::load_or_create(&path).unwrap();
@@ -178,7 +183,11 @@ pub(crate) mod tests {
         assert_eq!(i.peers.len(), 1, "the same id is replaced");
         i.save(&path).unwrap();
         assert!(Identity::load_or_create(&path).unwrap() == i);
-        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        }
         assert!(i.forget("PC") && !i.forget("PC"));
     }
 
