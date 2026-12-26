@@ -50,6 +50,7 @@ schermo di questo computer: se non l'hai acceso tu, la chiavetta ce l'ha qualcun
 | Collega | collega questo portatile ogni volta che è acceso | acceso |
 | Il suo mouse | permette allo schermo di muovere il puntatore, cliccare e scorrere sul computer. I portatili OLaSS non lo fanno mai, quindi lascialo spento: da acceso aiuterebbe solo chi ha la tua chiavetta | spento |
 | La sua webcam | offre la webcam del portatile ai programmi del computer | spento |
+| Scheda grafica | prepara il video di questo portatile con la scheda grafica del computer (VA-API, Intel o AMD) invece che con la CPU; se la scheda non può, lo fa la CPU. Provata su una scheda Intel, non ancora con un portatile vero | spento |
 | Spegni o riavvia | chiede conferma, poi spegne o riavvia il portatile. Solo mentre è collegato | |
 | Dimentica questo portatile | toglie l'abbinamento da questo computer | |
 
@@ -70,7 +71,7 @@ Un errore che la finestra non conosce appare in inglese, così com'è.
 ```sh
 od-sender olass list                         # portatili sulla rete e abbinati
 od-sender olass pair [PORTATILE]             # chiede il codice
-od-sender olass set PORTATILE --camera on    # anche --auto e --input, on oppure off
+od-sender olass set PORTATILE --camera on    # anche --auto, --input e --gpu, on oppure off
 od-sender olass set PORTATILE --position auto-left   # auto-right, auto-up, auto-down oppure X,Y
 od-sender olass power PORTATILE restart      # oppure off
 od-sender olass forget PORTATILE

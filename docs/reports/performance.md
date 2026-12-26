@@ -99,6 +99,32 @@ On 23 December 2026 the same laptop was used over wifi with OpenDisplay and a fu
 These are not directly comparable with the tables above. In a virtual machine without a hardware pointer, moving the mouse lowers the
 video from 60 to about 24 frames per second, because every move is a new picture to show.
 
+### On a slow network
+
+Measured on 26 December 2026 in containers on the computer, with a network slowed down by the kernel and a film that needs about
+10 Mbit/s (1280x800, 30 frames per second). The delay goes from the capture to the arrival of the whole frame: decoding and
+drawing are not in it.
+
+| Network | Before: frames per second | Before: delay, median / slowest 5% | Now: frames per second | Now: delay, median / slowest 5% |
+|---|---|---|---|---|
+| 12 Mbit/s | 30 | 34 / 37 ms | 30 | 38 / 49 ms |
+| 6 Mbit/s | 17 | 1439 / 1599 ms | 30 | 37 / 112 ms |
+
+Frames waited in the socket and in the service. Now little can wait there, and the picture gets less detailed when the network does not
+keep up, then slowly better again. When the network slows down suddenly, the delay reaches about 0.6 seconds for a moment.
+
+### CPU or graphics card
+
+8 seconds of the same film, at the same size (10 Mbit/s), on an Intel Arrow Lake with FFmpeg:
+
+| | x264 (CPU) | VA-API (graphics card) |
+|---|---|---|
+| Processor time | 1.89 s | 0.37 s |
+| Likeness to the original (SSIM) | 0.895 | 0.897 |
+| Time for one frame in the service, median | 2.2 ms | 3.5 ms |
+
+On a slow network VA-API is more cautious: a change of quality costs it a key frame.
+
 ## Not measured
 
 - The laptop's own CPU with OpenDisplay, alone and with the webcam on.

@@ -50,6 +50,7 @@ this computer: if you did not switch it on, somebody else has the stick.
 | Connect | connects this laptop whenever it is on | on |
 | Its mouse | lets the screen move the pointer, click and scroll on the computer. OLaSS laptops never do it, so leave it off: on, it would only help somebody who has your stick | off |
 | Its webcam | offers the laptop's webcam to the programs of the computer | off |
+| Graphics card | makes this laptop's video on the computer's graphics card (VA-API, Intel or AMD) instead of the CPU; if the card cannot, the CPU does it. Tried on one Intel card, not on a real laptop yet | off |
 | Turn off or restart | asks for confirmation, then turns the laptop off or restarts it. Only while it is connected | |
 | Forget this laptop | removes the pairing on this computer | |
 
@@ -70,7 +71,7 @@ An error that the window does not know appears in English, as it is.
 ```sh
 od-sender olass list                         # laptops on the network and paired ones
 od-sender olass pair [LAPTOP]                # asks for the code
-od-sender olass set LAPTOP --camera on       # also --auto and --input, on or off
+od-sender olass set LAPTOP --camera on       # also --auto, --input and --gpu, on or off
 od-sender olass set LAPTOP --position auto-left   # auto-right, auto-up, auto-down or X,Y
 od-sender olass power LAPTOP restart         # or off
 od-sender olass forget LAPTOP

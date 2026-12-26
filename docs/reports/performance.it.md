@@ -99,6 +99,32 @@ Il 23 dicembre 2026 lo stesso portatile è stato usato in wifi con OpenDisplay e
 Non sono dati confrontabili direttamente con le tabelle sopra. In una macchina virtuale senza puntatore hardware, muovere il mouse abbassa il
 video da 60 a circa 24 fotogrammi al secondo, perché ogni movimento è un'immagine nuova da mostrare.
 
+### Su una rete lenta
+
+Misurato il 26 dicembre 2026 in container sul computer, con una rete rallentata dal kernel e un film che chiede circa
+10 Mbit/s (1280x800, 30 fotogrammi al secondo). Il ritardo va dalla cattura all'arrivo del fotogramma intero: decodifica e
+disegno non sono compresi.
+
+| Rete | Prima: fotogrammi al secondo | Prima: ritardo, mediana / 5% più lento | Ora: fotogrammi al secondo | Ora: ritardo, mediana / 5% più lento |
+|---|---|---|---|---|
+| 12 Mbit/s | 30 | 34 / 37 ms | 30 | 38 / 49 ms |
+| 6 Mbit/s | 17 | 1439 / 1599 ms | 30 | 37 / 112 ms |
+
+I fotogrammi aspettavano nel socket e nel servizio. Ora lì ne può aspettare poco, e l'immagine diventa meno dettagliata quando la rete non
+regge, poi piano piano migliora. Quando la rete rallenta di colpo, il ritardo arriva per un momento a circa 0,6 secondi.
+
+### CPU o scheda grafica
+
+8 secondi dello stesso film, alla stessa dimensione (10 Mbit/s), su un Intel Arrow Lake con FFmpeg:
+
+| | x264 (CPU) | VA-API (scheda grafica) |
+|---|---|---|
+| Tempo di processore | 1,89 s | 0,37 s |
+| Somiglianza all'originale (SSIM) | 0,895 | 0,897 |
+| Tempo per un fotogramma nel servizio, mediana | 2,2 ms | 3,5 ms |
+
+Su una rete lenta VA-API è più prudente: ogni cambio di qualità le costa un fotogramma chiave.
+
 ## Non misurato
 
 - La CPU del portatile con OpenDisplay, da solo e con la webcam accesa.
