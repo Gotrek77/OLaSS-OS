@@ -62,6 +62,9 @@ schermo di questo computer: se non l'hai acceso tu, la chiavetta ce l'ha qualcun
 | Da abbinare di nuovo | il portatile non conosce più questo computer |
 | Spento o su un'altra rete | non risponde |
 
+La finestra è in italiano se lo è il desktop, altrimenti in inglese, errori compresi. Il terminale e il registro sono in inglese.
+Un errore che la finestra non conosce appare in inglese, così com'è.
+
 ### Le stesse cose dal terminale
 
 ```sh

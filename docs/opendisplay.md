@@ -62,6 +62,9 @@ this computer: if you did not switch it on, somebody else has the stick.
 | Pair it again | the laptop no longer knows this computer |
 | Off, or on another network | it does not answer |
 
+The window is in Italian if the desktop is, otherwise in English, errors included. The terminal and the log are in English.
+An error that the window does not know appears in English, as it is.
+
 ### The same from a terminal
 
 ```sh
