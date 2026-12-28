@@ -116,6 +116,10 @@ restano almeno 512 MB liberi) e si smonta: compare per qualche secondo "Adesso p
 schermo esteso, e la scritta resta nella schermata di stato. Da lì la chiavetta si può togliere. Se qualcosa non va,
 la chiavetta resta in uso come prima (`grep sd-toram /var/log/messages`).
 
+La chiavetta lascia stare il disco del portatile. Fino alla 0.1.5, avviare dalla chiavetta poteva modificare un
+disco ext4 di un Linux ibernato o non chiuso bene: se hai una chiavetta fatta con una versione precedente,
+ricostruisci l'immagine e riscrivila.
+
 Il tasto di accensione spegne il portatile; chiudere il coperchio non lo sospende.
 
 ### Messaggi sullo schermo della chiavetta

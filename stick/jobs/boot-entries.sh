@@ -30,15 +30,18 @@ SYSLINUX="$1/boot/syslinux/syslinux.cfg"
 GRUB="$1/boot/grub/grub.cfg"
 SAFE_ARGS="sd.safe"   # pixman on the native KMS driver; nomodeset would leave BIOS without a DRM device
 DEBUG_ARGS="sd.debug"
+# Alpine's init mounts every partition it can read, looking for the stick's files. On the laptop's own ext4 that is a
+# write, even read-only: the kernel replays the journal of a Linux that was hibernated or not shut down cleanly.
+KERNEL_ARGS="module_blacklist=ext4"   # In every entry; the stick itself is FAT.
 
 # First LABEL block, emitted as lts/safe/debug; header kept with TIMEOUT 30 (tenths) and a menu UI.
 syslinux_cfg() {
-    awk -v safe="$SAFE_ARGS" -v dbg="$DEBUG_ARGS" '
+    awk -v all="$KERNEL_ARGS" -v safe="$SAFE_ARGS" -v dbg="$DEBUG_ARGS" '
         function emit(label, title, extra,   i, l) {
             print ""; print "LABEL " label; print "MENU LABEL " title
             for (i = 1; i <= n; i++) {
                 l = blk[i]
-                if (l ~ /^[ \t]*APPEND[ \t]/) { sub(/[ \t]+$/, "", l); if (extra != "") l = l " " extra }
+                if (l ~ /^[ \t]*APPEND[ \t]/) { sub(/[ \t]+$/, "", l); l = l " " all; if (extra != "") l = l " " extra }
                 print l
             }
         }
@@ -61,12 +64,12 @@ syslinux_cfg() {
 
 # First menuentry body, emitted three times; set timeout=3.
 grub_cfg() {
-    awk -v safe="$SAFE_ARGS" -v dbg="$DEBUG_ARGS" '
+    awk -v all="$KERNEL_ARGS" -v safe="$SAFE_ARGS" -v dbg="$DEBUG_ARGS" '
         function emit(title, extra,   i, l) {
             print ""; print "menuentry \"" title "\" {"
             for (i = 1; i <= n; i++) {
                 l = blk[i]
-                if (l ~ /^[ \t]*linux[ \t]/) { sub(/[ \t]+$/, "", l); if (extra != "") l = l " " extra }
+                if (l ~ /^[ \t]*linux[ \t]/) { sub(/[ \t]+$/, "", l); l = l " " all; if (extra != "") l = l " " extra }
                 print l
             }
             print "}"

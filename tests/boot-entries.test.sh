@@ -5,7 +5,7 @@
 . "$(dirname "$0")/testlib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 FX="$ROOT/tests/fixtures/iso-boot"
-KARGS="modules=loop,squashfs,sd-mod,usb-storage quiet"
+KARGS="modules=loop,squashfs,sd-mod,usb-storage quiet module_blacklist=ext4"
 s=$(test_tmpdir); mkdir -p "$s/boot/syslinux" "$s/boot/grub"
 cp "$FX/syslinux.cfg" "$s/boot/syslinux/syslinux.cfg.orig"
 cp "$FX/grub.cfg" "$s/boot/grub/grub.cfg.orig"
@@ -21,7 +21,7 @@ assert_contains "$sy" "MENU LABEL Safe graphics" "safe entry"
 assert_contains "$sy" "APPEND $KARGS sd.safe
 " "safe args"
 assert_contains "$sy" "APPEND $KARGS sd.debug" "debug args"
-assert_eq 1 "$(grep -c "^APPEND $KARGS\$" "$s/boot/syslinux/syslinux.cfg")" "default APPEND unchanged"
+assert_eq 1 "$(grep -c "^APPEND $KARGS\$" "$s/boot/syslinux/syslinux.cfg")" "default APPEND: only the ext4 ban added"
 assert_eq 3 "$(grep -c '^KERNEL /boot/vmlinuz-lts$' "$s/boot/syslinux/syslinux.cfg")" "kernel in every entry"
 case $sy in *"Linux lts"*) _t_ko "old syslinux title dropped" ;; *) _t_ok ;; esac
 case "$sy$gr" in *nomodeset*) _t_ko "no nomodeset: with it a BIOS boot has no DRM device for cage" ;; *) _t_ok ;; esac

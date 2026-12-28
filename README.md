@@ -116,6 +116,10 @@ for a few seconds over the extended screen, and the line stays on the status scr
 stick can be pulled out. If something goes wrong, the stick stays in use as before
 (`grep sd-toram /var/log/messages`).
 
+The stick leaves the laptop's own disk alone. Up to 0.1.5, starting from the stick could change an ext4 disk
+of a Linux that was hibernated or not shut down cleanly: if you made a stick with an older version, build and
+write it again.
+
 The power button switches the laptop off; closing the lid does not suspend it.
 
 ### Messages on the stick's screen
