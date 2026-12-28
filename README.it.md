@@ -16,6 +16,35 @@ Funziona con `gnome-remote-desktop` (RDP, modalità `extend`) sull'host e FreeRD
 Solo visione: tastiera e touchpad del portatile vecchio sono ignorati. Niente audio. Niente SSH (tranne
 all'avvio Debug, vedi sotto).
 
+## Note di rilascio: 0.1.6 (28 dicembre 2026)
+
+**Perché aggiornare:** fino alla 0.1.5, avviare un portatile vecchio dalla chiavetta poteva modificare il suo
+disco interno, se contiene un Linux su ext4 ibernato o non spento correttamente. Risvegliare un Linux ibernato
+dopo quella modifica può danneggiarne i file. Dalla 0.1.6 la chiavetta lascia stare quei dischi. Le chiavette
+già scritte mantengono il problema finché non le riscrivi.
+
+Che cosa è cambiato dalla 0.1.5:
+
+- **Corretto:** la chiavetta non carica più il driver ext4, quindi non può modificare un Linux su un disco
+  ext4 del portatile.
+- **Nuovo:** gli script di costruzione e `write-stick.sh` controllano all'avvio che ci siano i programmi
+  necessari e stampano il comando per installare quelli mancanti; gli script di costruzione dicono anche perché
+  KVM non è utilizzabile.
+- **Nuovo:** ogni immagine ha il suo `SOURCES.txt`, l'elenco dei sorgenti di ciò che sta sulla chiavetta, per
+  chi dà una chiavetta ad altri (vedi [Licenza](#licenza)).
+- **Nuovo:** una [politica di sicurezza](SECURITY.it.md) che spiega come segnalare un problema in privato.
+
+Per aggiornare dalla 0.1.5, con la chiavetta inserita (l'host non va configurato di nuovo):
+
+```sh
+git pull
+./build-stick.sh
+sudo ./write-stick.sh
+```
+
+Se `build/repo/` non c'è più, esegui prima `./build-freerdp.sh`. Le versioni precedenti sono nei
+[tag](https://github.com/Gotrek77/OLaSS-OS/tags).
+
 ## Requisiti dell'host
 
 - GNOME 51 o successivo su Wayland, con `gnome-remote-desktop` 51 (`grdctl`), NetworkManager (`nmcli`),

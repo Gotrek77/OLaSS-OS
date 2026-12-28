@@ -16,6 +16,34 @@ It uses `gnome-remote-desktop` (RDP, `extend` mode) on the host and FreeRDP on t
 View only: the old laptop's keyboard and touchpad are ignored. No audio. No SSH (except on the Debug
 boot, see below).
 
+## Release notes: 0.1.6 (28 December 2026)
+
+**Why upgrade:** up to 0.1.5, starting an old laptop from the stick could change its internal disk, if it
+holds a Linux on ext4 that was hibernated or not shut down cleanly. Waking up a hibernated Linux after that
+can damage its files. From 0.1.6 the stick leaves those disks alone. Sticks already written keep the problem
+until you write them again.
+
+What changed since 0.1.5:
+
+- **Fixed:** the stick no longer loads the ext4 driver, so it cannot change a Linux on an
+  ext4 disk inside the laptop.
+- **New:** the build scripts and `write-stick.sh` check at the start that the programs they need are there, and
+  print the command that installs the missing ones; the build scripts also say why KVM is not usable.
+- **New:** every image comes with `SOURCES.txt`, the list of the sources of what is on the stick, for whoever
+  gives a stick to someone else (see [License](#license)).
+- **New:** a [security policy](SECURITY.md) that says how to report a problem in private.
+
+To upgrade from 0.1.5, with the stick plugged in (the host does not need to be set up again):
+
+```sh
+git pull
+./build-stick.sh
+sudo ./write-stick.sh
+```
+
+If `build/repo/` is no longer there, run `./build-freerdp.sh` first. The earlier versions are in the
+[tags](https://github.com/Gotrek77/OLaSS-OS/tags).
+
 ## Host requirements
 
 - GNOME 51 or later on Wayland, with `gnome-remote-desktop` 51 (`grdctl`), NetworkManager (`nmcli`),
